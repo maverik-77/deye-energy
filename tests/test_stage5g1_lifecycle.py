@@ -158,10 +158,10 @@ def test_startup_finishes_with_ai_and_energy_enabled():
 
 
 def test_sensor_getter_does_not_run_optimizer():
-    start = SENSOR_SOURCE.index("def ai_state_attrs(")
+    start = SENSOR_SOURCE.index("def dashboard_state_attrs(")
     end = SENSOR_SOURCE.index("def diagnostics_attrs", start)
     getter = SENSOR_SOURCE[start:end]
-    assert "_ai_state_snapshot" in getter
+    assert "_dashboard_state_snapshot" in getter
     assert "ai_plan_48h" not in getter
     assert "build_plan_bundle" not in getter
 

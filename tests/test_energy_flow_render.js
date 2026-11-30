@@ -224,7 +224,7 @@ function test_removed_energy_status_tile_markers_are_absent() {
 
 function setManualRows(card, rows) {
   card._hass.config = { time_zone: "UTC" };
-  card._hass.states["sensor.deye_energy_ai_state"] = makeState("ready", {
+  card._hass.states["sensor.deye_energy_dashboard_state"] = makeState("ready", {
     manual_schedule: { active: true, rows },
   });
 }

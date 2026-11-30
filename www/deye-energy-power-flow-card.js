@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.10
+// Resource revision: v=0.8.1.11
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -235,7 +235,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   }
   _powerFlowDisplay() {
     const states = this._hass?.states || {};
-    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_ai_state") && state?.attributes?.power_flow_display);
+    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display);
     const source = entry?.[1]?.attributes?.power_flow_display;
     if (!source || typeof source !== "object" || Array.isArray(source)) return {};
     if (this._pfDisplaySource === source) return this._pfDisplayCache;

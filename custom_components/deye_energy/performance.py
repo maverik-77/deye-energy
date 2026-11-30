@@ -149,8 +149,8 @@ class RuntimePerformanceMonitor:
         lowered = key.lower()
         if lowered.startswith("proxy_"):
             return "proxy"
-        if lowered == "ai_state":
-            return "ai_state"
+        if lowered == "dashboard_state":
+            return "dashboard_state"
         if "diagnostic" in lowered:
             return "diagnostics"
         if "solcast" in lowered and ("accuracy" in lowered or "history" in lowered):
@@ -181,7 +181,7 @@ class RuntimePerformanceMonitor:
             else getattr(runtime, "_diagnostics_snapshot", {})
         )
         payloads = {
-            "ai_state_payload_bytes": getattr(runtime, "_ai_state_snapshot", {}),
+            "dashboard_state_payload_bytes": getattr(runtime, "_dashboard_state_snapshot", {}),
             "diagnostics_payload_bytes": diagnostics,
             "historical_solcast_attrs_bytes": solcast_payload,
             "energy_store_payload_bytes": energy_payload,
@@ -273,9 +273,9 @@ class RuntimePerformanceMonitor:
             f"ge500={int(get('event_loop_lag_ge_500ms', 0))} "
             f"ge1000={int(get('event_loop_lag_ge_1000ms', 0))}",
             "snapshots "
-            f"state_builds={int(get('ai_snapshot_build_count', 0))} "
-            f"state_total_ms={get('ai_snapshot_build_total_ms', 0):.2f} "
-            f"state_max_ms={get('ai_snapshot_build_max_ms', 0):.2f} "
+            f"state_builds={int(get('dashboard_snapshot_build_count', 0))} "
+            f"state_total_ms={get('dashboard_snapshot_build_total_ms', 0):.2f} "
+            f"state_max_ms={get('dashboard_snapshot_build_max_ms', 0):.2f} "
             f"diagnostics_builds={int(get('diagnostics_build_count', 0))} "
             f"diagnostics_total_ms={get('diagnostics_build_total_ms', 0):.2f} "
             f"diagnostics_max_ms={get('diagnostics_build_max_ms', 0):.2f}",
@@ -313,7 +313,7 @@ class RuntimePerformanceMonitor:
             f"rollback={int(get('inverter_rollback', 0))} "
             f"tou_executed={int(get('tou_write_executed', 0))}",
             "payload_bytes "
-            f"state={int(get('ai_state_payload_bytes', 0))} "
+            f"state={int(get('dashboard_state_payload_bytes', 0))} "
             f"diagnostics={int(get('diagnostics_payload_bytes', 0))} "
             f"solcast={int(get('historical_solcast_attrs_bytes', 0))} "
             f"energy_store={int(get('energy_store_payload_bytes', 0))} "

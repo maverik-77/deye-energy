@@ -69,9 +69,9 @@ def test_snapshot_refresh_does_not_write_all_manager_entities():
             def async_write_ha_state(self):
                 self.writes += 1
 
-        entities = [Entity("ai_state"), Entity("diagnostics"), Entity("manager_status"), Entity("target_mode")]
+        entities = [Entity("dashboard_state"), Entity("diagnostics"), Entity("manager_status"), Entity("target_mode")]
         runtime.entities = entities
-        runtime.build_ai_state_snapshot = lambda: {"schema_version": 1}
+        runtime.build_dashboard_state_snapshot = lambda: {"schema_version": 1}
         runtime.diagnostics = lambda: {"connected": True}
         await runtime.request_sensor_snapshot_refresh()
         assert [entity.writes for entity in entities] == [1, 1, 0, 0]

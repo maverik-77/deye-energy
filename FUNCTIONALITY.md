@@ -1,0 +1,983 @@
+# Deye Energy functionality reference
+
+This document describes the functionality of the **Deye Energy** custom Home
+Assistant integration as of version **0.8.1.11**.
+
+It is a functional reference, not an installation changelog. For upgrade
+history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
+
+> Safety model: Deye Energy controls an inverter. Physical writes require the
+> Deye control switch to be enabled and active. Manual Schedule is independent
+> from the six physical Deye Time Of Use (TOU) ranges and never auto-writes
+> physical TOU slots.
+
+---
+
+## 1. What the integration does
+
+Deye Energy combines:
+
+- live inverter monitoring and mapping;
+- a variable-row Manual Schedule;
+- direct editing of six physical Deye TOU ranges where the selected inverter
+  profile supports it;
+- work-mode, sell-power and battery-control decisions;
+- Octopus-style buy/sell tariff handling;
+- Solcast forecast ingestion and energy-history tracking;
+- trigger logs, diagnostics and safety fallbacks;
+- five Lovelace cards for control, graphs, power flow and inverter setup.
+
+The integration exposes six Home Assistant platforms:
+
+- `switch`
+- `select`
+- `number`
+- `sensor`
+- `binary_sensor`
+- `button`
+
+It requires Home Assistant **2026.6+**.
+
+---
+
+## 2. Supported inverter profiles
+
+The integration uses provider profiles to translate stable logical modes into
+provider-specific inverter options.
+
+| Provider key | Label | Control behavior |
+|---|---|---|
+| `sunsynk` | Sunsynk | Full control; requires aux export switch |
+| `lewa_reka` | ESPHome Deye Inverter — Lewa-Reka | Full control |
+| `solarman` | Solarman | Full control |
+| `deye_addon` | Deye Inverter MQTT | Read-only profile |
+| `custom` | Custom mapping | Generic explicit mapping |
+
+Important profile behavior:
+
+- Logical manager modes are translated by `inverter_provider.py`.
+- Sunsynk normal-mode technical options are `Essentials` and `Zero Export`.
+- Lewa-Reka and Solarman use `Zero Export To Load` and `Zero Export To CT`.
+- The `deye_addon` MQTT profile is read-only because the pinned MQTT revision
+  does not expose complete native work-mode and six-slot TOU control.
+
+---
+
+## 3. Installation and frontend resource
+
+Deye Energy can be installed as a HACS custom repository or by copying
+`custom_components/deye_energy` into the Home Assistant configuration
+directory. After installation, restart Home Assistant and add **Deye Energy**
+from **Settings → Devices & services → Add integration**.
+
+The integration registers the Lovelace module resource:
+
+```yaml
+lovelace:
+  resources:
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.11
+      type: module
+```
+
+In storage-mode Lovelace, the integration creates, updates and deduplicates the
+canonical resource automatically. In YAML mode it does not write the resource;
+the YAML entry must be added manually.
+
+The main card is an ES module entry point. It imports these card modules:
+
+- `deye-energy-main-card.js`
+- `deye-energy-inverter-config-card.js`
+- `deye-energy-trigger-logs-card.js`
+- `deye-energy-graphs-card.js`
+- `deye-energy-power-flow-card.js`
+
+The same JavaScript files are delivered from both:
+
+- `custom_components/deye_energy/www/`
+- `www/`
+
+Both copies must remain byte-identical.
+
+---
+
+## 4. Configuration flow
+
+The config flow walks through mapping and safety review steps:
+
+| Step | Purpose |
+|---|---|
+| `user` | Choose integration name and provider |
+| `mapping_mode` | Automatic discovery or manual entity selection |
+| `inverter_device` | Restrict discovery to one HA device |
+| `inverter` | Map core control and measurement entities |
+| `provider_options` | Review provider-specific option values |
+| `tou_1_3` / `tou_4_6` | Map six physical TOU slots |
+| `energy_details` | Optional phase, string, battery and energy sensors |
+| `prices` | Buy/sell price entities |
+| `solcast` | Solcast forecast entities |
+| `weather` | Hourly weather entity |
+| `capabilities` | Read-only capability report |
+| `inverter_power` | Maximum AC power ceiling |
+| `summary` | Review mapped, skipped and missing entities |
+
+Automatic mapping uses semantic token scoring over entity IDs and friendly
+names. Vendor names are only a tie-breaker. Ambiguous matches are left empty
+for review. Explicitly selecting an entity already assigned to another HA
+device is treated as a hard safety error.
+
+The options flow supports changing the provider. Re-running with
+`mapping_mode: existing` is an intentional no-op that preserves current
+mappings.
+
+Key defaults include:
+
+- provider: `sunsynk`
+- DSO: `octopus`
+- tariff plan: `intelligent_go`
+- peak rate: `0.3281 GBP/kWh`
+- off-peak rate: `0.066 GBP/kWh`
+- off-peak window: `23:30–05:30`
+- tariff mode: `automatic`
+- grid sign: positive means import
+- battery sign: positive means discharge
+- maximum AC power: `16000 W`, capped at `30000 W`
+- scheduler: disabled
+- SOC guard: enabled
+- price guard: disabled
+- emergency stop: off
+- control mode: `Schedule`
+- minimum sell SOC: `30%`
+
+---
+
+## 5. Entity mapping and overrides
+
+The integration ships with a bundled MQTT map:
+
+- `custom_components/deye_energy/mqtt_entity_map.json`
+
+User overrides are stored in:
+
+- `deye_energy_entity_map.json`
+
+Behavior:
+
+- Config-entry mappings take precedence over bundled defaults.
+- Invalid or unreadable overrides fail closed to the bundled map.
+- Display overrides for Power Flow and Graphs are stored in the shared
+  entity-map override file.
+- Display writes are atomic using a temporary file and `os.replace`.
+
+---
+
+## 6. Services
+
+Service definitions are in `custom_components/deye_energy/services.yaml`.
+There are 24 services.
+
+### 6.1 Direct control services
+
+| Service | Fields | Behavior |
+|---|---|---|
+| `deye_energy.apply_settings` | `mode`, `sell_power` | Applies work mode and max sell power only |
+| `deye_energy.manual_sell` | `sell_power` | Switches to Selling and applies manual sell limits |
+| `deye_energy.charge_now` | — | Charges using existing inverter current limits |
+| `deye_energy.stop_selling` | — | Latches control and applies saved defaults |
+| `deye_energy.restore_defaults` | — | Applies saved default settings manually |
+| `deye_energy.resume_manager` | — | Re-enables Schedule mode and scheduler after stop/emergency |
+| `deye_energy.emergency_stop` | — | Immediately latches control and applies complete saved defaults |
+
+Battery current limits are not changed by `apply_settings`; they are owned by
+Inverter Configuration.
+
+### 6.2 Tariff and profile services
+
+| Service | Fields | Behavior |
+|---|---|---|
+| `save_tariff_settings` | `data` | Validates and saves DSO, tariff, price sources and sign conventions |
+| `save_charge_profile` | `grid_charge_enabled`, `target_soc` | Saves the template used when a new Charging row is created |
+| `save_normal_profile` | `physical_work_mode`, `sell_power`, `tou_soc` | Saves the Normal Operation template |
+| `save_default_settings` | `mode`, `physical_work_mode`, `sell_power` | Saves fallback state without writing immediately |
+| `refresh_tariff_catalog` | — | Refreshes the versioned tariff catalog; keeps last valid version on error |
+
+These services do not overwrite existing Manual Schedule rows or physical TOU
+slots. They affect future transitions or fallback behavior.
+
+### 6.3 TOU and Manual Schedule services
+
+| Service | Fields | Behavior |
+|---|---|---|
+| `set_tou_slot` | `slot`, and any supported slot fields | Diff-only write to one physical TOU slot |
+| `save_manual_schedule` | `data` | Saves all Manual Schedule rows without activating them |
+| `init_manual_schedule_from_tou` | — | Replaces Manual Schedule rows with the six physical TOU ranges |
+| `activate_manual_schedule` | — | Makes Manual Schedule the timed control source |
+| `deactivate_manual_schedule` | — | Keeps rows saved but inactive |
+
+Manual Schedule rows:
+
+- may be any number of rows;
+- must cover all 24 hours;
+- must not overlap or leave gaps;
+- use whole-minute `HH:MM` boundaries;
+- never write physical TOU slots automatically.
+
+The `set_tou_slot` service writes only supplied fields. At least one field must
+be provided. Start and End accept whole-minute `HH:MM` boundaries; half-hour
+alignment is not required.
+
+### 6.4 Inverter configuration and display services
+
+| Service | Fields | Behavior |
+|---|---|---|
+| `get_inverter_configuration` | — | Returns groups, live values, metadata and writability |
+| `apply_inverter_configuration_group` | `group`, `values` | Validates against live metadata and writes sequentially |
+| `sync_inverter_datetime` | — | Writes HA time to the configured inverter datetime entity |
+| `get_power_flow_display` | — | Returns effective Power Flow display configuration |
+| `save_power_flow_display` | `data` | Saves Power Flow display overrides |
+| `get_graphs_display` | — | Returns effective graph groups/charts/series |
+| `save_graphs_display` | `data` | Saves Deye Energy Graphs display overrides |
+
+The display services write only their corresponding entity-map override
+section.
+
+---
+
+## 7. Runtime manager behavior
+
+### 7.1 Control gate
+
+Physical writes require:
+
+- `control_enabled == True`
+- `control_status == "Active"`
+
+Each physical control operation is bound to a UUID transaction ID and epoch.
+Every physical service call is written to the trigger log and increments the
+physical write counter.
+
+When disabling:
+
+- new writes are blocked while status is `Disabling`;
+- the manager waits up to 30 seconds for active operations;
+- after timeout it invalidates stale operations with:
+  `Timed out after 30 s waiting for Deye control to finish. Previous operations were invalidated.`
+- rollback is only allowed for an exact snapshot restoration during
+  `Disabling`.
+
+### 7.2 Availability
+
+`data_available` requires work mode and max sell power, plus the aux export
+switch where the provider needs it. SOC and price are intentionally excluded so
+that Zero Export does not become globally non-executable.
+
+`required_entities_complete` additionally requires battery SOC.
+
+### 7.3 Tick loop
+
+The manager tick:
+
+- updates sold energy;
+- updates Solcast history and energy samples;
+- updates weather hourly;
+- reconciles TOU state;
+- refreshes tariffs;
+- syncs inverter datetime when required;
+- branches by control mode;
+- skips writes when read-only, inverter unavailable or control disabled.
+
+Ticks are aligned to minute boundaries using
+`async_track_time_change(..., second=0)`, with a one-minute interval fallback.
+
+### 7.4 Startup and migrations
+
+The integration performs one-time install setup where it best-effort sets
+**Start battery discharge capacity** to `10%`, persists a done flag, and
+retries later if the entity is unavailable.
+
+Migrations include:
+
+- moving older read-only `deye_addon` entries to writable `sunsynk` when
+  matching entities exist;
+- defaulting pre-provider entries to `lewa_reka`;
+- migrating legacy price contracts with stable registry bindings;
+- filling missing Sunsynk TOU fallbacks;
+- history migration to `HISTORY_SCHEMA_VERSION = 4`.
+
+Performance instrumentation code exists but is intentionally dormant in
+production.
+
+---
+
+## 8. Manual Schedule
+
+Manual Schedule is the integration’s independent logical scheduler.
+
+Features:
+
+- variable number of rows;
+- whole-minute `HH:MM` boundaries;
+- row modes: Normal Operation, Charging, Selling;
+- rows can be active or inactive;
+- activation is explicit;
+- active rows drive minute-boundary decisions;
+- Manual Schedule never auto-writes physical TOU ranges;
+- Manual Schedule never writes battery charge/discharge/grid-current limits;
+- Manual rows use `minimum_sell_soc` for Stop selling at SOC;
+- legacy `tou_soc` on manual rows is ignored.
+
+The UI validates contiguous 24-hour coverage and save-before-activate ordering.
+Edit mode uses fixed-width columns and 28 px controls so fields stay aligned and
+do not overlap.
+
+---
+
+## 9. Physical Deye Time Of Use
+
+Physical TOU is direct inverter configuration. It has exactly six ranges.
+
+Behavior:
+
+- edited in the **Deye Time Of Use** tab or through `set_tou_slot`;
+- first From and last To are fixed at `00:00`;
+- each To value follows the next range’s From;
+- save validates full-day coverage and entity writability;
+- refresh reloads live values and discards local edits;
+- refresh does not write to the inverter;
+- save is disabled for read-only providers;
+- save is disabled while control is not Active;
+- save is disabled during local save or a pending backend TOU write.
+
+Physical TOU remains independent from Manual Schedule.
+
+---
+
+## 10. Profiles and defaults
+
+The integration stores templates for:
+
+- Charging;
+- Normal Operation;
+- default fallback state.
+
+Templates are:
+
+- validated against live entity metadata;
+- saved durably with rollback on save failure;
+- copied only when a new mode is selected;
+- not applied retroactively to existing rows or TOU slots.
+
+Fresh installs use:
+
+- `0 W` default sell power;
+- grid charging enabled;
+- `100%` charge target.
+
+Earlier installs receive a one-time `sa_defaults_v1` migration.
+
+Battery current limits are owned exclusively by Inverter Configuration.
+
+---
+
+## 11. Home Assistant entities
+
+All entities use:
+
+- unique ID: `<entry_id>_<key>`
+- suggested object ID: `deye_energy_<key>`
+- device: **Deye Energy**
+- manufacturer: **Deye**
+- model: **Deye Energy**
+
+Manager sensors mark attributes unrecorded to avoid duplicating large live
+payloads in Recorder.
+
+### 11.1 Sensors
+
+Status and decision sensors include:
+
+- `manager_status`
+- `planned_manager_action`
+- `executed_manager_action`
+- `decision_reason`
+- `last_applied_at`
+- `mapping_status`
+- `diagnostics`
+- `trigger_log`
+- `target_mode`
+- `target_sell_power`
+- `last_action`
+- `dashboard_state`
+
+Live measurements and derived sensors include:
+
+- `battery_soc`
+- `pv_power`
+- `load_power`
+- `battery_power`
+- `grid_power`
+- `energy_price`
+- `current_work_mode`
+- `current_sell_power`
+
+Sales statistics include:
+
+- `sold_energy_today`
+- `sold_value_today`
+- `sold_energy_current_hour`
+- `sold_value_current_hour`
+
+Price sensors include:
+
+- `sell_price_today`
+- `sell_price_tomorrow`
+- `buy_price_today`
+- `buy_price_tomorrow`
+
+Solcast sensors include:
+
+- `solcast_current_power`
+- `solcast_forecast_today`
+- `solcast_forecast_tomorrow`
+- `solcast_forecast_day_3` through `solcast_forecast_day_7`
+- `solcast_remaining_today`
+- `solcast_peak_power_today`
+- `solcast_peak_time_today`
+
+Environment and tariff sensors include:
+
+- `daily_pv_production`
+- `weather_forecast`
+- `tariff_status`
+
+Optional detail sensors include PV string, battery, grid phase, load phase,
+daily energy and inverter temperature sensors.
+
+### 11.2 Numbers
+
+| Entity | Range / step |
+|---|---|
+| `minimum_sell_soc` | 0–100, step 1, `%` |
+| `minimum_sell_price` | 0–5, step 0.01, `GBP/kWh` |
+| `manual_sell_power` | 0–16000, step 100, W |
+| `default_sell_power` | 0–16000, step 100, W |
+| `charge_profile_target_soc` | 0–100, step 1, `%` |
+| `normal_profile_sell_power` | 0–16000, step 100, W |
+| `normal_profile_tou_soc` | 0–100, step 1, `%` |
+
+### 11.3 Selects
+
+| Entity | Options |
+|---|---|
+| `control_mode` | Schedule, Manual Sell, Stop Sell, Protect Battery, Charge Battery |
+| `default_work_mode` | Normal Operation, Selling |
+| `normal_profile_mode` | Provider-specific English labels |
+
+### 11.4 Switches
+
+| Entity | Purpose |
+|---|---|
+| `control` | Master hardware control gate |
+| `scheduler_enabled` | Enables timed schedule decisions |
+| `soc_guard_enabled` | Enables SOC safety guard |
+| `price_guard_enabled` | Enables price safety guard |
+| `emergency_stop` | Emergency stop latch |
+| `charge_profile_grid_enabled` | Allows grid charge in new Charging rows |
+
+### 11.5 Binary sensors
+
+| Entity | Meaning |
+|---|---|
+| `sell_allowed` | Selling is permitted |
+| `charge_allowed` | Charging is permitted |
+| `soc_guard_ok` | SOC guard passes |
+| `price_guard_ok` | Price guard passes |
+| `scheduler_running` | Scheduler, control, data, mode and emergency conditions are satisfied |
+
+### 11.6 Buttons
+
+| Entity | Action |
+|---|---|
+| `apply_schedule` | Apply schedule |
+| `manual_sell` | Manual sell |
+| `charge_now` | Charge now |
+| `stop_selling` | Stop selling |
+| `restore_defaults` | Restore defaults |
+| `resume_manager` | Resume manager and schedule |
+| `emergency_stop` | Emergency stop |
+
+---
+
+## 12. Prices, tariffs and currency
+
+Price contracts are versioned and fail closed.
+
+Supported units and bases:
+
+- `GBP/kWh`
+- `GBP/MWh`
+- `gross`
+- `net`
+
+Supported scopes:
+
+- `all_in_variable`
+- `energy_only`
+- `partial`
+
+Supported adapters:
+
+- `octopus_energy`
+- `generic`
+- `custom`
+
+Supported roles include:
+
+- `retail_buy_all_in`
+- `energy_only`
+- `market_reference`
+- `prosumer_sell`
+- custom roles
+
+Supported schemas include:
+
+- `octopus_rates_v1`
+- `start_end_price_v1`
+- `timestamp_price_v1`
+- `octopus_rate_window_v1`
+
+Parsers reject overlaps and incomplete hours, then emit normalized
+`final_price_gbp_kwh` rows. Unknown units, bases, roles or semantics block
+planning.
+
+Octopus handling:
+
+- forced gross, all-in variable and `GBP/kWh`;
+- 30-minute source rates are averaged into hourly rows;
+- `value_inc_vat` is used;
+- no fallback to numeric state;
+- distribution is added only where contract semantics require it.
+
+The bundled tariff catalog is `tariff_catalog.json`:
+
+- `schema_version: 2`
+- `catalog_version: 2026.11.09.1`
+- effective `2026-09-28`
+- valid to `2027-09-27`
+- Intelligent Go seller tariff: peak `0.3281`, off-peak `0.066`
+
+Catalog refresh is bounded to 90 days and 1,000,000 bytes, validates before
+activation, and keeps the last known good version on error.
+
+Known tariff limitations:
+
+- standing charge is not modelled;
+- price rows and the manual tariff engine are hourly;
+- there is no manual flat export rate;
+- Intelligent Octopus Go dispatch slots are not used for pricing;
+- bundled/default off-peak is `23:30–05:30`.
+
+---
+
+## 13. Solcast, energy history and telemetry
+
+Solcast functionality includes:
+
+- current power;
+- seven forecast days;
+- remaining today;
+- peak power and peak time today;
+- history snapshots with initial/latest forecast values.
+
+Energy history includes:
+
+- last 288 detailed samples;
+- compact algorithm/archive samples;
+- schema version 4;
+- compact format version 2.
+
+Telemetry data quality scores:
+
+| Score | Meaning |
+|---|---|
+| `100` | good |
+| `70` | degraded |
+| `40` | low |
+| `0` | unavailable |
+
+Hourly balance compares:
+
+```text
+pv + imported + discharged  vs  load + exported + charged
+```
+
+Status thresholds:
+
+- `ok` at or below 10%;
+- `warning` at or below 25%;
+- `inconsistent` above 25%.
+
+Schedule helpers retained after optimizer removal:
+
+- `quantize_power_w`
+- canonical SHA-256 `snapshot_id`
+
+---
+
+## 14. Trigger logs
+
+The trigger log backend uses a HA `Store` key scoped to each config entry.
+
+Retention:
+
+- 30 days;
+- 5000 entries;
+- oldest entries pruned after limits.
+
+The Trigger Logs card provides:
+
+- filters: `1h`, `2h`, `today`, `24h`, `7d`, `30d`;
+- 20 entries per page;
+- Previous/Next paging;
+- sortable columns: Time, Input / trigger, Status / source;
+- default sort: newest time first;
+- compact rows;
+- inline success/failure and source details.
+
+Inverter datetime sync and one-time startup capacity writes are not logged as
+physical control triggers.
+
+---
+
+## 15. Diagnostics and `dashboard_state`
+
+`sensor.deye_energy_dashboard_state` is the neutral dashboard/display snapshot
+entity, exposed with the friendly name `Dashboard state`. It is not an AI
+feature or optimizer input. It replaces the former `AI state` entity; the
+registry unique ID is unchanged so Home Assistant migrates the existing entity
+on startup rather than creating a duplicate.
+
+The payload can include:
+
+- Manual Schedule;
+- Power Flow display;
+- Graphs display;
+- weather;
+- tariff;
+- daily and monthly summaries;
+- Solcast history;
+- last 288 energy samples;
+- current-hour partial context;
+- live state values.
+
+Full diagnostics include:
+
+- provider and mapping status;
+- control lifecycle state;
+- capabilities;
+- mapping plan;
+- power limits;
+- TOU transaction state;
+- reverse-sync state;
+- reconciliation state;
+- physical TOU snapshot;
+- active decision diagnostics;
+- SOC semantics;
+- profiles;
+- history schema version;
+- optional entities;
+- data quality;
+- weather and tariff status.
+
+The TOU capability matrix exposes each of the six slots with:
+
+- `start`
+- `end-as-next-start`
+- `soc`
+- `grid_charge`
+- `mode`
+- `charge`
+- `sell`
+- `power`
+- `voltage`
+- `out_power = False`
+
+It also reports read-only and master-control blockers.
+
+---
+
+## 16. Lovelace cards
+
+Five custom cards are registered.
+
+| Element | Purpose |
+|---|---|
+| `custom:deye-energy-card` | Main Energy Manager card |
+| `custom:deye-energy-inverter-config-card` | Inverter, Power Flow and Graph configuration |
+| `custom:deye-energy-trigger-logs-card` | Trigger log viewer |
+| `custom:deye-energy-graphs-card` | History graphs |
+| `custom:deye-energy-power-flow-card` | Animated power-flow diagram |
+
+### 16.1 Main Energy Manager card
+
+Panels include:
+
+- prices;
+- Solcast;
+- Manual Schedule / physical TOU;
+- sales statistics;
+- settings overlay.
+
+The settings overlay contains:
+
+1. **Tariff and distribution**
+2. **System and diagnostics**
+
+System and diagnostics includes:
+
+- required entity review;
+- control/readback actions;
+- enable Manager and schedule;
+- stop Manager and apply defaults;
+- export/import configuration;
+- create/restore backup;
+- restore defaults;
+- price resolver/schema diagnostics;
+- distribution cost profile;
+- physical TOU read-back;
+- capability matrix.
+
+There is no separate Mode, profile-form, mapping or history overlay in the
+current card.
+
+### 16.2 Inverter Configuration card
+
+Top-level tabs:
+
+- **Inverter configuration**
+- **Power flow**
+- **Graph config**
+
+Inverter configuration sub-tabs:
+
+- Inverter
+- Grid
+- Battery settings in inverter
+- Battery settings
+- Mode & control
+- Specification
+- Voltages
+- Power
+- Battery
+- Energy
+
+Power Flow sub-tabs:
+
+- General
+- PV
+- Grid
+- Inverter
+- Battery
+- Home
+
+Graph config sub-tabs are generated from saved graph groups.
+
+Behavior:
+
+- live values load on each access;
+- Refresh live values reloads manually;
+- unmapped/unavailable fields are read-only and labelled;
+- each editable group has its own Apply button;
+- values are prevalidated against live `min`, `max`, `step` or `options`;
+- confirmation shows Field, Previous and New;
+- writes run sequentially and stop at the first failure;
+- successful writes refresh live values;
+- inverter time sync shows inverter and HA time with Sync now.
+
+The top-level and level-2 tabs use tab-strip styling with a connected active
+tab and an accent indicator: level-1 tabs stay blue and level-2 tabs use an
+amber/orange accent. The internal duplicate Power Flow and Graph config
+subtab rows were removed; the main level-2 row is the only navigation row.
+
+### 16.3 Deye Energy Graphs card
+
+Features:
+
+- default range `6h`;
+- ranges `1h`, `6h`, `24h`, `7d`, `30d`, `1y`;
+- custom From/To range;
+- groups: Power flow, Inverter, Grid, Load, Battery;
+- saved graph display overrides replace built-in defaults;
+- disabled groups/charts/series are hidden;
+- hover readout shows time and values;
+- default series color `#5bc0ff`.
+
+Custom date inputs survive rerenders. The Clear button clears both custom
+dates. Selecting a range pill clears custom date inputs. Range pills stay blue;
+metric-group tabs use the amber/orange level-2 accent.
+
+### 16.4 Power Flow card
+
+Nodes:
+
+- PV
+- Grid
+- Inverter
+- Battery
+- Home
+
+Layouts:
+
+- `cross` default;
+- `left_right`.
+
+Rendering features:
+
+- straight links in cross layout;
+- curved links in left-right layout;
+- glowing active links;
+- arrowheads aligned to the target end of flow lines;
+- evenly spaced moving glow balls;
+- summary chips;
+- node detail rows;
+- consumer tiles including optional untracked `rest` load;
+- battery SOC bar and theme-aware node images;
+- inverter temperature/status rows centered in the inverter ring;
+- `hass-more-info` on node/value clicks;
+- warning list for missing or unavailable core entities.
+
+Periods are restricted to:
+
+- Power
+- Today
+
+Summary chips include:
+
+- Overall grid
+- Electricity
+- Gas
+- Export
+- backend-configured extra chips
+
+Entity precedence:
+
+1. card config;
+2. backend Power Flow display settings;
+3. built-in defaults.
+
+Power Flow display configuration supports:
+
+- layout selection;
+- entity overrides;
+- extra node detail rows;
+- extra summary chip rows;
+- color validation;
+- up to 20 extra rows.
+
+### 16.5 Trigger Logs card
+
+See section 14.
+
+---
+
+## 17. Power Flow and Graph display configuration
+
+Power Flow display configuration is persisted in the entity-map override under
+the `power_flow` section and exposed through `sensor.deye_energy_dashboard_state`.
+
+Graph display configuration is persisted under the `graphs` section and exposed
+through `sensor.deye_energy_dashboard_state`.
+
+Graph display validation supports:
+
+- up to 20 groups;
+- up to 20 charts per group;
+- up to 12 series per chart;
+- enabled/disabled flags for groups, charts and series;
+- default series color `#5bc0ff`.
+
+Changes made in Graph config are reflected in Deye Energy Graphs without a Home
+Assistant restart after the backend service saves the override.
+
+---
+
+## 18. Tests and validation
+
+The repository contains 75 test files:
+
+- 38 Python tests;
+- 37 JavaScript tests.
+
+Documented commands:
+
+```bash
+python3 -m pytest -q
+for file in tests/*.js; do node "$file"; done
+```
+
+The project validation set used during recent releases also includes:
+
+```bash
+node --input-type=module --check < custom_components/deye_energy/www/deye-energy-card.js
+PYTHONPATH=/data/v2/cache/opencode/pylibs python3 -m pytest tests -q
+git diff --check
+```
+
+Test areas include:
+
+- manager logic and lifecycle;
+- service validation;
+- price contracts and catalog semantics;
+- SOC freshness and health;
+- Solcast consistency;
+- entity map and history migration;
+- provider migration;
+- frontend resource registration;
+- release identity;
+- direct-current ownership;
+- main card behavior;
+- Manual Schedule and TOU editing, including fixed-column edit spacing;
+- Inverter Configuration, including the blue/amber tab palette;
+- Trigger Logs;
+- Graphs, including the amber metric-group tab accent;
+- Power Flow rendering.
+
+---
+
+## 19. Known limitations and documentation notes
+
+- `sensor.deye_energy_dashboard_state` is the neutral dashboard/display snapshot
+  entity.
+- Manager sensors mark attributes unrecorded to avoid Recorder duplication.
+- Standing charges are not modelled by the tariff engine.
+- Price planning is hourly.
+- There is no manual flat export rate.
+- Intelligent Octopus Go dispatch slots are not used for pricing.
+- Default off-peak is `23:30–05:30`; the live zone is evaluated at the current
+  minute, while the displayed tariff profile remains hourly.
+- Older changelog entries referring to 24h/Week/Month Power Flow filters are
+  historical; the current card supports only Power and Today.
+- Some historical UI/profile services remain registered even though their old
+  overlay/profile forms were removed.
+
+---
+
+## 20. Stable contracts to preserve
+
+The following contracts are deliberate and should not be changed casually:
+
+- Manual Schedule is independent from physical TOU.
+- Physical TOU is edited directly and is not auto-triggered by integration
+  schedule logic.
+- `save_charge_profile`, `save_normal_profile` and `save_default_settings`
+  remain supported service contracts.
+- `apply_settings` and `get_power_flow_display` remain external-facing
+  contracts.
+- `sensor.deye_energy_dashboard_state` remains a neutral payload.
+- The unused stored 48-slot model remains fully removed.
+- `TouMapping.slots` and `TouMappingSlot` naming remains intentional.
+- Battery current limits are owned exclusively by Inverter Configuration.
+- Card JavaScript files must remain byte-identical in the integration `www/`
+  directory and the root `www/` directory.
+- Protected historical wording such as `FuturePlan`, `JIT`, `deterministic`
+  and `advisory only` remains part of release history and should not be
+  rewritten.

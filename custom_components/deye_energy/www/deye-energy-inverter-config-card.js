@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.10
+// Resource revision: v=0.8.1.11
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -485,7 +485,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
   graphsDisplay() {
     const states = this._hass?.states || {};
-    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_ai_state") && state?.attributes?.graphs_display);
+    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.graphs_display);
     const source = entry?.[1]?.attributes?.graphs_display;
     if (!source || typeof source !== "object" || Array.isArray(source)) return { schema_version: 1, groups: [] };
     return source;
@@ -505,7 +505,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
   powerFlowDisplay() {
     const states = this._hass?.states || {};
-    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_ai_state") && state?.attributes?.power_flow_display);
+    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display);
     const source = entry?.[1]?.attributes?.power_flow_display;
     if (!source || typeof source !== "object" || Array.isArray(source)) return {};
     const key = JSON.stringify(source);
@@ -1244,7 +1244,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this.innerHTML = `
       <ha-card class="ic-card">
         <style>
-          .ic-card { --ic-bg: var(--card-background-color, #111); --ic-surface: rgba(255,255,255,.03); --ic-surface2: rgba(255,255,255,.06); --ic-line: rgba(118,166,190,.22); --ic-text: #eef7ff; --ic-muted: #9eb8c8; --ic-accent: #4da3ff; --ic-good: var(--success-color, #66bb6a); --ic-bad: var(--error-color, #ff6b6b); --primary-text-color:#eef7ff; --secondary-text-color:#9eb8c8; --divider-color:rgba(118,166,190,.22); --ha-card-background:transparent; --card-background-color:rgba(9,24,35,.92); color: var(--ic-text); background: radial-gradient(circle at 18% 0%,rgba(26,106,164,.22),transparent 34%),linear-gradient(180deg,#020913,#06131c 54%,#050b10); border: 1px solid rgba(101,142,164,.32); box-shadow: 0 18px 45px rgba(0,0,0,.35); overflow: hidden; font-family: Roboto,Arial,sans-serif; font-size: 14px; }
+          .ic-card { --ic-bg: var(--card-background-color, #111); --ic-surface: rgba(255,255,255,.03); --ic-surface2: rgba(255,255,255,.06); --ic-line: rgba(118,166,190,.22); --ic-text: #eef7ff; --ic-muted: #9eb8c8; --ic-accent: #4da3ff; --ic-sub-accent: #ffb74d; --ic-good: var(--success-color, #66bb6a); --ic-bad: var(--error-color, #ff6b6b); --primary-text-color:#eef7ff; --secondary-text-color:#9eb8c8; --divider-color:rgba(118,166,190,.22); --ha-card-background:transparent; --card-background-color:rgba(9,24,35,.92); color: var(--ic-text); background: radial-gradient(circle at 18% 0%,rgba(26,106,164,.22),transparent 34%),linear-gradient(180deg,#020913,#06131c 54%,#050b10); border: 1px solid rgba(101,142,164,.32); box-shadow: 0 18px 45px rgba(0,0,0,.35); overflow: hidden; font-family: Roboto,Arial,sans-serif; font-size: 14px; }
           .ic-wrap { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
           .ic-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
           .ic-header h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
@@ -1258,8 +1258,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           .ic-tabs-sub { gap: 0; margin-top: -4px; }
           .ic-tab { appearance: none; border: 1px solid transparent; border-bottom: none; background: transparent; color: var(--ic-muted); border-radius: 10px 10px 0 0; padding: 9px 14px; font: inherit; cursor: pointer; margin-bottom: -1px; position: relative; }
           .ic-tab:hover { color: var(--ic-text); background: rgba(255,255,255,.03); }
-          .ic-tab.active { color: var(--ic-text); background: rgba(12,34,49,.95); border-color: var(--ic-line); border-bottom-color: rgba(12,34,49,.95); font-weight: 600; }
-          .ic-tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 2px; background: var(--ic-accent); }
+          .ic-tabs-top .ic-tab.active { color: var(--ic-text); background: rgba(12,34,49,.95); border-color: var(--ic-line); border-bottom-color: rgba(12,34,49,.95); font-weight: 600; }
+          .ic-tabs-top .ic-tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 2px; background: var(--ic-accent); }
+          .ic-tabs-sub .ic-tab { color: #c9b38f; }
+          .ic-tabs-sub .ic-tab:hover { color: #ffd9a0; background: rgba(255,183,77,.08); }
+          .ic-tabs-sub .ic-tab.active { color: #ffd9a0; background: rgba(82,52,12,.78); border-color: rgba(255,183,77,.35); border-bottom-color: rgba(82,52,12,.78); font-weight: 600; }
+          .ic-tabs-sub .ic-tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 2px; background: var(--ic-sub-accent); }
           .ic-body { display: flex; flex-direction: column; gap: 12px; }
           .ic-section { background: rgba(255,255,255,.02); border: 1px solid var(--ic-line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
           .ic-section h4 { margin: 0; font-size: 1rem; }

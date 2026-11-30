@@ -1,4 +1,5 @@
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
 
 const source = fs.readFileSync(
@@ -137,6 +138,11 @@ card._history = {};
   check(pts.length === 2, `expected 2 parsed points, got ${pts.length}`);
   check(pts[0][1] === 64, "first point value mismatch");
   check(pts[1][1] === 63, "second point value mismatch");
+
+  const graphSource = fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-graphs-card.js"), "utf8");
+  check(graphSource.includes("rgba(77,163,255,.9)"), "range pills should keep the blue level-1 accent");
+  check(/\.gg \{[^}]*color:#c9b38f/.test(graphSource), "group tabs should use level-2 base styling");
+  check(/\.gg\.active \{[^}]*rgba\(255,183,77,\.9\)/.test(graphSource), "group tabs should use the amber level-2 accent");
 
   check(/^\/\/ Resource revision: v=\d+\.\d+\.\d+(\.\d+)?\n/.test(source), "resource revision header missing/invalid");
   console.log("Graphs card tests passed");

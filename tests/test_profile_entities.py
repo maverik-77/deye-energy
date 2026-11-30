@@ -92,7 +92,11 @@ class ProfileHelperEntityContractTests(unittest.TestCase):
         self.assertNotIn("_attr_entity_registry_enabled_default", ENTITY_SOURCE)
 
     def test_unique_id_is_stable_entry_id_based(self):
-        self.assertIn('self._attr_unique_id = f"{runtime.entry_id}_{key}"', ENTITY_SOURCE)
+        self.assertIn(
+            'self._attr_unique_id = f"{runtime.entry_id}_{unique_id or key}"',
+            ENTITY_SOURCE,
+        )
+        self.assertIn('self._attr_object_id = object_id or f"deye_energy_{key}"', ENTITY_SOURCE)
 
     def test_integration_does_not_auto_enable_entities(self):
         # Automatic re-enabling would override user/system choices.

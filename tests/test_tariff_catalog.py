@@ -25,11 +25,27 @@ class TariffCatalogTests(unittest.TestCase):
 
     def test_intelligent_go_off_peak_window_is_overnight(self):
         night = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 2), self.catalog, "octopus", "intelligent_go")
-        late = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 23), self.catalog, "octopus", "intelligent_go")
+        late_before = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 23, 29), self.catalog, "octopus", "intelligent_go")
+        late = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 23, 30), self.catalog, "octopus", "intelligent_go")
+        morning_before = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 5, 29), self.catalog, "octopus", "intelligent_go")
+        morning = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 5, 30), self.catalog, "octopus", "intelligent_go")
         day = tariffs.catalog_tariff_row(datetime(2026, 11, 10, 12), self.catalog, "octopus", "intelligent_go")
         self.assertEqual("offpeak", night["zone"])
+        self.assertEqual("peak", late_before["zone"])
         self.assertEqual("offpeak", late["zone"])
+        self.assertEqual("offpeak", morning_before["zone"])
+        self.assertEqual("peak", morning["zone"])
         self.assertEqual("peak", day["zone"])
+
+    def test_manual_custom_window_honors_minute_boundaries(self):
+        before_start = tariffs.tariff_zone(datetime(2026, 7, 20, 23, 29), "custom", "23:30-05:30", "other")
+        at_start = tariffs.tariff_zone(datetime(2026, 7, 20, 23, 30), "custom", "23:30-05:30", "other")
+        before_end = tariffs.tariff_zone(datetime(2026, 7, 21, 5, 29), "custom", "23:30-05:30", "other")
+        at_end = tariffs.tariff_zone(datetime(2026, 7, 21, 5, 30), "custom", "23:30-05:30", "other")
+        self.assertEqual("peak", before_start)
+        self.assertEqual("offpeak", at_start)
+        self.assertEqual("offpeak", before_end)
+        self.assertEqual("peak", at_end)
 
     def test_seller_rates_match_the_account_tariff(self):
         entry = self.catalog["seller_tariffs"]["octopus"]["tariffs"]["intelligent_go_2026"]

@@ -64,6 +64,16 @@ class ReleaseVersionTests(unittest.TestCase):
         for stale in ("v=24", "v=25", "v=26", "v=078", "v=079", "v=0.7.7", "v=0.7.8"):
             self.assertNotIn(f"deye-energy-card.js?{stale}", combined)
 
+    def test_docs_reference_active_release(self):
+        version = self._manifest_version()
+        readme = _read(ROOT / "README.md")
+        install = _read(ROOT / "INSTALL.md")
+        changelog = _read(ROOT / "CHANGELOG.md")
+        self.assertIn(f"version-{version}-blue.svg", readme)
+        self.assertIn(f"url: /deye_energy/deye-energy-card.js?v={version}", readme)
+        self.assertIn(f"# Deye Energy {version} — installation and upgrade", install)
+        self.assertIn(f"## [{version}] - ", changelog)
+
 
 if __name__ == "__main__":
     unittest.main()

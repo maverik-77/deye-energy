@@ -161,7 +161,7 @@ def migrate_energy_payload(raw: Any) -> tuple[dict[str, Any], bool]:
     """Migrate raw one-minute history to the compact, restart-safe format.
 
     The last 288 detailed samples remain available separately for the retained
-    ai_state sensor. Older details are stored only in the compact archive
+    dashboard_state sensor. Older details are stored only in the compact archive
     format used by the energy history storage.
     """
     source = raw if isinstance(raw, dict) else {}

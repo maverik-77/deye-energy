@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.10-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.1.11-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.10:** refines Inverter Config navigation with tab-style top/level-2 tabs and removes duplicate Power Flow/Graph config subtab rows, while keeping the 0.8.1.09 card split and Trigger Logs sorting/compact-row improvements. Manual Schedule remains independent from physical Deye TOU and the unused stored 48-slot model remains removed.
+> **Release 0.8.1.11:** makes the bundled `23:30–05:30` off-peak window effective, renames the neutral snapshot sensor to `sensor.deye_energy_dashboard_state` / **Dashboard state**, gives Inverter Config and Graphs level-2 tabs an amber/orange accent, and aligns Manual Schedule edit fields so they no longer overlap. Manual Schedule remains independent from physical Deye TOU and the unused stored 48-slot model remains removed.
 
 ## Key features
 
@@ -63,7 +63,8 @@ tariff.
 - **Graphs** card (`custom:deye-energy-graphs-card`) with 1h/6h/24h/7d/30d/1y
   history graphs and a custom From/To date+time range, in flat metric-group tabs
   with a bottom accent for Power flow, Inverter, Grid, Load, and Battery. The
-  time-range buttons stay flat and **Apply range** commits a custom range.
+  time-range buttons stay flat and blue, while the metric-group (level-2) tabs
+  use an amber/orange accent; **Apply range** commits a custom range.
   Charts render full-width within the selected group; default entity mappings
   are overridable in card config (including `entities.ac_output_voltage`) or
   managed from **Inverter Config > Graph config** (edit/add/remove/hide groups,
@@ -176,11 +177,14 @@ is a standalone card, separate from the main Energy Manager settings. Add it
 manually to any dashboard; the bundled `deye-energy` dashboard has only Manager,
 Graphs and Power flow tabs.
 
-The card groups inverter configuration in flat tabs with a bottom accent:
+The card has three top-level tabs: **Inverter configuration**, **Power flow**
+and **Graph config**. The Inverter configuration tab contains the sub-tabs
 Inverter, Grid, Battery settings in inverter, Battery settings, Mode & control,
-Specification, Voltages, Power, Battery, Energy, and Power flow. Live values are
-loaded from the inverter every time the page is accessed and can be refreshed
-manually. A field whose entity is missing, unavailable or has no usable metadata
+Specification, Voltages, Power, Battery and Energy. The Power flow tab contains
+General, PV, Grid, Inverter, Battery and Home; the Graph config tab generates its
+sub-tabs from saved graph groups. There is no separate duplicate subtab row.
+Live values are loaded from the inverter every time the page is accessed and can
+be refreshed manually. A field whose entity is missing, unavailable or has no usable metadata
 is shown as **Not mapped** or **Unavailable** and stays read-only; the backend
 refuses to write it.
 
@@ -227,7 +231,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.10
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.11
       type: module
 ```
 
@@ -257,8 +261,10 @@ See [INSTALL.md](INSTALL.md) for the full procedure.
 The manual table columns are **From**, **To**, **Mode**, **Sell power**,
 **Grid charging**, **Battery charge**, **Stop selling at SOC**, **Active** and
 **Action**. Rows are read-only by default; use the edit icon to change a row, and
-**Save** to leave edit mode. Enable/Disable saves internally without clearing
-edit mode; new rows start read-only, and removing a row asks for confirmation.
+**Save** to leave edit mode. Edit mode uses fixed-width columns and 28 px controls
+so fields stay aligned and do not overlap. Enable/Disable saves internally
+without clearing edit mode; new rows start read-only, and removing a row asks for
+confirmation.
 The row covering the current time has a slow amber/orange text/icon glow so the
 active window is easy to spot. The manual header also contains the shared
 Settings gear and Deye control button.
@@ -324,7 +330,7 @@ Assistant integration:
 | Tariff | Intelligent Octopus Go (`intelligent_go`) |
 | Manual peak rate | `0.3281` GBP/kWh (32.81 p/kWh) |
 | Manual off-peak rate | `0.066` GBP/kWh (6.60 p/kWh) |
-| Bundled off-peak window | `23:00–05:00` (the IOG source title also notes 23:30–05:30) |
+| Bundled off-peak window | `23:30–05:30` |
 | Import price entity | `sensor.electricity_<serial>_<mpan>_current_rate` |
 | Export price entity | `sensor.octopus_energy_electricity_<serial>_<mpan>_export_current_rate` |
 
@@ -348,9 +354,9 @@ values under the gear's **Tariff and distribution** tab.
 - the daily **standing charge** is not modelled; `56.61 p/day` is a documented
   example figure, not a value read from the catalog or price entities;
 - manual rows and physical TOU boundaries accept whole-minute `HH:MM`. Price
-  rows and the manual tariff engine are hourly; the
-  bundled/default off-peak zone is `23:00–05:00`, although the product source
-  title mentions `23:30–05:30`;
+  rows and the displayed hourly profile are hourly; the bundled/default
+  off-peak zone is `23:30–05:30`, and the live zone is evaluated at the exact
+  current minute;
 - there is no manual flat export rate (for example a fixed 12 p/kWh): export
   value comes from the export price entity you map;
 - Intelligent Octopus Go dispatch slots are not used for pricing.

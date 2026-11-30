@@ -28,6 +28,7 @@ from .const import (
     WORK_MODES,
     WORK_MODE_SERVICE_VALUES,
 )
+from .entity_migration import migrate_dashboard_state_entity_id
 from .frontend import async_setup_frontend, cancel_frontend_followup
 from .inverter_config import INVERTER_CONFIG_GROUP_KEYS
 from .manager import DeyeEnergyRuntime
@@ -524,7 +525,7 @@ def _register_services(hass: HomeAssistant) -> None:
             entity_map.save_power_flow_display, payload
         )
         runtime = _active_runtime()
-        runtime.request_sensor_snapshot_refresh({"ai_state"})
+        runtime.request_sensor_snapshot_refresh({"dashboard_state"})
         runtime.notify_update()
         return result
 
@@ -537,7 +538,7 @@ def _register_services(hass: HomeAssistant) -> None:
             entity_map.save_graphs_display, payload
         )
         runtime = _active_runtime()
-        runtime.request_sensor_snapshot_refresh({"ai_state"})
+        runtime.request_sensor_snapshot_refresh({"dashboard_state"})
         runtime.notify_update()
         return result
 
@@ -660,6 +661,7 @@ def _register_services(hass: HomeAssistant) -> None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    migrate_dashboard_state_entity_id(hass, entry)
     data, options, changed = _fill_missing_sunsynk_fallbacks(hass, entry)
     if changed:
         update_entry = getattr(hass.config_entries, "async_update_entry", None)

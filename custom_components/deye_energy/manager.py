@@ -258,9 +258,10 @@ from .telemetry import channel_summary, new_channel, record_channel, split_direc
 from .tariffs import (
     available_tariffs,
     catalog_hourly_profile,
+    catalog_tariff_row,
     get_tariff,
     hourly_tariff_profile,
-    parse_windows,
+    parse_window_minutes,
     resolve_seller_tariff,
     seller_catalog_canonical_buy,
     seller_catalog_options,
@@ -464,9 +465,9 @@ class DeyeEnergyRuntime:
     _sensor_snapshot_task: Any = None
     _sensor_snapshot_pending: bool = False
     _sensor_snapshot_requested_keys: set[str] = field(default_factory=set)
-    _ai_state_snapshot: dict[str, Any] = field(default_factory=dict)
+    _dashboard_state_snapshot: dict[str, Any] = field(default_factory=dict)
     _diagnostics_snapshot: dict[str, Any] = field(default_factory=dict)
-    _ai_state_snapshot_id: str = ""
+    _dashboard_state_snapshot_id: str = ""
     _diagnostics_snapshot_id: str = ""
     runtime_metrics: dict[str, Any] = field(default_factory=lambda: {
         "snapshot_publish_count": 0,
@@ -1615,6 +1616,20 @@ class DeyeEnergyRuntime:
             (row for row in profile if row.get("date") == current.date().isoformat() and row.get("hour") == current.hour),
             profile[current.hour] if len(profile) > current.hour else {},
         )
+        if automatic:
+            exact_row = catalog_tariff_row(current, catalog, self.dso_provider, self.tariff_plan)
+        elif self.tariff_mode == "manual":
+            exact_zone = tariff_zone(current, "custom", self.custom_offpeak_windows, "other")
+            exact_rate = self.distribution_peak_rate if exact_zone in ("all_day", "peak") else self.distribution_offpeak_rate
+            exact_row = {
+                "zone": exact_zone,
+                "rate": exact_rate,
+                "common_rate": 0.0,
+                "total_distribution_rate": exact_rate,
+            }
+        else:
+            exact_row = {}
+        current_row = {**current_row, **exact_row}
         catalog_rates = tariff.get("rates", {}) if automatic and tariff else {}
         numeric_rates = [float(value) for value in catalog_rates.values() if isinstance(value, (int, float))]
         display_peak_rate = max(numeric_rates) if numeric_rates else self.distribution_peak_rate
@@ -1782,7 +1797,7 @@ class DeyeEnergyRuntime:
         if not 0 <= peak <= 10 or not 0 <= offpeak <= 10:
             raise ValueError("The distribution rate must be between 0 and 10 per kWh")
         windows = str(settings.get(CONF_CUSTOM_OFFPEAK_WINDOWS, self.custom_offpeak_windows)).strip()
-        if mode == "manual" and not parse_windows(windows):
+        if mode == "manual" and not parse_window_minutes(windows):
             raise ValueError("The manual profile requires valid time windows")
         buy_input = settings.get(CONF_BUY_PRICE_CONTRACT)
         sell_input = settings.get(CONF_SELL_PRICE_CONTRACT)
@@ -1908,7 +1923,7 @@ class DeyeEnergyRuntime:
         normalized = self.validate_tariff_settings(settings)
         self.data.update(normalized)
         self._sanitize_cached_price_plans()
-        self.request_sensor_snapshot_refresh({"ai_state", "diagnostics"})
+        self.request_sensor_snapshot_refresh({"dashboard_state", "diagnostics"})
         self.mark_config_saved()
         return normalized
 
@@ -2338,12 +2353,12 @@ class DeyeEnergyRuntime:
                 public_state = getattr(entity, "state", None)
             attributes_factory = getattr(entity, "_async_generate_attributes", None)
             entity_key = str(getattr(entity, "_deye_manager_key", ""))
-            if entity_key == "ai_state":
+            if entity_key == "dashboard_state":
                 return (
-                    "ai_state",
+                    "dashboard_state",
                     getattr(entity, "available", True),
                     public_state,
-                    self._ai_state_snapshot_id,
+                    self._dashboard_state_snapshot_id,
                 )
             if entity_key == "diagnostics":
                 # Diagnostics is already a granular channel. Avoid hashing its
@@ -2383,7 +2398,7 @@ class DeyeEnergyRuntime:
         self.runtime_metrics["notify_update_count"] += 1
         if self._platform_setup_in_progress:
             self._platform_publish_pending = True
-            self._sensor_snapshot_requested_keys.update({"ai_state", "diagnostics"})
+            self._sensor_snapshot_requested_keys.update({"dashboard_state", "diagnostics"})
             self._sensor_snapshot_pending = True
             return
         self._performance.inc("notify_update_full_calls")
@@ -2443,7 +2458,7 @@ class DeyeEnergyRuntime:
     ) -> Any:
         """Coalesce expensive publication snapshot rebuilds outside getters."""
         self._sensor_snapshot_requested_keys.update(
-            entity_keys or {"ai_state", "diagnostics"}
+            entity_keys or {"dashboard_state", "diagnostics"}
         )
         self._sensor_snapshot_pending = True
         task = self._sensor_snapshot_task
@@ -2458,8 +2473,8 @@ class DeyeEnergyRuntime:
         self._sensor_snapshot_task = task
         return task
 
-    def build_ai_state_snapshot(self) -> dict[str, Any]:
-        """Build the retained ai_state publication payload outside entity getters."""
+    def build_dashboard_state_snapshot(self) -> dict[str, Any]:
+        """Build the retained dashboard_state publication payload outside entity getters."""
         return {
             "manual_schedule": self.manual_schedule_state(),
             "power_flow_display": entity_map.power_flow_display(),
@@ -2483,7 +2498,7 @@ class DeyeEnergyRuntime:
         return dict(self._diagnostics_snapshot)
 
     async def async_refresh_sensor_snapshots(self) -> None:
-        """Build ai_state and diagnostics snapshots single-flight, never in a getter."""
+        """Build dashboard_state and diagnostics snapshots single-flight, never in a getter."""
         if self._unloading:
             return
         current = asyncio.current_task()
@@ -2502,18 +2517,18 @@ class DeyeEnergyRuntime:
                 requested_keys = set(self._sensor_snapshot_requested_keys)
                 self._sensor_snapshot_requested_keys.clear()
                 await asyncio.sleep(0)
-                if "ai_state" in requested_keys:
+                if "dashboard_state" in requested_keys:
                     snapshot_started = time.perf_counter()
-                    ai_snapshot = self.build_ai_state_snapshot()
+                    dashboard_snapshot = self.build_dashboard_state_snapshot()
                     self._performance.observe_ms(
-                        "ai_snapshot_build",
+                        "dashboard_snapshot_build",
                         (time.perf_counter() - snapshot_started) * 1000.0,
                     )
-                    ai_snapshot_id = snapshot_id(ai_snapshot)
-                    if ai_snapshot_id != self._ai_state_snapshot_id:
-                        self._ai_state_snapshot = ai_snapshot
-                        self._ai_state_snapshot_id = ai_snapshot_id
-                        changed_keys.add("ai_state")
+                    dashboard_snapshot_id = snapshot_id(dashboard_snapshot)
+                    if dashboard_snapshot_id != self._dashboard_state_snapshot_id:
+                        self._dashboard_state_snapshot = dashboard_snapshot
+                        self._dashboard_state_snapshot_id = dashboard_snapshot_id
+                        changed_keys.add("dashboard_state")
                 if "diagnostics" in requested_keys:
                     diagnostics_started = time.perf_counter()
                     diagnostics_snapshot = self.diagnostics()
@@ -3990,7 +4005,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.1.10", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.1.11", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
                 "inverter_provider_label": provider_profile(self.data).label,
@@ -4343,7 +4358,7 @@ class DeyeEnergyRuntime:
         return task
 
     async def async_save_ai_data(self, *, force: bool = False) -> None:
-        """Persist AI state single-flight, with one coalesced latest follow-up."""
+        """Persist dashboard state single-flight, with one coalesced follow-up."""
         if self._ai_store is None or (self._unloading and not force):
             return
         self._ai_save_dirty = True
@@ -6047,7 +6062,7 @@ class DeyeEnergyRuntime:
                 elif reason == "soc_health" or self._state_event_is_report_only(event_data):
                     self._performance.inc("soc_health_timestamp_only")
                     return
-            self.request_sensor_snapshot_refresh({"ai_state", "diagnostics"})
+            self.request_sensor_snapshot_refresh({"dashboard_state", "diagnostics"})
 
         self.unsub_input_listener = async_track_state_change_event(
             self.hass, entities, _on_input_change
@@ -6070,7 +6085,7 @@ class DeyeEnergyRuntime:
                 self.unsub_input_listener()
                 self.unsub_input_listener = None
             self._start_schedule_input_listener()
-            self.request_sensor_snapshot_refresh({"ai_state", "diagnostics"})
+            self.request_sensor_snapshot_refresh({"dashboard_state", "diagnostics"})
             self.notify_update()
 
     @staticmethod
@@ -9563,7 +9578,7 @@ class DeyeEnergyRuntime:
         if not self._platform_setup_in_progress:
             return
         self._platform_setup_in_progress = False
-        requested_keys = set(self._sensor_snapshot_requested_keys) or {"ai_state", "diagnostics"}
+        requested_keys = set(self._sensor_snapshot_requested_keys) or {"dashboard_state", "diagnostics"}
         self._sensor_snapshot_pending = True
         self._sensor_snapshot_requested_keys.update(requested_keys)
         if self._platform_publish_pending:

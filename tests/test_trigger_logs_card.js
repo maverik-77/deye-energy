@@ -29,6 +29,10 @@ function loadClass() {
   return sandbox.__TriggerLogs;
 }
 
+function recent(minutesAgo) {
+  return new Date(Date.now() - minutesAgo * 60_000).toISOString();
+}
+
 function makeCard(entries) {
   const Cls = loadClass();
   const card = new Cls();
@@ -64,9 +68,9 @@ test('Trigger Logs defaults to timestamp desc sort', () => {
 
 test('Trigger Logs sorts by timestamp desc by default', () => {
   const card = makeCard([
-    { id: 1, timestamp: '2026-11-27T10:00:00Z', entity_id: 'a', success: true },
-    { id: 2, timestamp: '2026-11-27T12:00:00Z', entity_id: 'b', success: false },
-    { id: 3, timestamp: '2026-11-27T11:00:00Z', entity_id: 'c', success: true },
+    { id: 1, timestamp: recent(180), entity_id: 'a', success: true },
+    { id: 2, timestamp: recent(60), entity_id: 'b', success: false },
+    { id: 3, timestamp: recent(120), entity_id: 'c', success: true },
   ]);
   card._render();
   assert.deepEqual(card.rendered[0], [2, 3, 1]);
@@ -74,9 +78,9 @@ test('Trigger Logs sorts by timestamp desc by default', () => {
 
 test('Trigger Logs can sort by input and status', () => {
   const card = makeCard([
-    { id: 1, timestamp: '2026-11-27T10:00:00Z', entity_id: 'switch.b', domain: 'switch', service: 'turn_on', success: true },
-    { id: 2, timestamp: '2026-11-27T12:00:00Z', entity_id: 'switch.a', domain: 'switch', service: 'turn_off', success: false, source: 'z' },
-    { id: 3, timestamp: '2026-11-27T11:00:00Z', entity_id: 'switch.c', domain: 'switch', service: 'turn_on', success: true, source: 'a' },
+    { id: 1, timestamp: recent(180), entity_id: 'switch.b', domain: 'switch', service: 'turn_on', success: true },
+    { id: 2, timestamp: recent(60), entity_id: 'switch.a', domain: 'switch', service: 'turn_off', success: false, source: 'z' },
+    { id: 3, timestamp: recent(120), entity_id: 'switch.c', domain: 'switch', service: 'turn_on', success: true, source: 'a' },
   ]);
   card._sortKey = 'input'; card._sortDir = 'asc';
   card._render();

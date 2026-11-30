@@ -152,7 +152,7 @@ def test_full_and_granular_publish_counters_preserve_write_counts():
         def async_write_ha_state(self):
             self.writes += 1
 
-    ai = Entity("ai_state")
+    ai = Entity("dashboard_state")
     diagnostics = Entity("diagnostics")
     proxy = Entity("pv_power", proxy=True)
     runtime.entities = [ai, diagnostics, proxy]
@@ -168,7 +168,7 @@ def test_full_and_granular_publish_counters_preserve_write_counts():
         "tick_final": 1
     }
     channels = runtime._performance.mapped("attempted_entity_writes_by_channel")
-    assert channels["ai_state"] == 1
+    assert channels["dashboard_state"] == 1
     assert channels["diagnostics"] == 2
     assert channels["proxy"] == 1
 

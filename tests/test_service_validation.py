@@ -514,10 +514,18 @@ class ServiceJsonValidationTests(unittest.TestCase):
             self.assertIn(f'"{name}"', source)
         self.assertIn("return entity_map.power_flow_display()", source)
         self.assertIn("entity_map.save_power_flow_display, payload", source)
-        self.assertIn('runtime.request_sensor_snapshot_refresh({"ai_state"})', source)
+        self.assertIn('runtime.request_sensor_snapshot_refresh({"dashboard_state"})', source)
         yaml = (PACKAGE / "services.yaml").read_text(encoding="utf-8")
         self.assertIn("get_power_flow_display:", yaml)
         self.assertIn("save_power_flow_display:", yaml)
+
+    def test_dashboard_state_entity_id_migration_is_wired(self):
+        source = (PACKAGE / "__init__.py").read_text(encoding="utf-8")
+        migration_source = (PACKAGE / "entity_migration.py").read_text(encoding="utf-8")
+        self.assertIn("migrate_dashboard_state_entity_id(hass, entry)", source)
+        self.assertIn("def migrate_dashboard_state_entity_id(", migration_source)
+        self.assertIn("LEGACY_DASHBOARD_STATE_UNIQUE_ID", migration_source)
+        self.assertIn("sensor.deye_energy_dashboard_state", migration_source)
 
     def test_inverter_config_catalog_groups_and_direct_currents(self):
         catalog = sys.modules[f"{package.__name__}.inverter_config"]

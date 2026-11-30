@@ -11,6 +11,71 @@ from typing import Any, Iterable
 CATALOG_PATH = Path(__file__).with_name("tariff_catalog.json")
 
 
+def _time_to_minutes(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value * 60 if 0 <= value <= 24 else None
+    text = str(value).strip()
+    if not text:
+        return None
+    parts = text.split(":")
+    if len(parts) == 1:
+        hour_text, minute_text = parts[0], "0"
+    elif len(parts) == 2:
+        hour_text, minute_text = parts
+    else:
+        return None
+    try:
+        hour = int(hour_text)
+        minute = int(minute_text)
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= hour <= 24 or not 0 <= minute <= 59:
+        return None
+    total = hour * 60 + minute
+    return total if total <= 1440 else None
+
+
+def _window_minutes(window: Any) -> tuple[int, int] | None:
+    if isinstance(window, str):
+        if "-" not in window:
+            return None
+        raw_start, raw_end = window.split("-", 1)
+        start = _time_to_minutes(raw_start)
+        end = _time_to_minutes(raw_end)
+    elif isinstance(window, (list, tuple)) and len(window) == 2:
+        start = _time_to_minutes(window[0])
+        end = _time_to_minutes(window[1])
+    else:
+        return None
+    if start is None or end is None or start == end:
+        return None
+    return start, end
+
+
+def parse_window_minutes(value: str | Iterable[Any] | None) -> list[tuple[int, int]]:
+    if not value:
+        return []
+    items = value.split(",") if isinstance(value, str) else list(value)
+    windows: list[tuple[int, int]] = []
+    for item in items:
+        bounds = _window_minutes(item)
+        if bounds is not None:
+            windows.append(bounds)
+    return windows
+
+
+def moment_in_windows(moment: datetime, windows: str | Iterable[Any] | None) -> bool:
+    minutes = moment.hour * 60 + moment.minute
+    for start, end in parse_window_minutes(windows):
+        if start < end and start <= minutes < end:
+            return True
+        if start > end and (minutes >= start or minutes < end):
+            return True
+    return False
+
+
 def load_bundled_catalog() -> dict[str, Any]:
     with CATALOG_PATH.open("r", encoding="utf-8") as file:
         catalog = json.load(file)
@@ -45,12 +110,7 @@ def validate_catalog(catalog: Any) -> dict[str, Any]:
         if not isinstance(windows, list):
             raise ValueError(f"Invalid time windows in {location}")
         for window in windows:
-            if not isinstance(window, list) or len(window) != 2:
-                raise ValueError(f"Invalid time window in {location}")
-            start, end = window
-            if any(isinstance(value, bool) or not isinstance(value, int) for value in window):
-                raise ValueError(f"Invalid time window in {location}")
-            if not 0 <= start <= 23 or not 0 <= end <= 24 or start == end:
+            if _window_minutes(window) is None:
                 raise ValueError(f"Invalid time window in {location}")
 
     def validate_zones(zones: Any, location: str, rates: dict[str, Any]) -> None:
@@ -522,7 +582,7 @@ def _seller_price_for_zone(
             elif kind == "weekend" and rule.get("weekend_zone"):
                 zone = str(rule["weekend_zone"])
             for candidate_zone, windows in rule.get("zones", {}).items():
-                if hour_in_windows(moment.hour, windows):
+                if moment_in_windows(moment, windows):
                     zone = str(candidate_zone)
                     break
     raw = entry.get("rates", {}).get(zone)
@@ -699,15 +759,15 @@ def catalog_tariff_row(
         else:
             if moment.weekday() == 5 and plan.get("saturday_zone"):
                 zone = str(plan.get("default_zone") or zone)
-                if hour_in_windows(moment.hour, plan.get("saturday_windows", [])):
+                if moment_in_windows(moment, plan.get("saturday_windows", [])):
                     zone = str(plan["saturday_zone"])
             if moment.weekday() < 5 and plan.get("weekday_zone"):
                 zone = str(plan.get("default_zone") or zone)
-                if hour_in_windows(moment.hour, plan.get("weekday_windows", [])):
+                if moment_in_windows(moment, plan.get("weekday_windows", [])):
                     zone = str(plan["weekday_zone"])
             windows = rule.get("zones", plan.get("zones", {}))
             for candidate_zone, candidate_windows in windows.items():
-                if hour_in_windows(moment.hour, candidate_windows):
+                if moment_in_windows(moment, candidate_windows):
                     zone = str(candidate_zone)
                     break
         rates = rule.get("rates", plan.get("rates", {}))
@@ -749,13 +809,13 @@ def tariff_zone(
     """Backward-compatible two-zone helper used by earlier tests and migrations."""
     normalized_plan = str(plan).lower()
     if normalized_plan == "custom":
-        return "offpeak" if hour_in_windows(moment.hour, parse_windows(custom_windows)) else "peak"
+        return "offpeak" if moment_in_windows(moment, custom_windows) else "peak"
     catalog = bundled_catalog_cached()
     if get_tariff(catalog, provider, plan):
         return catalog_tariff_row(moment, catalog, provider, plan)["zone"]
     if normalized_plan in ("agile", "flexible"):
         return "all_day"
-    return "offpeak" if hour_in_windows(moment.hour, parse_windows(custom_windows)) else "peak"
+    return "offpeak" if moment_in_windows(moment, custom_windows) else "peak"
 
 
 def hourly_tariff_profile(

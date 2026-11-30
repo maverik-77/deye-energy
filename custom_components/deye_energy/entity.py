@@ -10,10 +10,18 @@ from .manager import DeyeEnergyRuntime
 class DeyeEnergyEntity(Entity):
     _attr_has_entity_name = True
 
-    def __init__(self, runtime: DeyeEnergyRuntime, key: str, name: str) -> None:
+    def __init__(
+        self,
+        runtime: DeyeEnergyRuntime,
+        key: str,
+        name: str,
+        *,
+        object_id: str | None = None,
+        unique_id: str | None = None,
+    ) -> None:
         self.runtime = runtime
-        self._attr_unique_id = f"{runtime.entry_id}_{key}"
-        self._attr_object_id = f"deye_energy_{key}"
+        self._attr_unique_id = f"{runtime.entry_id}_{unique_id or key}"
+        self._attr_object_id = object_id or f"deye_energy_{key}"
         self._attr_name = name
         self._deye_manager_key = key
         runtime.register_entity(self)

@@ -87,7 +87,7 @@ function evalCard() {
     ];
     for (const [name, cls] of defs) { if (!customElements.get(name)) customElements.define(name, cls); }
     window.customCards = window.customCards || [];
-    window.customCards.push({type:"deye-energy-card",name:"Deye Energy",description:"Deye Energy 0.8.1.10"});
+    window.customCards.push({type:"deye-energy-card",name:"Deye Energy",description:"Deye Energy 0.8.1.11"});
     window.customCards.push({type:"deye-energy-inverter-config-card",name:"Deye Inverter Configuration",description:"Live inverter configuration with confirmation before upload"});
     window.customCards.push({type:"deye-energy-trigger-logs-card",name:"Trigger logs",description:"Logs inverter inputs/triggers with success/failure status"});
     window.customCards.push({type:"deye-energy-graphs-card",name:"Deye Energy Graphs",description:"History graphs for inverter, grid, load, and battery metrics"});
@@ -399,7 +399,7 @@ function withPowerFlowState(card) {
     formats: ["w", "num"],
     chip_kinds: ["bolt"],
   };
-  card._hass.states["sensor.test_ai_state"] = {
+  card._hass.states["sensor.test_dashboard_state"] = {
     state: "ready",
     attributes: { power_flow_display: display },
   };
@@ -521,7 +521,7 @@ function testPowerFlowDetailReorderAndRemove() {
 
 function testGraphConfigTabRendersAndSaves() {
   const card = makeCard();
-  card._hass.states["sensor.test_ai_state"] = {
+  card._hass.states["sensor.test_dashboard_state"] = {
     state: "ready",
     attributes: { graphs_display: { schema_version:1, groups:[{key:"g1",label:"Group 1",enabled:true,charts:[{key:"c1",title:"Chart 1",unit:"W",enabled:true,series:[{key:"s1","label":"S1","entity":"sensor.test","color":"#5bc0ff","enabled":true}]}]}] } },
   };
@@ -540,7 +540,7 @@ function testGraphConfigTabRendersAndSaves() {
 
 async function testGraphConfigSaveSendsPayload() {
   const card = makeCard();
-  card._hass.states["sensor.test_ai_state"] = {
+  card._hass.states["sensor.test_dashboard_state"] = {
     state: "ready",
     attributes: { graphs_display: { schema_version:1, groups:[] } },
   };
@@ -575,6 +575,13 @@ function testRenderKeepsFocusedTextField() {
   assert.notEqual(renderHtml(card), before, "render should resume after focus leaves");
 }
 
+function testTabPaletteUsesBlueTopAndAmberLevelTwo() {
+  assert.ok(CARD.includes("--ic-accent: #4da3ff; --ic-sub-accent: #ffb74d;"), "top/sub accent variables missing");
+  assert.match(CARD, /\.ic-tabs-top \.ic-tab\.active::after \{[^}]*background: var\(--ic-accent\);/);
+  assert.match(CARD, /\.ic-tabs-sub \.ic-tab\.active::after \{[^}]*background: var\(--ic-sub-accent\);/);
+  assert.match(CARD, /\.ic-tabs-sub \.ic-tab\.active \{[^}]*rgba\(255,183,77,\.35\)/);
+}
+
 module.exports = async function run() {
   testStandaloneCardRegistered();
   testSchedulePageHasNoWorkScheduleTable();
@@ -593,7 +600,8 @@ module.exports = async function run() {
   testRenderKeepsFocusedTextField();
   testGraphConfigTabRendersAndSaves();
   await testGraphConfigSaveSendsPayload();
-  console.log("inverter config card: 17 checks passed");
+  testTabPaletteUsesBlueTopAndAmberLevelTwo();
+  console.log("inverter config card: 18 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

@@ -131,7 +131,7 @@ refresh_tariff_catalog:
   description: Check the versioned tariff catalog. On error the last valid or bundled version is kept.
 set_tou_slot:
   name: Set physical Deye Time Of Use slot
-  description: Directly write and confirm only the supplied fields of one physical Deye TOU slot through the selected communication adapter. Physical TOU is direct inverter editing and is not auto-triggered by integration schedule logic. At least one field must be provided. Start and End must be on a :00 or :30 boundary.
+  description: Directly write and confirm only the supplied fields of one physical Deye TOU slot through the selected communication adapter. Physical TOU is direct inverter editing and is not auto-triggered by integration schedule logic. At least one field must be provided. Start and End accept whole-minute HH:MM boundaries; half-hour alignment is not required.
   fields:
     slot:
       name: Slot

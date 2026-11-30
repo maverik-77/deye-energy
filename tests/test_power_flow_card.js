@@ -475,7 +475,7 @@ lrPeriodCard.hass = { states: {
   "sensor.pv": { state: "1000" }, "sensor.grid": { state: "200" }, "sensor.batt": { state: "0" },
   "sensor.soc": { state: "50" }, "sensor.load": { state: "1200" }, "sensor.inv": { state: "1000" },
   "sensor.ac": { state: "500" }, "sensor.uni": { state: "50" },
-  "sensor.garage_deye_energy_ai_state": { state: "ready", attributes: { power_flow_display: { layout: "left_right", entities: {} } } },
+  "sensor.garage_deye_energy_dashboard_state": { state: "ready", attributes: { power_flow_display: { layout: "left_right", entities: {} } } },
 } };
 const lrPeriodHtml = lrPeriodCard.innerHTML;
 check(lrPeriodHtml.includes('position:absolute;top:12px;left:50%;transform:translateX(-50%);justify-content:center;z-index:2;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 24px);'), "left_right layout should center period selector");
@@ -555,7 +555,7 @@ overrideCard.hass = { states: {
   "sensor.extra_grid": { state: "50.5" },
   "sensor.water": { state: "7" },
   "sensor.extra_summary": { state: "42" },
-  "sensor.deye_ai_state": {
+  "sensor.deye_dashboard_state": {
     state: "ready",
     attributes: {
       power_flow_display: {
@@ -619,7 +619,7 @@ layoutCard.hass = { states: {
   "sensor.load2": { state: "1200" },
   "sensor.inv2": { state: "1000" },
   "sensor.temp2": { state: "33" },
-  "sensor.deye_ai_state": { state: "ready", attributes: { power_flow_display: {
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: {
     schema_version: 1,
     entities: { inverter_temperature: "sensor.temp2" },
     node_detail_layout: {
@@ -660,7 +660,7 @@ const dynamicHeightHtml = (layout) => {
     "sensor.soc3": { state: "50" },
     "sensor.load3": { state: "0" },
     "sensor.inv3": { state: "0" },
-    "sensor.deye_ai_state": { state: "ready", attributes: { power_flow_display: {
+    "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: {
       schema_version: 1,
       node_detail_layout: layout,
     } } },

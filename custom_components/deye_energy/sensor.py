@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, DASHBOARD_STATE_ENTITY_KEY, LEGACY_DASHBOARD_STATE_UNIQUE_ID
 from .entity import DeyeEnergyEntity
 from .inverter_provider import normal_profile_mode_metadata
 
@@ -27,8 +27,11 @@ class DeyeManagerSensor(DeyeEnergyEntity, SensorEntity):
         device_class=None,
         attrs_fn=None,
         source_fn=None,
+        *,
+        object_id=None,
+        unique_id=None,
     ):
-        super().__init__(runtime, key, name)
+        super().__init__(runtime, key, name, object_id=object_id, unique_id=unique_id)
         self.value_fn = value_fn
         self.attrs_fn = attrs_fn
         self.source_fn = source_fn or getattr(attrs_fn, "source_fn", None)
@@ -102,9 +105,9 @@ def sales_stats_attrs(runtime):
     }
 
 
-def ai_state_attrs(runtime):
+def dashboard_state_attrs(runtime):
     """Return only the ready runtime cache; never run Store work."""
-    return runtime._ai_state_snapshot
+    return runtime._dashboard_state_snapshot
 
 
 def diagnostics_attrs(runtime):
@@ -237,10 +240,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             DeyeManagerSensor(runtime, "last_action", "Last action", lambda r: r.last_action),
             DeyeManagerSensor(
                 runtime,
-                "ai_state",
-                "AI state",
+                DASHBOARD_STATE_ENTITY_KEY,
+                "Dashboard state",
                 lambda r: "ready",
-                attrs_fn=ai_state_attrs,
+                attrs_fn=dashboard_state_attrs,
+                object_id="deye_energy_dashboard_state",
+                unique_id=LEGACY_DASHBOARD_STATE_UNIQUE_ID,
             ),
             DeyeManagerSensor(runtime, "daily_pv_production", "Daily PV production", lambda r: r.daily_energy_value(r.daily_pv_production_sensor), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.daily_pv_production_sensor), source_fn=lambda r: r.daily_pv_production_sensor),
             DeyeManagerSensor(runtime, "weather_forecast", "Weather forecast support", lambda r: r.weather_context().get("condition"), attrs_fn=weather_attrs, source_fn=lambda r: r.weather_entity),

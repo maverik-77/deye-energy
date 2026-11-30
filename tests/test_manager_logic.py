@@ -3356,5 +3356,11 @@ class MappingMinuteResolutionTests(unittest.TestCase):
         self.assertEqual(decision.tou_soc, 77.0)
         self.assertTrue(decision.charge_enabled)
 
+
+class OffPeakWindowDefaultsTests(unittest.TestCase):
+    def test_default_custom_offpeak_window_is_half_hour_aligned(self):
+        self.assertEqual("23:30-05:30", const.DEFAULT_CUSTOM_OFFPEAK_WINDOWS)
+
+
 if __name__ == "__main__":
     unittest.main()

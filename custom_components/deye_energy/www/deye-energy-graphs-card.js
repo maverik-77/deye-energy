@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.10
+// Resource revision: v=0.8.1.11
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
@@ -99,7 +99,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
 
   _graphsDisplay() {
     const states = this._hass?.states || {};
-    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_ai_state") && state?.attributes?.graphs_display);
+    const entry = Object.entries(states).find(([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.graphs_display);
     const source = entry?.[1]?.attributes?.graphs_display;
     if (!source || typeof source !== "object" || Array.isArray(source)) return null;
     return source;
@@ -394,7 +394,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
       </div>`;
     const groupTabs = groups.map(g => {
       const active = g.key === this._group;
-      return `<button class="gg" data-group="${g.key}" style="padding:8px 14px;border-radius:6px 6px 0 0;border:1px solid ${active ? 'rgba(118,166,190,.28)' : 'transparent'};border-bottom:2px solid ${active ? 'rgba(126,226,45,.85)' : 'transparent'};background:${active ? 'rgba(126,226,45,.12)' : 'transparent'};color:#eef7ff;cursor:pointer;font-size:13px;font-weight:${active ? '600' : '500'};margin-bottom:-2px;">${this._esc(g.title)}</button>`;
+      return `<button class="gg ${active ? 'active' : ''}" data-group="${g.key}">${this._esc(g.title)}</button>`;
     }).join('');
 
     const charts = (activeGroup?.charts || []).map(c => `
@@ -411,7 +411,12 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
 
     this.innerHTML = `
       <ha-card style="overflow:hidden;font-family:Roboto,Arial,sans-serif;font-size:14px;background:radial-gradient(circle at 18% 0%,rgba(26,106,164,.22),transparent 34%),linear-gradient(180deg,#020913,#06131c 54%,#050b10);border:1px solid rgba(101,142,164,.32);box-shadow:0 18px 45px rgba(0,0,0,.35);color:#eef7ff;--primary-text-color:#eef7ff;--secondary-text-color:#9eb8c8;--divider-color:rgba(118,166,190,.22);--g-muted:#9eb8c8;">
-        <style>@keyframes gSpin{to{transform:rotate(360deg)}}</style>
+        <style>
+          @keyframes gSpin{to{transform:rotate(360deg)}}
+          .gg { padding:8px 14px; border-radius:6px 6px 0 0; border:1px solid transparent; border-bottom:2px solid transparent; background:transparent; color:#c9b38f; cursor:pointer; font-size:13px; font-weight:500; margin-bottom:-2px; }
+          .gg:hover { color:#ffd9a0; background:rgba(255,183,77,.08); }
+          .gg.active { border-color:rgba(255,183,77,.35); border-bottom-color:rgba(255,183,77,.9); background:rgba(82,52,12,.78); color:#ffd9a0; font-weight:600; }
+        </style>
         <div class="graphs-root" style="padding:16px;">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>

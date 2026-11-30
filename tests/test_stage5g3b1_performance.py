@@ -88,7 +88,7 @@ def test_stage5g3b1_does_not_change_full_publish_contract():
             self.writes += 1
 
     runtime.request_sensor_snapshot_refresh = lambda *_args, **_kwargs: None
-    runtime.entities = [Entity("manager_status"), Entity("ai_state"), Entity("diagnostics")]
+    runtime.entities = [Entity("manager_status"), Entity("dashboard_state"), Entity("diagnostics")]
 
     runtime.notify_update()
 

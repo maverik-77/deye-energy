@@ -117,7 +117,7 @@ function loadDeyeCardClass(className) {
   return src;
 }
 
-staleCard._hass.states["sensor.deye_energy_ai_state"] = {
+staleCard._hass.states["sensor.deye_energy_dashboard_state"] = {
   state: "ready",
   attributes: {
     planner_48h: {

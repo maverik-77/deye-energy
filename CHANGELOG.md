@@ -4,6 +4,26 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.1.11] - 2026-11-30
+
+### Added
+
+- **UI styling test coverage**: static card-source checks cover the blue level-1 / amber level-2 tab palette in Inverter Configuration and Graphs, and the fixed-column Manual Schedule edit layout.
+- **Documentation release coverage**: version tests now require README, INSTALL and CHANGELOG to reference the active release.
+
+### Changed
+
+- **Bundled off-peak window is now effective**: `23:30–05:30` is applied in `const.py`, `tariff_catalog.json`, runtime window evaluation and docs, not only in documentation.
+- **Dashboard state entity rename**: the neutral snapshot sensor is now `sensor.deye_energy_dashboard_state` with friendly name **Dashboard state**. Its registry unique ID is retained so Home Assistant migrates the existing entity instead of creating a duplicate.
+- **Level-2 tab colour**: Inverter Configuration subtabs and Graphs metric-group tabs use an amber/orange accent while level-1 tabs stay blue.
+- **Manual Schedule edit spacing**: fixed-width columns, wider cells, 28 px controls and a taller editing row prevent fields overlapping while editing.
+- **Documentation**: README, INSTALL, CHANGELOG and FUNCTIONALITY describe the current off-peak, dashboard-state and UI behavior.
+
+### Fixed
+
+- **Manual Schedule field overlap**: inputs and selects stay inside their own columns in edit mode instead of spilling into neighbouring fields.
+- **Trigger Logs test fixtures**: sorting tests use timestamps relative to now so the card's default 24-hour filter does not discard fixtures as they age.
+
 ## [0.8.1.10] - 2026-11-27
 
 ### Added

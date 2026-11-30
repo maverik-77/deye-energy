@@ -90,7 +90,7 @@ function makeCard(options = {}) {
   card.setConfig({});
   card._hass = {
     states: {
-      "sensor.deye_energy_ai_state": { state: "ok", attributes: { manual_schedule: manual } },
+      "sensor.deye_energy_dashboard_state": { state: "ok", attributes: { manual_schedule: manual } },
     },
     services: {
       deye_energy: {
@@ -662,6 +662,15 @@ function test_manual_glow_follows_time_on_live_updates() {
   }
 }
 
+function test_manual_schedule_edit_layout_uses_fixed_columns() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-main-card.js"), "utf8");
+  assertTrue(source.includes(".manual-schedule-table{min-width:1000px;table-layout:fixed}"), "manual schedule must use fixed columns");
+  assertTrue(source.includes(".manual-schedule-table col.col-time{width:92px}"), "manual schedule time column must have a fixed width");
+  assertTrue(source.includes(".manual-schedule-table tr.editing{height:38px"), "editing rows must reserve enough height");
+  assertTrue(source.includes("height:28px;font:inherit"), "manual schedule controls must share a consistent height");
+  assertTrue(!/\.manual-schedule-table input,\.manual-schedule-table select\{[^}]*min-width:90px/.test(source), "stale overflowing control width must remain removed");
+}
+
 function test_both_card_copies_remain_identical() {
   assertTrue(fs.readFileSync(componentCard).equals(fs.readFileSync(rootCard)), "both card copies must remain identical");
 }
@@ -729,6 +738,7 @@ const tests = [
   test_manual_current_row_index_follows_the_local_clock,
   test_manual_tab_glows_only_the_row_covering_now,
   test_manual_glow_follows_time_on_live_updates,
+  test_manual_schedule_edit_layout_uses_fixed_columns,
   test_both_card_copies_remain_identical,
 ];
 
