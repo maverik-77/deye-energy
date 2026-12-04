@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.11
+// Resource revision: v=0.8.1.12
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -55,6 +55,8 @@ export class DeyeEnergyCard extends HTMLElement {
     this._manualScheduleActive = false;
     this._manualScheduleAutoLoadAttempted = false;
     this._manualScheduleEditing = new Set();
+    this._manualScheduleEditingAll = false;
+    this._manualScheduleDragIndex = null;
   }
 
   layoutConfig() {
@@ -1690,7 +1692,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.11 (resource revision v=0.8.1.11)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.12 (resource revision v=0.8.1.12)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -2616,14 +2618,47 @@ export class DeyeEnergyCard extends HTMLElement {
     this._manualScheduleStatus = "";
   }
 
-  toggleManualScheduleRowEdit(index) {
-    if (!this._manualScheduleEditing) this._manualScheduleEditing = new Set();
-    if (this._manualScheduleEditing.has(index)) this._manualScheduleEditing.delete(index);
-    else this._manualScheduleEditing.add(index);
+  moveManualScheduleRow(fromIndex, toIndex) {
+    const rows = this.ensureManualScheduleDraft();
+    if (fromIndex < 0 || fromIndex >= rows.length || toIndex < 0 || toIndex >= rows.length || fromIndex === toIndex) return;
+    const durations = new Map();
+    rows.forEach((row, index) => {
+      const end = index === rows.length - 1 && String(row.to) === "00:00"
+        ? 1440
+        : this.minutesFromClock(row.to);
+      const start = this.minutesFromClock(row.from);
+      if (start === null || end === null || end <= start) return;
+      durations.set(row, end - start);
+    });
+    if (durations.size !== rows.length) {
+      this._manualScheduleError = "Fix the row times before reordering.";
+      this._manualScheduleStatus = "";
+      return;
+    }
+    const [moving] = rows.splice(fromIndex, 1);
+    rows.splice(toIndex, 0, moving);
+    let cursor = 0;
+    rows.forEach((row, index) => {
+      const duration = durations.get(row);
+      row.from = this.clockFromMinutes(cursor);
+      cursor += duration;
+      row.to = index === rows.length - 1 ? "00:00" : this.clockFromMinutes(cursor);
+    });
+    this._manualScheduleError = "";
+    this._manualScheduleStatus = "";
+  }
+
+  setManualScheduleEditing(enabled) {
+    this._manualScheduleEditingAll = Boolean(enabled);
+    const rows = this.ensureManualScheduleDraft();
+    this._manualScheduleEditing = new Set(
+      this._manualScheduleEditingAll ? rows.map((_row, index) => index) : [],
+    );
   }
 
   clearManualScheduleRowEdits() {
     this._manualScheduleEditing = new Set();
+    this._manualScheduleEditingAll = false;
   }
 
   removeManualScheduleRow(index) {
@@ -2823,7 +2858,7 @@ export class DeyeEnergyCard extends HTMLElement {
   renderManualScheduleRow(row, index, rows, modeOptions) {
     const mode = this.normalizeManagerMode(row.mode);
     const isSelling = mode === "Selling";
-    const editing = Boolean(this._manualScheduleEditing?.has(index));
+    const editing = Boolean(this._manualScheduleEditingAll || this._manualScheduleEditing?.has(index));
     const from = this.escapeHtml(String(row.from || "00:00").slice(0, 5));
     const to = this.escapeHtml(String(row.to || "00:00").slice(0, 5));
     const timeCell = (name, fixed, value) => {
@@ -2850,8 +2885,8 @@ export class DeyeEnergyCard extends HTMLElement {
       <td data-label="Stop selling at SOC" class="metric soc">${!isSelling ? "-" : editing ? numberControl("minimum_sell_soc", 0, 100) : `◇ ${soc}%`}</td>
       <td data-label="Active">${editing ? `<input type="checkbox" data-manual-field="enabled" data-manual-index="${index}" ${row.enabled ? "checked" : ""}>` : `<span class="pill ${row.enabled ? "on" : "off"}">${row.enabled ? "ON" : "OFF"}</span>`}</td>
       <td data-label="Action"><div class="manual-action-cell">
-        <button type="button" class="icon-only ${editing ? "active" : ""}" data-manual-edit="${index}" title="${editing ? "Finish editing row" : "Edit row"}">${this.iconSvg("edit")}</button>
-        <button type="button" class="icon-only remove" data-manual-remove="${index}" title="Remove row" ${rows.length <= 1 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("remove")}</button>
+        ${editing ? `<span class="drag-handle" data-manual-drag="${index}" draggable="true" title="Drag to reorder" aria-label="Drag row ${index + 1} to reorder">${this.iconSvg("drag")}</span>` : ""}
+        ${editing ? `<button type="button" class="icon-only remove" data-manual-remove="${index}" title="Remove row" ${rows.length <= 1 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("remove")}</button>` : ""}
       </div></td>
     </tr>`;
   }
@@ -2895,6 +2930,7 @@ export class DeyeEnergyCard extends HTMLElement {
       </div>
       ${validation}
       <div class="foot-actions manual-save-actions">
+        <button type="button" data-manual-edit-all="1" ${this._manualScheduleSaving ? "disabled" : ""}>${this._manualScheduleEditingAll ? "Done editing" : "Edit rows"}</button>
         <button type="button" class="primary" data-manual-save="1" ${this._manualScheduleSaving ? "disabled" : ""}>${this._manualScheduleSaving ? "Saving…" : active ? "Save and re-apply" : "Save manual schedule"}</button>
       </div>
       ${message}`;
@@ -3208,6 +3244,7 @@ export class DeyeEnergyCard extends HTMLElement {
       shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="M9 12l2 2 4-5"/></svg>',
       normal: '<svg viewBox="0 0 24 24"><path d="M3 12h2v7h14v-7h2"/><path d="M5 10l7-7 7 7"/><path d="M9 21v-6h6v6"/><path d="M12 3v4"/></svg>',
       edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13 6l4 4"/></svg>',
+      drag: '<svg viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></svg>',
       remove: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
       gear: '<svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/><path d="M4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4"/></svg>',
       check: '<svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg>',
@@ -3430,7 +3467,7 @@ export class DeyeEnergyCard extends HTMLElement {
              .sales-summary{padding:8px}.sales-chart{min-height:150px}.sales-tables{gap:8px}
               .overlay{padding:0;align-items:stretch}.dialog,.settings-dialog{width:100%!important;height:100dvh!important;max-height:100dvh!important;border-radius:0}.dialog-head{padding-top:max(14px,env(safe-area-inset-top))}.dialog-actions{padding-bottom:max(12px,env(safe-area-inset-bottom))}.apply-row{grid-template-columns:24px 1fr}.apply-row .field,.apply-row select{grid-column:2}.settings-content{padding:9px}.diagnostic-summary{grid-template-columns:1fr}.diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}
            }
-           .manual-schedule-table{min-width:1000px;table-layout:fixed}.manual-schedule-table .time-col{width:auto;min-width:0;max-width:none;white-space:nowrap}.manual-schedule-table col.col-time{width:92px}.manual-schedule-table col.col-mode{width:150px}.manual-schedule-table col.col-power{width:104px}.manual-schedule-table col.col-grid{width:104px}.manual-schedule-table col.col-battery-charge{width:124px}.manual-schedule-table col.col-soc{width:116px}.manual-schedule-table col.col-active{width:68px}.manual-schedule-table col.col-action{width:86px}.manual-schedule-table th,.manual-schedule-table td{padding:4px 6px}.manual-schedule-table tr.editing{height:38px;background:rgba(21,155,255,.09)}.manual-schedule-table tr.disabled{opacity:.72}.manual-schedule-table tr.editing td{border-top-color:rgba(21,155,255,.38)}.manual-schedule-table input,.manual-schedule-table select{width:100%;min-width:0;height:28px;font:inherit;line-height:1.2;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:4px 6px}.manual-schedule-table input[type=checkbox]{width:18px;height:18px;min-width:0;accent-color:var(--blue)}.manual-action-cell{display:flex;gap:6px;align-items:center}.manual-schedule-table .icon-only.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.manual-schedule-table .icon-only.remove:hover{border-color:rgba(255,77,99,.7);color:#ff9cab}.manual-schedule-table .icon-only:disabled{opacity:.35;cursor:not-allowed}.manual-row-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.manual-row-actions button{min-height:36px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 12px;cursor:pointer}.manual-row-actions button:disabled{opacity:.45;cursor:not-allowed}.manual-schedule-table tr.time-current td{background:transparent;box-shadow:none;color:#fff8ea}.manual-schedule-table tr.time-current td,.manual-schedule-table tr.time-current td *{text-shadow:0 0 0 rgba(255,166,45,0);animation:manual-time-current-text-glow 2.4s ease-in-out infinite}.manual-schedule-table tr.time-current td svg,.manual-schedule-table tr.time-current td .icon-only{animation:manual-time-current-icon-glow 2.4s ease-in-out infinite}@keyframes manual-time-current-text-glow{0%,100%{text-shadow:0 0 0 rgba(255,166,45,0);color:inherit}50%{text-shadow:0 0 4px rgba(255,244,214,.95),0 0 10px rgba(255,176,58,.95),0 0 18px rgba(255,140,0,.55);color:#fffaf0}}@keyframes manual-time-current-icon-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(255,166,45,0))}50%{filter:drop-shadow(0 0 3px rgba(255,244,214,.95)) drop-shadow(0 0 8px rgba(255,166,45,.85))}}
+           .manual-schedule-table{min-width:1000px;table-layout:fixed}.manual-schedule-table .time-col{width:auto;min-width:0;max-width:none;white-space:nowrap}.manual-schedule-table col.col-time{width:92px}.manual-schedule-table col.col-mode{width:150px}.manual-schedule-table col.col-power{width:104px}.manual-schedule-table col.col-grid{width:104px}.manual-schedule-table col.col-battery-charge{width:124px}.manual-schedule-table col.col-soc{width:116px}.manual-schedule-table col.col-active{width:68px}.manual-schedule-table col.col-action{width:86px}.manual-schedule-table th,.manual-schedule-table td{padding:4px 6px}.manual-schedule-table tr.editing{height:38px;background:rgba(21,155,255,.09)}.manual-schedule-table tr.disabled{opacity:.72}.manual-schedule-table tr.editing td{border-top-color:rgba(21,155,255,.38)}.manual-schedule-table input,.manual-schedule-table select{width:100%;min-width:0;height:28px;font:inherit;line-height:1.2;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:4px 6px}.manual-schedule-table input[type=checkbox]{width:18px;height:18px;min-width:0;accent-color:var(--blue)}.manual-action-cell{display:flex;gap:6px;align-items:center}.manual-action-cell .drag-handle{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;cursor:grab}.manual-action-cell .drag-handle:active{cursor:grabbing}.manual-action-cell .drag-handle svg{width:16px;height:16px}.manual-schedule-table .icon-only.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.manual-schedule-table .icon-only.remove:hover{border-color:rgba(255,77,99,.7);color:#ff9cab}.manual-schedule-table .icon-only:disabled{opacity:.35;cursor:not-allowed}.manual-row-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.manual-row-actions button{min-height:36px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 12px;cursor:pointer}.manual-row-actions button:disabled{opacity:.45;cursor:not-allowed}.manual-schedule-table tr.time-current td{background:transparent;box-shadow:none;color:#fff8ea}.manual-schedule-table tr.time-current td,.manual-schedule-table tr.time-current td *{text-shadow:0 0 0 rgba(255,166,45,0);animation:manual-time-current-text-glow 2.4s ease-in-out infinite}.manual-schedule-table tr.time-current td svg,.manual-schedule-table tr.time-current td .icon-only{animation:manual-time-current-icon-glow 2.4s ease-in-out infinite}@keyframes manual-time-current-text-glow{0%,100%{text-shadow:0 0 0 rgba(255,166,45,0);color:inherit}50%{text-shadow:0 0 4px rgba(255,244,214,.95),0 0 10px rgba(255,176,58,.95),0 0 18px rgba(255,140,0,.55);color:#fffaf0}}@keyframes manual-time-current-icon-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(255,166,45,0))}50%{filter:drop-shadow(0 0 3px rgba(255,244,214,.95)) drop-shadow(0 0 8px rgba(255,166,45,.85))}}
            </style>
             <div class="dem-v073" style="${demStyle}">
             ${infoGridSection}
@@ -3527,10 +3564,35 @@ export class DeyeEnergyCard extends HTMLElement {
       this.addManualScheduleRow();
       this.render();
     }));
-    root.querySelectorAll("[data-manual-edit]").forEach((el) => el.addEventListener("click", () => {
-      this.toggleManualScheduleRowEdit(Number(el.dataset.manualEdit));
+    root.querySelectorAll("[data-manual-edit-all]").forEach((el) => el.addEventListener("click", () => {
+      this.setManualScheduleEditing(!this._manualScheduleEditingAll);
       this.render();
     }));
+    root.querySelectorAll("[data-manual-drag]").forEach((el) => el.addEventListener("dragstart", (event) => {
+      this._manualScheduleDragIndex = Number(el.dataset.manualDrag);
+      if (event?.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", String(this._manualScheduleDragIndex));
+      }
+    }));
+    root.querySelectorAll("[data-manual-row]").forEach((el) => {
+      el.addEventListener("dragover", (event) => {
+        if (this._manualScheduleEditingAll) event?.preventDefault?.();
+      });
+      el.addEventListener("drop", (event) => {
+        if (!this._manualScheduleEditingAll) return;
+        event?.preventDefault?.();
+        let from = this._manualScheduleDragIndex;
+        if (!Number.isInteger(from) && event?.dataTransfer?.getData) {
+          const raw = event.dataTransfer.getData("text/plain");
+          if (raw !== "") from = Number(raw);
+        }
+        this._manualScheduleDragIndex = null;
+        if (!Number.isInteger(from)) return;
+        this.moveManualScheduleRow(from, Number(el.dataset.manualRow));
+        this.render();
+      });
+    });
     root.querySelectorAll("[data-manual-remove]").forEach((el) => el.addEventListener("click", () => {
       const index = Number(el.dataset.manualRemove);
       const row = this.ensureManualScheduleDraft()[index];

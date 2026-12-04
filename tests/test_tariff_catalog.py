@@ -54,10 +54,19 @@ class TariffCatalogTests(unittest.TestCase):
 
     def test_profile_contains_today_and_tomorrow(self):
         profile = tariffs.catalog_hourly_profile(datetime(2026, 11, 10, 8), self.catalog, "octopus", "intelligent_go", 48)
-        self.assertEqual(48, len(profile))
+        self.assertEqual(96, len(profile))
         self.assertEqual("2026-11-10", profile[0]["date"])
         self.assertEqual("2026-11-11", profile[-1]["date"])
         self.assertTrue(all(row["total_distribution_rate"] >= row["rate"] for row in profile))
+        self.assertEqual(48 * 60, sum(row["end_minute"] - row["start_minute"] for row in profile))
+
+    def test_profile_splits_half_hour_zone_boundaries(self):
+        profile = tariffs.catalog_hourly_profile(datetime(2026, 11, 10, 8), self.catalog, "octopus", "intelligent_go", 48)
+        by_label = {row["label"]: row for row in profile}
+        self.assertEqual("peak", by_label["23:00-23:30"]["zone"])
+        self.assertEqual("offpeak", by_label["23:30-00:00"]["zone"])
+        self.assertEqual("offpeak", by_label["05:00-05:30"]["zone"])
+        self.assertEqual("peak", by_label["05:30-06:00"]["zone"])
 
     def test_invalid_remote_catalog_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -78,9 +87,22 @@ class TariffCatalogTests(unittest.TestCase):
         profile = tariffs.hourly_tariff_profile(
             datetime(2026, 7, 20, 0), "custom", 0.55, 0.10, "09:00-11:00", "other"
         )
-        self.assertEqual("offpeak", profile[9]["zone"])
-        self.assertEqual(0.10, profile[9]["rate"])
-        self.assertEqual("peak", profile[12]["zone"])
+        by_label = {row["label"]: row for row in profile}
+        self.assertEqual("offpeak", by_label["09:00-09:30"]["zone"])
+        self.assertEqual(0.10, by_label["09:00-09:30"]["rate"])
+        self.assertEqual("peak", by_label["12:00-12:30"]["zone"])
+        self.assertEqual(48, len(profile))
+        self.assertEqual(24 * 60, sum(row["end_minute"] - row["start_minute"] for row in profile))
+
+    def test_manual_profile_splits_half_hour_window(self):
+        profile = tariffs.hourly_tariff_profile(
+            datetime(2026, 7, 20, 0), "custom", 0.55, 0.10, "23:30-05:30", "other"
+        )
+        by_label = {row["label"]: row for row in profile}
+        self.assertEqual("peak", by_label["23:00-23:30"]["zone"])
+        self.assertEqual("offpeak", by_label["23:30-00:00"]["zone"])
+        self.assertEqual("offpeak", by_label["05:00-05:30"]["zone"])
+        self.assertEqual("peak", by_label["05:30-06:00"]["zone"])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ BUNDLED_PATH = Path(__file__).with_name("mqtt_entity_map.json")
 _TOU_KINDS = ("start", "soc", "grid", "charge", "mode", "sell", "power", "voltage")
 _ENTITY_ID_KINDS = ("sensor", "number", "select", "switch", "time", "text", "weather", "button", "binary_sensor")
 _POWER_FLOW_FORMATS = ("w", "kw", "kwh", "num", "gbp", "pct")
+_POWER_FLOW_ARTWORK_MODES = ("theme", "sun")
 _POWER_FLOW_CHIP_KINDS = ("import", "export", "bolt", "flame", "pound")
 _POWER_FLOW_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _POWER_FLOW_MAX_ROWS = 20
@@ -135,13 +136,18 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     kinds = set(defaults.get("chip_kinds", _POWER_FLOW_CHIP_KINDS))
     allowed_groups = set(defaults.get("node_detail_keys", ()))
     unknown = set(payload) - {
-        "schema_version", "layout", "entities", "node_details", "node_detail_layout", "chip_rows"
+        "schema_version", "layout", "artwork_mode", "entities", "node_details", "node_detail_layout", "chip_rows"
     }
     if unknown:
         raise ValueError(f"unsupported Power Flow display fields: {sorted(unknown)}")
     layout_name = str(payload.get("layout", defaults.get("layout", "cross")) or "cross").strip().lower()
     if layout_name not in {"cross", "left_right"}:
         raise ValueError(f"unsupported Power Flow layout: {layout_name}")
+    artwork_mode = str(
+        payload.get("artwork_mode", defaults.get("artwork_mode", "theme")) or "theme"
+    ).strip().lower()
+    if artwork_mode not in _POWER_FLOW_ARTWORK_MODES:
+        raise ValueError(f"unsupported Power Flow artwork mode: {artwork_mode}")
     entities = payload.get("entities", {})
     if not isinstance(entities, dict):
         raise ValueError("Power Flow entities must be an object")
@@ -181,6 +187,7 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "layout": layout_name,
+        "artwork_mode": artwork_mode,
         "entities": normalized_entities,
         "node_details": normalized_details,
         "node_detail_layout": normalized_layout,
@@ -296,12 +303,16 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     if not isinstance(power_flow, dict):
         raise ValueError(f"power_flow in {source} must be an object")
     allowed = {
-        "schema_version", "layout", "entities", "sensor_groups", "node_detail_keys",
-        "formats", "chip_kinds", "node_details", "node_detail_layout", "chip_rows",
+        "schema_version", "layout", "artwork_mode", "entities", "sensor_groups",
+        "node_detail_keys", "formats", "chip_kinds", "node_details",
+        "node_detail_layout", "chip_rows",
     }
     unknown = set(power_flow) - allowed
     if unknown:
         raise ValueError(f"unsupported power_flow fields in {source}: {sorted(unknown)}")
+    artwork_mode = str(power_flow.get("artwork_mode", "theme") or "theme").strip().lower()
+    if artwork_mode not in _POWER_FLOW_ARTWORK_MODES:
+        raise ValueError(f"unsupported power_flow artwork mode in {source}: {artwork_mode}")
     layout_name = str(power_flow.get("layout", "cross") or "cross").strip().lower()
     if layout_name not in {"cross", "left_right"}:
         raise ValueError(f"unsupported power_flow layout in {source}: {layout_name}")
@@ -437,6 +448,9 @@ def _document() -> dict[str, Any]:
         layout_name = power_flow.get("layout")
         if isinstance(layout_name, str) and layout_name.strip().lower() in {"cross", "left_right"}:
             target["layout"] = layout_name.strip().lower()
+        artwork_mode = power_flow.get("artwork_mode")
+        if isinstance(artwork_mode, str) and artwork_mode.strip().lower() in _POWER_FLOW_ARTWORK_MODES:
+            target["artwork_mode"] = artwork_mode.strip().lower()
         entities = power_flow.get("entities")
         if isinstance(entities, dict) and isinstance(target.get("entities"), dict):
             target["entities"].update(entities)

@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.11-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.1.12-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.11:** makes the bundled `23:30–05:30` off-peak window effective, renames the neutral snapshot sensor to `sensor.deye_energy_dashboard_state` / **Dashboard state**, gives Inverter Config and Graphs level-2 tabs an amber/orange accent, and aligns Manual Schedule edit fields so they no longer overlap. Manual Schedule remains independent from physical Deye TOU and the unused stored 48-slot model remains removed.
+> **Release 0.8.1.12:** adds Power Flow artwork modes (`theme` or sun-driven light/dark images), moves the battery SOC fill into the artwork's vault window with one-decimal SOC, steepens left/right flow links to 75° at each entity, renders tariff profiles as fixed 30-minute rows so the `23:30–05:30` boundary lands correctly, adds shared Manual Schedule row editing with drag reorder, and keeps Inverter Configuration edits focused during live refreshes. Manual Schedule remains independent from physical Deye TOU and the unused stored 48-slot model remains removed.
 
 ## Key features
 
@@ -80,8 +80,9 @@ tariff.
   in power mode (positive = discharging, negative = charging; display flipped),
   W/kW formatting (`<10000 W` in watts, `>=10000 W` in kW with one decimal),
   power-mode home load calculated from PV, grid and battery power, theme-aware
-  node images with coloured active glow, an SOC bar coloured by charge level,
-  and per-node click to open Home Assistant more-info are supported.
+  or sun-driven node artwork, coloured active glow, a battery SOC vault gauge
+  coloured by charge level and shown with one decimal, and per-node click to
+  open Home Assistant more-info are supported.
 
   A summary row above the four main nodes shows Overall grid (import/export
   power), Electricity (import energy and cost today), Gas (import and cost today)
@@ -114,8 +115,15 @@ tariff.
   left inset. The Inverter ring is 121 px radius with a 9 px stroke, smaller than
   the original 151/11, and node halos and link endpoints follow the surrounds.
   Layout can be switched in Inverter Configuration > Power Flow > "Power flow
-  layout" (`cross` or `left_right`); left-right uses curved links and keeps the
-  same glow-ball logic. With default detail rows in cross layout the visible gaps
+  layout" (`cross` or `left_right`). Left-right links use curved paths that
+  leave and meet each entity at 75° instead of the earlier shallow 30–40°
+  approach; start/end points, arrowheads and glow-ball logic are unchanged, and
+  ball spacing follows the updated path length. Artwork can be set in the same
+  Power Flow settings with `artwork_mode` (`theme` default, or `sun`). In `sun`
+  mode the card uses the light node images while `sun.sun` is above the horizon
+  and the dark images while it is below it, falling back to the theme if
+  `sun.sun` is unavailable. The battery vault gauge follows the same light/dark
+  artwork geometry. With default detail rows in cross layout the visible gaps
   to the Inverter are 88.5 px for Grid and Home, 70 px for PV and 100 px for
   Battery on a 1200×1081 canvas; custom
   detail rows change the canvas height. The Inverter Temperature and Status rows
@@ -231,7 +239,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.11
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.12
       type: module
 ```
 
@@ -260,11 +268,15 @@ See [INSTALL.md](INSTALL.md) for the full procedure.
 
 The manual table columns are **From**, **To**, **Mode**, **Sell power**,
 **Grid charging**, **Battery charge**, **Stop selling at SOC**, **Active** and
-**Action**. Rows are read-only by default; use the edit icon to change a row, and
-**Save** to leave edit mode. Edit mode uses fixed-width columns and 28 px controls
-so fields stay aligned and do not overlap. Enable/Disable saves internally
-without clearing edit mode; new rows start read-only, and removing a row asks for
-confirmation.
+**Action**. Rows are read-only by default; the footer **Edit rows** control makes
+every row editable at once and changes to **Done editing**. Edit mode uses
+fixed-width columns and 28 px controls so fields stay aligned and do not overlap.
+While editing, each row also shows a drag handle and a delete control. Dragging a
+row to a new position keeps that row's own duration and recomputes the contiguous
+`From`/`To` boundaries from `00:00`, so the day stays valid without gaps or
+overlaps. **Save** validates and saves the schedule and leaves edit mode.
+Enable/Disable saves internally without clearing edit mode; new rows added during
+an edit session stay editable, and removing a row asks for confirmation.
 The row covering the current time has a slow amber/orange text/icon glow so the
 active window is easy to spot. The manual header also contains the shared
 Settings gear and Deye control button.
@@ -353,10 +365,10 @@ values under the gear's **Tariff and distribution** tab.
 
 - the daily **standing charge** is not modelled; `56.61 p/day` is a documented
   example figure, not a value read from the catalog or price entities;
-- manual rows and physical TOU boundaries accept whole-minute `HH:MM`. Price
-  rows and the displayed hourly profile are hourly; the bundled/default
-  off-peak zone is `23:30–05:30`, and the live zone is evaluated at the exact
-  current minute;
+- manual rows and physical TOU boundaries accept whole-minute `HH:MM`. The
+  displayed tariff profile uses fixed 30-minute rows sampled at `:00` and `:30`,
+  while runtime pricing remains minute-exact; the bundled/default off-peak zone
+  is `23:30–05:30`, and the live zone is evaluated at the exact current minute;
 - there is no manual flat export rate (for example a fixed 12 p/kWh): export
   value comes from the export price entity you map;
 - Intelligent Octopus Go dispatch slots are not used for pricing.

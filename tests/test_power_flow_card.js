@@ -53,7 +53,7 @@ card.hass = {
     "sensor.my_pv": { state: "2500" },
     "sensor.my_grid": { state: "-400" },
     "sensor.my_batt": { state: "300" },
-    "sensor.my_soc": { state: "77" },
+    "sensor.my_soc": { state: "89.6" },
     "sensor.my_load": { state: "1800" },
     "sensor.my_inv": { state: "2100" },
     "sensor.givenergy_ed2253g336_import_power": { state: "0" },
@@ -79,7 +79,7 @@ check(html.includes("2400 W"), "missing calculated home load");
 check(html.includes("Exporting"), "missing grid export label");
 check(html.includes("Discharging"), "missing battery discharging label");
 check(html.includes("-300 W"), "missing flipped battery power display");
-check(html.includes("SOC 77%"), "missing SOC label");
+check(html.includes("SOC 89.6%"), "missing one-decimal SOC label");
 check(html.includes("<svg"), "missing svg");
 check(!html.includes("pfFlowDash") && !html.includes("stroke-dasharray:1 22"), "CSS dash animation should be gone");
 check(html.includes('class="pf-balls"') && html.includes('class="pf-ball-core"') && html.includes('class="pf-ball-halo"'), "missing discrete glow balls");
@@ -368,8 +368,8 @@ for (const key of ['solar-pv', 'grid', 'inverter', 'home', 'battery']) {
   check(!html.includes(`src="/deye_energy/pf-${key}-dark.png"`), `${key} dark image should not be used in light theme`);
 }
 check(html.includes('width:64px;height:64px') && !html.includes('clip-path:'), "node images should be enlarged and shown in full");
-check(html.includes('width:77%;height:100%;border-radius:999px;background:#7ee22d'), "77% SOC bar should be green at 77% width");
-check(html.includes('position:absolute;left:8%;right:8%;bottom:8%;height:14%'), "SOC bar should sit at the bottom of the full image");
+check(html.includes('height:89.6%;min-height:2px;background:#7ee22d'), "89.6% SOC gauge should be green");
+check(html.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "SOC gauge should sit inside the battery vault window");
 check(html.includes('drop-shadow(0 0 2px #') && html.includes('drop-shadow(0 0 5px #'), "active nodes should have a tight coloured glow");
 check(!html.includes('drop-shadow(0 0 14px #'), "oversized glow should be gone");
 check(!html.includes('animation:pfPulse') && !html.includes('box-shadow:0 0 12px #'), "pulsing ring should be gone");
@@ -390,6 +390,8 @@ check(!source.includes("this.querySelectorAll('.pf-node-click[data-entity], .pf-
 // Every rendered sensor value carries the entity whose more-info dialog it opens
 check(html.includes('class="pf-value-click" data-entity="sensor.my_pv"'), "PV node value should open its own entity");
 check(html.includes('class="pf-value-click" data-entity="sensor.my_soc"'), "SOC detail value should open its own entity");
+check(html.includes('class="pf-value-click" data-entity="sensor.my_soc">SOC 89.6%</span>'), "SOC node label should open SOC entity");
+check(/SOC<\/span><span class="pf-value-click" data-entity="sensor\.my_soc"[^>]*>89\.6%<\/span>/.test(html), "SOC detail should use one decimal");
 check(html.includes('class="pf-value-click" data-entity="sensor.givenergy_ed2253g336_import_power"'), "summary grid import value should open its own entity");
 check(html.includes('class="pf-value-click" data-entity="sensor.givenergy_ed2253g336_import_energy_today_kwh"'), "electricity import value should open its own entity");
 
@@ -479,6 +481,33 @@ lrPeriodCard.hass = { states: {
 } };
 const lrPeriodHtml = lrPeriodCard.innerHTML;
 check(lrPeriodHtml.includes('position:absolute;top:12px;left:50%;transform:translateX(-50%);justify-content:center;z-index:2;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 24px);'), "left_right layout should center period selector");
+
+// Left/right links keep their existing start/end points and meet them at a steeper 75°.
+const lrCubic = (id) => {
+  const d = (flowPath(lrPeriodHtml, id).match(/ d="([^"]+)"/) || [])[1] || "";
+  const m = d.match(/^M ([\d.]+) ([\d.]+) C ([\d.]+) ([\d.]+), ([\d.]+) ([\d.]+), ([\d.]+) ([\d.]+)$/);
+  return m ? { d, p0: [+m[1], +m[2]], c1: [+m[3], +m[4]], c2: [+m[5], +m[6]], p3: [+m[7], +m[8]] } : null;
+};
+const near = (a, b) => Math.abs(a - b) < 0.01;
+const tangentAngle = (a, b) => Math.atan2(Math.abs(b[1] - a[1]), Math.abs(b[0] - a[0])) * 180 / Math.PI;
+for (const [id, start, end] of [
+  ["pf-pv-inv", [351.5, 230], [487.9249163506893, 343.525]],
+  ["pf-grid-inv", [351.5, 590], [487.9249163506893, 456.475]],
+  ["pf-inv-home", [712.0750836493107, 456.475], [848.5, 590]],
+  ["pf-batt-inv", [848.5, 230], [712.0750836493107, 343.525]],
+]) {
+  const g = lrCubic(id);
+  check(g, `${id} should render a cubic left/right link`);
+  check(g && near(g.p0[0], start[0]) && near(g.p0[1], start[1]), `${id} should keep its start point`);
+  check(g && near(g.p3[0], end[0]) && near(g.p3[1], end[1]), `${id} should keep its end point`);
+  const startAngle = g ? tangentAngle(g.p0, g.c1) : NaN;
+  const endAngle = g ? tangentAngle(g.p3, g.c2) : NaN;
+  check(startAngle >= 70 && startAngle <= 80, `${id} should leave its entity at 70-80°`);
+  check(endAngle >= 70 && endAngle <= 80, `${id} should meet its target at 70-80°`);
+}
+const lrPvState = lrPeriodCard._flowMotion.get('pf-pv-inv');
+check(lrPvState && lrPvState.geometry && lrPvState.count > 0, "left/right PV flow should have sampled geometry and balls");
+check(lrPvState && Math.abs(lrPvState.gap - lrPvState.geometry.length / lrPvState.count) < 1e-9, "glow-ball spacing should follow the updated curved length");
 // On narrow screens the pills flow above the SVG inside the same frame, so they cannot cover PV
 check(/class="pf-diagram" style="width:100%;aspect-ratio:1200 \/ \d+/.test(h2), "diagram frame should carry the mobile layout class");
 check(h2.includes('class="pf-periods" style="position:absolute;top:12px;right:12px'), "period selector should carry the mobile layout class");
@@ -528,16 +557,51 @@ for (const key of ['solar-pv', 'grid', 'inverter', 'home', 'battery']) {
   check(!darkHtml.includes(`src="/deye_energy/pf-${key}.png"`), `${key} light image should not be used in dark theme`);
 }
 
-// Battery SOC bar colour thresholds and unavailable fallback
+// Artwork source: theme (default) vs sunrise/sunset
+function artworkCard(display, hass) {
+  const c = new sandbox.PowerFlowCard();
+  c.setConfig({ entities: { pv: 'sensor.pv', grid: 'sensor.grid', battery: 'sensor.batt', battery_soc: 'sensor.soc', load: 'sensor.load', inverter: 'sensor.inv' } });
+  c.hass = { ...hass, states: {
+    "sensor.pv": { state: "1000" }, "sensor.grid": { state: "200" }, "sensor.batt": { state: "0" },
+    "sensor.soc": { state: "50" }, "sensor.load": { state: "1200" }, "sensor.inv": { state: "1000" },
+    "sensor.test_dashboard_state": { state: "ready", attributes: { power_flow_display: display } },
+    ...(hass.states || {}),
+  } };
+  return c;
+}
+const sunDisplays = { theme: { artwork_mode: "theme" }, sun: { artwork_mode: "sun" } };
+
+const sunDayHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: { "sun.sun": { state: "above_horizon" } } }).innerHTML;
+check(sunDayHtml.includes('src="/deye_energy/pf-solar-pv.png"'), "sun mode above horizon should use light artwork");
+check(!sunDayHtml.includes('src="/deye_energy/pf-solar-pv-dark.png"'), "sun mode above horizon should not use dark artwork");
+check(sunDayHtml.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "sun mode above horizon should use the light battery vault window");
+
+const sunNightHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
+check(sunNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.png"'), "sun mode below horizon should use dark artwork");
+check(sunNightHtml.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "sun mode below horizon should use the dark battery vault window");
+
+const themeNightHtml = artworkCard(sunDisplays.theme, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
+check(themeNightHtml.includes('src="/deye_energy/pf-solar-pv.png"'), "theme mode should ignore sun state and use light artwork");
+check(!themeNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.png"'), "theme mode should not switch to dark artwork at night");
+
+const sunFallbackHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: {} }).innerHTML;
+check(sunFallbackHtml.includes('src="/deye_energy/pf-solar-pv-dark.png"'), "sun mode without sun.sun should fall back to the dark theme");
+check(sunFallbackHtml.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "sun fallback should use the dark battery vault window");
+
+// Battery SOC vault gauge colour thresholds, geometry and unavailable fallback
 const socStates = { p: { state: '0' }, g: { state: '0' }, b: { state: '0' }, l: { state: '0' }, i: { state: '0' } };
 const socCard = new sandbox.PowerFlowCard();
 socCard.setConfig({ entities: { pv: 'p', grid: 'g', battery: 'b', battery_soc: 's', load: 'l', inverter: 'i' } });
 socCard.hass = { states: { ...socStates, s: { state: '12' } } };
-check(socCard.innerHTML.includes('width:12%;height:100%;border-radius:999px;background:#ff5d70'), "low SOC bar should be red");
+check(socCard.innerHTML.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "SOC gauge should sit in the light battery vault window");
+check(socCard.innerHTML.includes('height:12%;min-height:2px;background:#ff5d70'), "low SOC gauge should be red");
 socCard.hass = { states: { ...socStates, s: { state: '35' } } };
-check(socCard.innerHTML.includes('width:35%;height:100%;border-radius:999px;background:#ffb020'), "mid SOC bar should be amber");
+check(socCard.innerHTML.includes('height:35%;min-height:2px;background:#ffb020'), "mid SOC gauge should be amber");
 socCard.hass = { states: socStates };
-check(socCard.innerHTML.includes('width:0%;height:100%;border-radius:999px;background:#9eb8c8'), "missing SOC bar should be empty and grey");
+check(socCard.innerHTML.includes('height:0%;min-height:0px;background:#9eb8c8'), "missing SOC gauge should be empty and grey");
+socCard.hass = { themes: { darkMode: true }, states: { ...socStates, s: { state: '50' } } };
+check(socCard.innerHTML.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "dark SOC gauge should use the dark battery vault window");
+check(socCard.innerHTML.includes('height:50%;min-height:2px;background:#7ee22d'), "healthy SOC gauge should be green");
 
 // Shared entity-map override: defaults -> override -> card config, plus summary
 // chips and node detail rows.

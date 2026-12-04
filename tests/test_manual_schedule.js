@@ -239,7 +239,7 @@ function test_manual_rows_and_payload_exclude_removed_fields() {
 
 function test_manual_tab_hides_removed_controls() {
   const { card } = makeCard();
-  card.toggleManualScheduleRowEdit(0);
+  card.setManualScheduleEditing(true);
   const html = card.renderManualScheduleTab();
   [
     'data-manual-field="physical_work_mode"',
@@ -340,15 +340,21 @@ function test_manual_tab_renders_rows_controls_and_active_status() {
   assertTrue(!inactive.includes("Initialize from Deye Time Of Use"), "initialize label must be absent");
   assertTrue(inactive.includes('data-manual-save="1"'), "save control must be present");
   assertTrue(!inactive.includes("data-manual-field="), "rows must be read-only by default");
-  assertTrue(inactive.includes('data-manual-edit="0"'), "edit icon must be present on each row");
-  assertTrue(inactive.includes('data-manual-remove="0"'), "remove icon must be present on each row");
-  card.toggleManualScheduleRowEdit(0);
-  card.toggleManualScheduleRowEdit(1);
+  assertTrue(!inactive.includes("data-manual-edit="), "per-row edit icon must be removed");
+  assertTrue(!inactive.includes('data-manual-remove="0"'), "remove icon must be hidden while read-only");
+  assertTrue(!inactive.includes('data-manual-drag="0"'), "drag handle must be hidden while read-only");
+  assertTrue(inactive.includes('data-manual-edit-all="1"'), "shared edit control must be in the footer");
+  assertTrue(inactive.includes(">Edit rows</button>"), "shared edit control must start as Edit rows");
+  card.setManualScheduleEditing(true);
   const editing = card.renderManualScheduleTab();
   assertTrue(editing.includes('data-manual-field="from" data-manual-index="1"'), "middle From must be editable");
   assertTrue(editing.includes('data-manual-field="to" data-manual-index="0"'), "middle To must be editable");
   assertTrue(!editing.includes('data-manual-field="from" data-manual-index="0"'), "first From must be fixed");
   assertTrue(!editing.includes('data-manual-field="to" data-manual-index="1"'), "last To must be fixed");
+  assertTrue(editing.includes('data-manual-remove="0"'), "remove icon must appear while editing");
+  assertTrue(editing.includes('data-manual-drag="0"'), "drag handle must appear while editing");
+  assertTrue(editing.includes(">Done editing</button>"), "shared edit control must become Done editing");
+  assertTrue(editing.indexOf('data-manual-edit-all="1"') < editing.indexOf('data-manual-save="1"'), "Edit rows must sit next to Save");
 
   card.applyManualScheduleState({ active: true, rows: [manualRow()] });
   const active = card.renderManualScheduleTab();
@@ -368,8 +374,7 @@ function test_manual_tab_drops_stale_slot_mapping_copy() {
 function test_manual_tab_exposes_fixed_last_midnight_boundary() {
   const { card } = makeCard();
   card.applyManualScheduleState({ active: false, rows: [manualRow(), manualRow({ from: "12:00" })] });
-  card.toggleManualScheduleRowEdit(0);
-  card.toggleManualScheduleRowEdit(1);
+  card.setManualScheduleEditing(true);
   const html = card.renderManualScheduleTab();
   assertTrue(!html.includes('data-manual-field="to" data-manual-index="1"'), "last To must be fixed at 00:00");
   assertTrue(html.includes('data-manual-field="to" data-manual-index="0"'), "middle To must be editable");
@@ -392,25 +397,49 @@ function test_manual_tab_uses_schedule_table_styling() {
   assertTrue(html.includes('<table class="schedule-table manual-schedule-table">'), "manual rows must use the schedule table styling");
   assertTrue(html.includes('<thead><tr><th class="time-col">From</th><th class="time-col">To</th><th>Mode</th><th>Sell power</th><th>Grid charging</th><th>Battery charge</th><th>Stop selling at SOC</th><th>Active</th><th>Action</th></tr></thead>'), "manual table headers must describe the manual fields");
   assertTrue(html.indexOf('<td data-label="Active">') < html.indexOf('<td data-label="Action">'), "Active must sit immediately before the Action icons");
-  assertTrue(html.includes('data-manual-edit="0"'), "edit icon must be in the Action column");
-  assertTrue(html.includes('data-manual-remove="0"'), "remove icon must be in the Action column");
+  assertTrue(!html.includes('data-manual-edit="'), "per-row edit icon must be gone from the Action column");
+  assertTrue(!html.includes('data-manual-remove="'), "remove icon must not be present while read-only");
   assertTrue(!html.includes('class="manual-row"'), "old manual row cards must be gone");
 }
 
 function test_manual_editing_lifecycle_clears_only_on_save() {
   const { card } = makeCard();
-  card.toggleManualScheduleRowEdit(1);
-  assertTrue(card.renderManualScheduleTab().includes('data-manual-field="mode" data-manual-index="1"'), "edit mode must show the row inputs");
+  card.setManualScheduleEditing(true);
+  let html = card.renderManualScheduleTab();
+  assertTrue(html.includes('data-manual-field="mode" data-manual-index="0"'), "all rows must become editable");
+  assertTrue(html.includes('data-manual-field="mode" data-manual-index="1"'), "all rows must become editable");
   card.addManualScheduleRow();
-  assertTrue(!card.renderManualScheduleTab().includes('data-manual-field="mode" data-manual-index="2"'), "newly added rows must start read-only");
+  html = card.renderManualScheduleTab();
+  assertTrue(html.includes('data-manual-field="mode" data-manual-index="2"'), "new rows must stay editable while global edit is active");
   return card.activateManualSchedule().then((ok) => {
     assertTrue(ok, "activate must succeed");
-    assertTrue(card.renderManualScheduleTab().includes('data-manual-field="mode" data-manual-index="1"'), "activate must not clear edit mode");
+    assertTrue(card.renderManualScheduleTab().includes('data-manual-field="mode"'), "activate must not clear edit mode");
     return card.saveManualSchedule();
   }).then((ok) => {
     assertTrue(ok, "save must succeed");
-    assertTrue(!card.renderManualScheduleTab().includes("data-manual-field="), "save must clear edit mode for every row");
+    html = card.renderManualScheduleTab();
+    assertTrue(!html.includes("data-manual-field="), "save must clear edit mode for every row");
+    assertTrue(!html.includes('data-manual-remove="'), "save must hide row delete buttons");
+    assertTrue(!html.includes('data-manual-drag="'), "save must hide row drag handles");
   });
+}
+
+function test_manual_row_reorder_keeps_each_row_duration() {
+  const { card } = makeCard();
+  card.applyManualScheduleState({
+    active: false,
+    rows: [
+      manualRow({ to: "06:00", mode: "Normal Operation" }),
+      manualRow({ from: "06:00", to: "09:00", mode: "Selling" }),
+      manualRow({ from: "09:00", mode: "Charging" }),
+    ],
+  });
+  card.moveManualScheduleRow(2, 0);
+  const rows = card.ensureManualScheduleDraft();
+  assertEqual(rows.map((row) => row.mode), ["Charging", "Normal Operation", "Selling"], "reordered rows must keep their settings");
+  assertEqual(rows.map((row) => row.from), ["00:00", "15:00", "21:00"], "reordered From times must follow the moved row durations");
+  assertEqual(rows.map((row) => row.to), ["15:00", "21:00", "00:00"], "reordered To times must stay contiguous and end at midnight");
+  assertEqual(card.validateManualScheduleRows(rows), "", "reordered rows must remain valid");
 }
 
 function test_manual_remove_asks_for_confirmation() {
@@ -420,18 +449,20 @@ function test_manual_remove_asks_for_confirmation() {
   let accept = false;
   window.confirm = (text) => { message = text; return accept; };
   let removeHandler = null;
-  let editHandler = null;
+  let editAllHandler = null;
   card.querySelectorAll = (selector) => {
     if (selector === "[data-manual-remove]") return [{ dataset: { manualRemove: "0" }, addEventListener: (_type, fn) => { removeHandler = fn; } }];
-    if (selector === "[data-manual-edit]") return [{ dataset: { manualEdit: "1" }, addEventListener: (_type, fn) => { editHandler = fn; } }];
+    if (selector === "[data-manual-edit-all]") return [{ dataset: {}, addEventListener: (_type, fn) => { editAllHandler = fn; } }];
     return [];
   };
   try {
     card.bindDashboardControls(card.ensureManualScheduleDraft());
     assertTrue(typeof removeHandler === "function", "remove icon must be bound");
-    assertTrue(typeof editHandler === "function", "edit icon must be bound");
+    assertTrue(typeof editAllHandler === "function", "shared edit control must be bound");
 
-    card.toggleManualScheduleRowEdit(1);
+    editAllHandler();
+    assertTrue(card._manualScheduleEditingAll, "shared edit control must turn editing on");
+    assertTrue(card._manualScheduleEditing.has(1), "all rows must be editable after the shared toggle");
     card.removeManualScheduleRow(0);
     assertTrue(card._manualScheduleEditing.has(0), "editing index must shift down after a row is removed");
     card.applyManualScheduleState({ active: false, rows: [manualRow({ to: "12:00" }), manualRow({ from: "12:00" })] });
@@ -507,7 +538,7 @@ function test_page_schedule_controls_are_bound_in_the_dashboard_binder() {
   assertTrue(dashboard.length > 0 && dialog.length > 0, "both bind methods must be present");
   for (const selector of [
     "[data-schedule-tab]", "[data-manual-field]", "[data-manual-add]",
-    "[data-manual-edit]", "[data-manual-remove]", "[data-manual-save]",
+    "[data-manual-edit-all]", "[data-manual-drag]", "[data-manual-remove]", "[data-manual-save]",
     "[data-manual-activate]", "[data-manual-deactivate]",
     "[data-mapping-field]", "[data-refresh-mapping]", "[data-edit-mapping]",
     "[data-cancel-mapping]", "[data-save-mapping]",
@@ -724,6 +755,7 @@ const tests = [
   test_manual_tab_shares_settings_and_control_buttons,
   test_manual_tab_uses_schedule_table_styling,
   test_manual_editing_lifecycle_clears_only_on_save,
+  test_manual_row_reorder_keeps_each_row_duration,
   test_manual_remove_asks_for_confirmation,
   test_schedule_tabs_default_to_manual_and_switch_to_tou,
   test_schedule_tabs_show_active_source_banner,

@@ -276,6 +276,7 @@ class EntityMapCatalogueTests(unittest.TestCase):
             ["grid", "pv", "inverter", "home", "battery"],
         )
         self.assertEqual(defaults["chip_rows"], {"summary": []})
+        self.assertEqual(defaults["artwork_mode"], "theme")
 
         with tempfile.TemporaryDirectory(
             prefix="deye_power_flow_map_"
@@ -317,6 +318,40 @@ class EntityMapCatalogueTests(unittest.TestCase):
             self.assertEqual(set(merged["chip_rows"]), {"summary"})
             self.assertEqual(merged["chip_rows"]["summary"][0]["label"], "Extra")
             self.assertEqual(merged["sensor_groups"], defaults["sensor_groups"])
+
+    def test_power_flow_artwork_mode_validation_and_merge(self):
+        self.assertEqual(
+            entity_map.validate_power_flow_payload({})["artwork_mode"], "theme"
+        )
+        self.assertEqual(
+            entity_map.validate_power_flow_payload({"artwork_mode": " Sun "})[
+                "artwork_mode"
+            ],
+            "sun",
+        )
+        for bad in ("night", "bogus", 1, True):
+            with self.assertRaises(ValueError):
+                entity_map.validate_power_flow_payload({"artwork_mode": bad})
+
+        with tempfile.TemporaryDirectory(
+            prefix="deye_power_flow_artwork_"
+        ) as tmp:
+            path = Path(tmp) / BUNDLED["override_file"]
+            path.write_text(
+                json.dumps({"power_flow": {"artwork_mode": "sun"}}),
+                encoding="utf-8",
+            )
+            self.assertTrue(entity_map.configure(tmp))
+            self.assertEqual(entity_map.power_flow_display()["artwork_mode"], "sun")
+
+            path.write_text(
+                json.dumps({"power_flow": {"artwork_mode": "bogus"}}),
+                encoding="utf-8",
+            )
+            entity_map.configure(tmp)
+            self.assertEqual(
+                entity_map.power_flow_display()["artwork_mode"], "theme"
+            )
 
     def test_save_power_flow_display_preserves_other_sections_and_fails_closed(self):
         with tempfile.TemporaryDirectory(

@@ -1612,9 +1612,16 @@ class DeyeEnergyRuntime:
             profile = [*today, *tomorrow]
         else:
             profile = []
+        current_minute = current.hour * 60 + current.minute
         current_row = next(
-            (row for row in profile if row.get("date") == current.date().isoformat() and row.get("hour") == current.hour),
-            profile[current.hour] if len(profile) > current.hour else {},
+            (
+                row
+                for row in profile
+                if row.get("date") == current.date().isoformat()
+                and int(row.get("start_minute", row.get("hour", 0) * 60)) <= current_minute
+                < int(row.get("end_minute", row.get("hour", 0) * 60 + 60))
+            ),
+            {},
         )
         if automatic:
             exact_row = catalog_tariff_row(current, catalog, self.dso_provider, self.tariff_plan)
@@ -4005,7 +4012,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.1.11", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.1.12", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
                 "inverter_provider_label": provider_profile(self.data).label,

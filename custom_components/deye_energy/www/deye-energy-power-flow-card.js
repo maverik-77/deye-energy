@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.11
+// Resource revision: v=0.8.1.12
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -564,9 +564,19 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     return `<div style="display:flex;justify-content:flex-start;gap:5px;font-size:12px;line-height:1.5;"><span style="color:#93adbc;">${this._esc(label)}</span>${this._entityValue(value, entityId, `color:${this._esc(color)};font-weight:600;white-space:nowrap;`)}</div>`;
   }
 
+  _artworkDark() {
+    const display = this._powerFlowDisplay();
+    const mode = String(display.artwork_mode || 'theme').toLowerCase();
+    const themeDark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    if (mode !== 'sun') return themeDark;
+    const sunState = String(this._hass?.states?.['sun.sun']?.state || '').toLowerCase();
+    if (sunState === 'above_horizon') return false;
+    if (sunState === 'below_horizon') return true;
+    return themeDark;
+  }
+
   _nodeIconSrc(key) {
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
-    return `/deye_energy/pf-${key}${dark ? '-dark' : ''}.png`;
+    return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.png`;
   }
 
   _nodeIcon(key) {
@@ -576,11 +586,16 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   _batteryNodeIcon(soc) {
     const pct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const color = pct == null ? '#9eb8c8' : (pct < 20 ? '#ff5d70' : pct < 50 ? '#ffb020' : '#7ee22d');
-    const fill = pct == null ? '0%' : `${pct}%`;
+    const fill = pct == null ? 0 : pct;
+    const dark = this._artworkDark();
+    // Vault gauge window measured from the 256x256 pf-battery*.png artwork.
+    const g = dark
+      ? { left: 35.2, top: 47.7, width: 12.1, height: 23 }
+      : { left: 34.4, top: 47.3, width: 10.9, height: 21.9 };
     return `<span style="position:relative;display:block;width:64px;height:64px;max-width:100%;box-sizing:border-box;">
         <img src="${this._nodeIconSrc('battery')}" alt="" style="width:100%;height:100%;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">
-        <span style="position:absolute;left:8%;right:8%;bottom:8%;height:14%;min-height:3px;max-height:6px;box-sizing:border-box;overflow:hidden;border-radius:999px;background:rgba(2,9,19,.78);border:1px solid rgba(158,184,200,.38);">
-          <span style="display:block;width:${fill};height:100%;border-radius:999px;background:${color};box-shadow:0 0 6px ${color};"></span>
+        <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:rgba(2,9,19,.58);">
+          <span style="position:absolute;left:0;right:0;bottom:0;height:${fill}%;min-height:${fill > 0 ? 2 : 0}px;background:${color};box-shadow:0 0 6px ${color};"></span>
         </span>
       </span>`;
   }
@@ -594,10 +609,12 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const iconTile = `<div style="width:64px;height:64px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:28px;background:${color}18;border:1px solid ${color}55;box-shadow:${active ? `0 0 8px ${color}33` : 'none'};position:relative;flex:0 0 64px;">
               <span style="filter:${active ? `drop-shadow(0 0 2px ${color}) drop-shadow(0 0 5px ${color}99)` : 'none'}">${icon}</span>
             </div>`;
+    const subLink = opts.subLink ? this._entityValue(opts.subLink.text, opts.subLink.entity) : '';
+    const subHtml = [this._esc(sub || ''), subLink].filter(Boolean).join(' · ');
     const labels = `<div style="min-width:0;">
               <div style="font-size:12px;color:#93adbc;letter-spacing:.5px;text-transform:uppercase;">${this._esc(title)}</div>
               <div style="font-size:26px;font-weight:800;color:#f4fbff;line-height:1.15;margin-top:2px;white-space:nowrap;">${this._entityValue(value, entityId)}</div>
-              <div style="font-size:12px;color:${this._esc(color)};font-weight:700;margin-top:2px;">${this._esc(sub || '')}</div>
+              <div style="font-size:12px;color:${this._esc(color)};font-weight:700;margin-top:2px;">${subHtml}</div>
             </div>`;
     const body = opts.centerIcon ? `
           <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);">${iconTile}</div>
@@ -697,7 +714,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       home_consumers: () => this._detailLine('Consumers', String(displayConsumers.length)),
     }, ['home_energy', 'home_consumers']);
     const battDetails = this._nodeDetailRows('battery', {
-      batt_soc: () => this._detailLine('SOC', soc!=null?`${Math.round(soc)} %`:'—','#7ee22d',e.battery_soc),
+      batt_soc: () => this._detailLine('SOC', this._fmtNum(soc, 1, '%'),'#7ee22d',e.battery_soc),
       batt_voltage: () => this._detailLine('Voltage', this._fmtNum(battV,1,' V'),'#9eb8c8',e.battery_voltage),
       batt_current: () => this._detailLine('Current', this._fmtNum(battA,1,' A'),'#9eb8c8',e.battery_current),
       batt_temperature: () => this._detailLine('Temp', this._fmtNum(battT,1,' °C'),'#9eb8c8',e.battery_temperature),
@@ -748,13 +765,18 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       return `<rect x="${c[0]-hw}" y="${c[1]-hh}" width="${SURROUND_W}" height="${hh*2}" rx="36" fill="none" stroke="${color}" stroke-width="${HALO_SW}"/>`;
     };
     const straight = (x1, y1, x2, y2) => `M ${x1} ${y1} L ${x2} ${y2}`;
-    const curve = (x1, y1, x2, y2, bend = 0.45) => {
+    const curve = (x1, y1, x2, y2, bend = 0.3) => {
       const dx = x2 - x1;
       const dy = y2 - y1;
-      const cx1 = x1 + dx * 0.2;
-      const cy1 = y1 + dy * 0.85;
-      const cx2 = x2 - dx * 0.2;
-      const cy2 = y2 - dy * 0.85;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const angle = 75 * Math.PI / 180;
+      const handle = len * bend;
+      const tx = (dx < 0 ? -1 : 1) * Math.cos(angle) * handle;
+      const ty = (dy < 0 ? -1 : 1) * Math.sin(angle) * handle;
+      const cx1 = x1 + tx;
+      const cy1 = y1 + ty;
+      const cx2 = x2 - tx;
+      const cy2 = y2 - ty;
       return `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
     };
     const angled = (x1, y1, x2, y2, tilt = 18) => {
@@ -779,22 +801,22 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const [invRT_x, invRT_y] = invAttach(1, -1);
     const [invRB_x, invRB_y] = invAttach(1, 1);
     const pvToInv = layout === 'left_right'
-      ? curve(edge.pv.r, N.pv[1], invLT_x, invLT_y, 0.45)
+      ? curve(edge.pv.r, N.pv[1], invLT_x, invLT_y)
       : straight(N.pv[0], edge.pv.b, N.inv[0], edge.inv.t);
     const gridToInv = layout === 'left_right'
-      ? curve(edge.grid.r, N.grid[1], invLB_x, invLB_y, 0.45)
+      ? curve(edge.grid.r, N.grid[1], invLB_x, invLB_y)
       : straight(edge.grid.r, N.grid[1], edge.inv.l, N.inv[1]);
     const invToGrid = layout === 'left_right'
-      ? curve(invLB_x, invLB_y, edge.grid.r, N.grid[1], 0.45)
+      ? curve(invLB_x, invLB_y, edge.grid.r, N.grid[1])
       : straight(edge.inv.l, N.inv[1], edge.grid.r, N.grid[1]);
     const invToHome = layout === 'left_right'
-      ? curve(invRB_x, invRB_y, edge.home.l, N.home[1], 0.45)
+      ? curve(invRB_x, invRB_y, edge.home.l, N.home[1])
       : straight(edge.inv.r, N.inv[1], edge.home.l, N.home[1]);
     const battToInv = layout === 'left_right'
-      ? curve(edge.batt.l, N.batt[1], invRT_x, invRT_y, 0.45)
+      ? curve(edge.batt.l, N.batt[1], invRT_x, invRT_y)
       : straight(N.batt[0], edge.batt.t, N.inv[0], edge.inv.b);
     const invToBatt = layout === 'left_right'
-      ? curve(invRT_x, invRT_y, edge.batt.l, N.batt[1], 0.45)
+      ? curve(invRT_x, invRT_y, edge.batt.l, N.batt[1])
       : straight(N.inv[0], edge.inv.b, N.batt[0], edge.batt.t);
 
     const flows = [];
@@ -809,7 +831,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
 
     const gridLabel = gridImport > 0 ? 'Importing' : gridExport > 0 ? 'Exporting' : 'Idle';
     const battLabel = battDischarge > (isPower?10:0.01) ? 'Discharging' : battCharge > (isPower?10:0.01) ? 'Charging' : 'Idle';
-    const socText = soc != null ? `SOC ${Math.round(soc)}%` : '';
+    const socText = soc != null ? `SOC ${this._fmtNum(soc, 1, '%')}` : '';
     const unavailable = [e.pv,e.grid,e.battery,e.battery_soc,e.load,e.inverter].filter(id => !this._hass?.states?.[id]);
     const warn = unavailable.length ? `<div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(255,170,0,.10);border:1px solid rgba(255,170,0,.28);color:#ffd38a;font-size:12px;">Missing/unavailable entities: ${unavailable.map(x => this._esc(x)).join(', ')}</div>` : '';
 
@@ -858,7 +880,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       inv_status: () => this._detailLine('Status', invP!=null||!isPower?'Online':'—'),
     }, ['inv_temperature', 'inv_status']), { centerIcon: true, centerDetails: true });
     const homeNode = this._node(pos.home[0],pos.home[1],this._nodeIcon('home'),'Home',fmtVal(loadVal,loadE), isPower?(loadVal>10?'Consuming':'Idle'):this._periodLabel(period),'#ff8a4c',(isPower?loadVal>10:loadVal>0.01),e.load,homeDetails, { nodeW: SZ.home.w, nodeH: SZ.home.h, nodeX: entityNodeX('home') });
-    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), [battLabel,socText].filter(Boolean).join(' · '),'#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: entityNodeX('batt') });
+    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), battLabel,'#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: entityNodeX('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
 
     const consumerHtml = displayConsumers.length ? `
       <div style="margin-top:14px;padding:14px;border-radius:18px;border:1px solid rgba(118,166,190,.18);background:rgba(255,255,255,.02);">

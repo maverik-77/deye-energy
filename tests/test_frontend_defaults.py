@@ -605,8 +605,10 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('data-open-settings="1"', render)
         self.assertIn('class="gear-btn"', render)
         self.assertIn('class="schedule-table manual-schedule-table"', render)
+        self.assertIn("data-manual-edit-all=", render)
         row = extract_method(source, "renderManualScheduleRow(row, index, rows, modeOptions) {")
-        self.assertIn("data-manual-edit=", row)
+        self.assertNotIn("data-manual-edit=", row)
+        self.assertIn("data-manual-drag=", row)
         self.assertIn("data-manual-remove=", row)
 
     def test_manual_schedule_current_row_glow_is_rendered_and_live(self):

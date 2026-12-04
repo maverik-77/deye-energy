@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.11
+// Resource revision: v=0.8.1.12
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -34,6 +34,8 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this._graphsMessage = "";
     this._graphsDraftDirty = false;
     this._graphsDraftSource = null;
+    this._editingField = false;
+    this._focusoutRenderTimer = null;
   }
 
   setConfig(config) {
@@ -62,6 +64,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       clearTimeout(this._focusoutRenderTimer);
       this._focusoutRenderTimer = null;
     }
+    this._editingField = false;
     this._pfDraftSource = null;
     this._pfDisplaySource = null;
     this._pfDisplayCache = null;
@@ -166,7 +169,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       const datetimeStatus = payload?.datetime_status ?? nested?.datetime_status ?? response?.datetime_status ?? null;
       this._inverterConfig = { groups, datetime_status: datetimeStatus };
       this._inverterDatetimeStatus = datetimeStatus;
-      this._inverterConfigDrafts = {};
+      if (!this._editingField) this._inverterConfigDrafts = {};
       this._inverterConfigLoaded = true;
       this._inverterConfigMessages = {};
       this._pendingApply = null;
@@ -526,6 +529,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       this._powerFlowDraft = {
         schema_version: 1,
         layout: String(display.layout || "cross") === "left_right" ? "left_right" : "cross",
+        artwork_mode: String(display.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
         entities: { ...(display.entities || {}) },
         node_details: this._pfCopy(display.node_details || {}),
         node_detail_layout: this.powerFlowEffectiveDetailLayout(display),
@@ -804,6 +808,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       ? `<div class="ic-hint ${/failed|unavailable/i.test(this._powerFlowMessage) ? "ic-bad" : "ic-ok"}">${this.escapeHtml(this._powerFlowMessage)}</div>`
       : "";
     const layout = String(draft.layout || "cross") === "left_right" ? "left_right" : "cross";
+    const artworkMode = String(draft.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme";
     const subTabs = this.powerFlowSubTabDefs();
     const active = subTabs.some((tab) => tab.key === this._powerFlowSubTab) ? this._powerFlowSubTab : "general";
     this._powerFlowSubTab = active;
@@ -817,6 +822,15 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             <option value="cross"${layout === "cross" ? " selected" : ""}>Cross (default)</option>
             <option value="left_right"${layout === "left_right" ? " selected" : ""}>Left and right</option>
           </select></td></tr></tbody></table></div>
+      </section>
+      <section class="ic-section">
+        <h4>Node artwork</h4>
+        <p class="ic-hint">Choose whether the PV, Grid, Inverter, Battery and Home images follow the Home Assistant theme, or the sun: light artwork between sunrise and sunset, dark artwork at night.</p>
+        <div class="ic-table-wrap"><table class="ic-table"><tbody><tr><td><strong>Artwork source</strong></td><td><select class="ic-select" id="pf-artwork-select" data-pf-artwork="1">
+            <option value="theme"${artworkMode === "theme" ? " selected" : ""}>Follow theme</option>
+            <option value="sun"${artworkMode === "sun" ? " selected" : ""}>Follow sunrise / sunset</option>
+          </select></td></tr></tbody></table></div>
+        <p class="ic-hint">Sun mode falls back to the theme while <code>sun.sun</code> is unavailable.</p>
       </section>
       <section class="ic-section pf-group">
         <h4>Top chips — summary row</h4>
@@ -859,6 +873,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       const payload = {
         schema_version: 1,
         layout: String(draft.layout || "cross") === "left_right" ? "left_right" : "cross",
+        artwork_mode: String(draft.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
         entities: { ...(draft.entities || {}) },
         node_details: legacyDetails,
         node_detail_layout: layout,
@@ -883,6 +898,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         this._powerFlowDraft = {
           schema_version: 1,
           layout: String(response.layout || "cross") === "left_right" ? "left_right" : "cross",
+          artwork_mode: String(response.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
           entities: { ...(response.entities || {}) },
           node_details: this._pfCopy(response.node_details || {}),
           node_detail_layout: this.powerFlowEffectiveDetailLayout(response),
@@ -1101,7 +1117,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       return;
     }
     const focused = typeof document !== "undefined" ? document.activeElement : null;
-    if (focused && focused !== document.body && typeof this.contains === "function" && this.contains(focused) && /^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName)) {
+    const hasFocusedControl = Boolean(
+      focused && focused !== document.body
+      && typeof this.contains === "function" && this.contains(focused)
+      && /^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName),
+    );
+    if (this._editingField || hasFocusedControl) {
+      this._editingField = true;
       return;
     }
 
@@ -1340,14 +1362,29 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
   }
 
   _bind() {
-    this.querySelectorAll("input, select, textarea").forEach((el) => el.addEventListener("focusout", () => {
-      if (this._focusoutRenderTimer) clearTimeout(this._focusoutRenderTimer);
-      this._focusoutRenderTimer = setTimeout(() => {
-        this._focusoutRenderTimer = null;
-        if (this.isConnected === false) return;
-        this._render();
-      }, 0);
-    }));
+    this.querySelectorAll("input, select, textarea").forEach((el) => {
+      el.addEventListener("focusin", () => {
+        this._editingField = true;
+        if (this._focusoutRenderTimer) {
+          clearTimeout(this._focusoutRenderTimer);
+          this._focusoutRenderTimer = null;
+        }
+      });
+      el.addEventListener("focusout", () => {
+        if (this._focusoutRenderTimer) clearTimeout(this._focusoutRenderTimer);
+        this._focusoutRenderTimer = setTimeout(() => {
+          this._focusoutRenderTimer = null;
+          if (this.isConnected === false) return;
+          const focused = typeof document !== "undefined" ? document.activeElement : null;
+          this._editingField = Boolean(
+            focused && focused !== document.body
+            && typeof this.contains === "function" && this.contains(focused)
+            && /^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName),
+          );
+          if (!this._editingField) this._render();
+        }, 0);
+      });
+    });
     this.querySelectorAll("[data-ic-top-tab]").forEach((el) => el.addEventListener("click", () => {
       this._topTab = el.dataset.icTopTab || "inverter_config";
       this._render();
@@ -1423,6 +1460,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this.querySelectorAll("[data-pf-layout]").forEach((el) => el.addEventListener("change", () => {
       const draft = this.powerFlowDraft();
       draft.layout = el.value === "left_right" ? "left_right" : "cross";
+      this._powerFlowDraftDirty = true;
+    }));
+    this.querySelectorAll("[data-pf-artwork]").forEach((el) => el.addEventListener("change", () => {
+      const draft = this.powerFlowDraft();
+      draft.artwork_mode = el.value === "sun" ? "sun" : "theme";
       this._powerFlowDraftDirty = true;
     }));
     this.querySelectorAll("[data-pf-add-detail]").forEach((el) => el.addEventListener("click", () => {

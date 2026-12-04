@@ -423,6 +423,10 @@ function testPowerFlowTabRendersGroupsAndControls() {
   assert.match(html, /data-power-flow-subtab="pv"/);
   assert.match(html, /Power flow mapping/);
   assert.match(html, /Power flow layout/);
+  assert.match(html, /Node artwork/);
+  assert.match(html, /data-pf-artwork="1"/);
+  assert.match(html, /<option value="theme" selected>Follow theme<\/option>/);
+  assert.match(html, /<option value="sun">Follow sunrise \/ sunset<\/option>/);
   assert.match(html, /Top chips — summary row/);
   assert.match(html, /data-pf-add-chip="summary"/);
   assert.match(html, /data-pf-save="1"/);
@@ -466,9 +470,11 @@ async function testPowerFlowSaveSendsDraftPayload() {
     }],
   }];
   card._powerFlowDraftDirty = true;
+  draft.artwork_mode = "sun";
   setServiceResponses(card, {
     save_power_flow_display: () => ({
       schema_version: 1,
+      artwork_mode: "sun",
       entities: { pv: "sensor.custom_pv" },
       node_details: { pv: [{ label: "Temperature", entity: "sensor.inv_temp", format: "num" }] },
       node_detail_layout: draft.node_detail_layout,
@@ -482,9 +488,10 @@ async function testPowerFlowSaveSendsDraftPayload() {
   assert.equal(calls.length, 1);
   const payload = JSON.parse(calls[0][2].data);
   assert.deepEqual(Object.keys(payload).sort(), [
-    "chip_rows", "entities", "layout", "node_detail_layout", "node_details", "schema_version",
+    "artwork_mode", "chip_rows", "entities", "layout", "node_detail_layout", "node_details", "schema_version",
   ]);
   assert.equal(payload.layout, "cross");
+  assert.equal(payload.artwork_mode, "sun");
   assert.equal(payload.entities.pv, "sensor.custom_pv");
   assert.equal(payload.node_detail_layout.pv[0].label, "Temperature");
   assert.equal(payload.node_detail_layout.pv[1].builtin, "pv_energy");
@@ -558,21 +565,125 @@ async function testGraphConfigSaveSendsPayload() {
   assert.equal(payload.groups[0].charts[0].series[0].entity, "sensor.x");
 }
 
+function makeFocusControl(tagName, dataset = {}) {
+  const listeners = {};
+  return {
+    tagName,
+    dataset,
+    value: "",
+    addEventListener(type, fn) { listeners[type] = fn; },
+    dispatch(type, event = {}) { if (listeners[type]) listeners[type](event); },
+  };
+}
+
+function bindFocusControls(card, controls) {
+  card.querySelectorAll = (selector) => selector === "input, select, textarea" ? controls : [];
+  card._bind();
+}
+
+async function flushMicrotasks() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 function testRenderKeepsFocusedTextField() {
   const card = makeCard();
   withPowerFlowState(card);
   card._topTab = "power_flow";
   card._powerFlowSubTab = "pv";
   const before = renderHtml(card);
-  const focused = { tagName: "INPUT" };
+
+  const input = makeFocusControl("INPUT", { pfEntity: "pv" });
   const previousActive = global.document.activeElement;
-  global.document.activeElement = focused;
-  card.contains = (node) => node === focused;
+  global.document.activeElement = input;
+  card.contains = (node) => node === input;
   card._render();
   assert.equal(card.innerHTML, before, "render must not rebuild while a field is focused");
-  global.document.activeElement = previousActive;
+
+  bindFocusControls(card, [input]);
+  input.dispatch("focusin");
   card.powerFlowDraft().entities.pv = "sensor.changed";
-  assert.notEqual(renderHtml(card), before, "render should resume after focus leaves");
+  card._render();
+  assert.ok(card._editingField, "editing flag must stay set while focus is in the card");
+  assert.equal(global.document.activeElement, input, "focus should remain on the same input");
+
+  global.document.activeElement = global.document.body;
+  input.dispatch("focusout");
+  return flushMicrotasks().then(() => {
+    global.document.activeElement = previousActive;
+    assert.equal(card._editingField, false, "editing flag must clear after focus leaves");
+  });
+}
+
+function testRenderKeepsFocusedDropdown() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "general";
+  renderHtml(card);
+
+  const select = makeFocusControl("SELECT", { pfArtwork: "1" });
+  const previousActive = global.document.activeElement;
+  card.contains = (node) => node === select;
+  bindFocusControls(card, [select]);
+  global.document.activeElement = select;
+  select.dispatch("focusin");
+
+  card.powerFlowDraft().artwork_mode = "sun";
+  card._render();
+  assert.ok(card._editingField, "dropdown edits must not trigger rebuild");
+  assert.equal(global.document.activeElement, select, "focus should remain on the dropdown");
+
+  global.document.activeElement = global.document.body;
+  select.dispatch("focusout");
+  return flushMicrotasks().then(() => {
+    global.document.activeElement = previousActive;
+  });
+}
+
+function testFocusMovesBetweenFieldsWithoutRender() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "pv";
+  renderHtml(card);
+
+  const input = makeFocusControl("INPUT", { pfEntity: "pv" });
+  const select = makeFocusControl("SELECT", { pfArtwork: "1" });
+  const previousActive = global.document.activeElement;
+  card.contains = (node) => node === input || node === select;
+  bindFocusControls(card, [input, select]);
+
+  let renderCount = 0;
+  card._render = () => { renderCount += 1; };
+
+  global.document.activeElement = input;
+  input.dispatch("focusin");
+  global.document.activeElement = select;
+  input.dispatch("focusout");
+  select.dispatch("focusin");
+
+  return flushMicrotasks().then(() => {
+    assert.ok(card._editingField, "focus moving inside the card must keep editing active");
+    assert.equal(renderCount, 0, "moving focus inside the card must not rebuild the card");
+    global.document.activeElement = previousActive;
+  });
+}
+
+async function testLiveLoadKeepsDraftWhileEditing() {
+  const card = makeCard();
+  setServiceResponses(card, { get_inverter_configuration: configurationResponse([writableGroup()]) });
+  card._inverterConfigDrafts = { charge_current: "25" };
+  const input = makeFocusControl("INPUT", { inverterConfigField: "charge_current" });
+  const previousActive = global.document.activeElement;
+  card.contains = (node) => node === input;
+  global.document.activeElement = input;
+  card._editingField = true;
+  try {
+    await card._loadLive(true);
+    assert.equal(card._inverterConfigDrafts.charge_current, "25", "live refresh must not discard a draft being edited");
+  } finally {
+    global.document.activeElement = previousActive;
+  }
 }
 
 function testTabPaletteUsesBlueTopAndAmberLevelTwo() {
@@ -597,11 +708,14 @@ module.exports = async function run() {
   testPowerFlowTabRendersGroupsAndControls();
   await testPowerFlowSaveSendsDraftPayload();
   testPowerFlowDetailReorderAndRemove();
-  testRenderKeepsFocusedTextField();
+  await testRenderKeepsFocusedTextField();
+  await testRenderKeepsFocusedDropdown();
+  await testFocusMovesBetweenFieldsWithoutRender();
+  await testLiveLoadKeepsDraftWhileEditing();
   testGraphConfigTabRendersAndSaves();
   await testGraphConfigSaveSendsPayload();
   testTabPaletteUsesBlueTopAndAmberLevelTwo();
-  console.log("inverter config card: 18 checks passed");
+  console.log("inverter config card: 21 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

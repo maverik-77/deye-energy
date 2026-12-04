@@ -4,6 +4,28 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.1.12] - 2026-12-04
+
+### Added
+
+- **Power Flow artwork mode**: `power_flow.artwork_mode` accepts `theme` (default) or `sun`. `sun` uses the light node artwork while `sun.sun` is above the horizon and the dark artwork below it, falling back to the theme when `sun.sun` is unavailable.
+- **Power Flow battery vault gauge**: the SOC fill is drawn inside the battery artwork's vault window, follows the light/dark artwork geometry, and shows SOC with one decimal.
+- **Manual Schedule shared editing and drag reorder**: one **Edit rows** / **Done editing** footer control toggles every row, rows can be dragged into a new order, and each moved row keeps its own duration while boundaries are recomputed contiguously from `00:00`.
+- **Coverage for the new UI and tariff behavior**: tests cover artwork-mode validation/merge and light/dark rendering, vault-gauge geometry, link endpoints/angles and ball spacing, manual row reorder, focus retention, and 30-minute tariff boundaries.
+
+### Changed
+
+- **Power Flow left/right links**: curved links now leave and meet each entity at 75° instead of roughly 30–40°, using a chord-length handle. Endpoints, arrowheads and glow-ball logic are unchanged, and ball spacing follows the new path length.
+- **Tariff profiles are 30-minute rows**: catalog and manual profiles now emit one row per 30 minutes with `start_minute`/`end_minute` and `HH:MM-HH:MM` labels, so the `23:30–05:30` off-peak boundary is represented exactly; the runtime current-row lookup selects by minute window.
+- **Manual Schedule edit visibility**: delete and drag handles appear only while editing, and rows added during a global edit session remain editable.
+- **Inverter Configuration focus retention**: live refreshes no longer re-render over a focused input, select or textarea, so the active draft and cursor survive background updates.
+
+### Fixed
+
+- **Tariff boundary mislabeling**: hourly rows could not represent the `23:30` and `05:30` boundaries; the profile now splits at those times and labels each row with its exact clock range.
+- **Manual Schedule row editing**: replacing per-row edit icons with the shared control keeps every row editable and avoids controls disappearing between edit states.
+- **Inverter Configuration typing interruptions**: field focus and unsaved edits are preserved during live data refreshes.
+
 ## [0.8.1.11] - 2026-11-30
 
 ### Added

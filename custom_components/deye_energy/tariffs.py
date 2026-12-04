@@ -1,4 +1,4 @@
-"""Distribution tariff catalog and hourly profile engine."""
+"""Distribution tariff catalog and 30-minute profile engine."""
 
 from __future__ import annotations
 
@@ -789,6 +789,19 @@ def catalog_tariff_row(
     }
 
 
+def _finalize_half_hour_row(at: datetime, row: dict[str, Any]) -> dict[str, Any]:
+    """Label a 30-minute profile row with its exact clock range."""
+    finish = at + timedelta(minutes=30)
+    start_minute = at.hour * 60 + at.minute
+    row.update({
+        "hour": at.hour,
+        "start_minute": start_minute,
+        "end_minute": start_minute + 30,
+        "label": f"{at:%H:%M}-{finish:%H:%M}",
+    })
+    return row
+
+
 def catalog_hourly_profile(
     moment: datetime,
     catalog: dict[str, Any],
@@ -796,8 +809,13 @@ def catalog_hourly_profile(
     plan: str,
     hours: int = 48,
 ) -> list[dict[str, Any]]:
+    """Return the catalog profile at 30-minute resolution."""
     start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
-    return [catalog_tariff_row(start + timedelta(hours=offset), catalog, provider, plan) for offset in range(hours)]
+    rows: list[dict[str, Any]] = []
+    for offset in range(max(0, int(hours)) * 2):
+        at = start + timedelta(minutes=30 * offset)
+        rows.append(_finalize_half_hour_row(at, catalog_tariff_row(at, catalog, provider, plan)))
+    return rows
 
 
 def tariff_zone(
@@ -826,22 +844,21 @@ def hourly_tariff_profile(
     custom_windows: str | None = None,
     provider: str = "other",
 ) -> list[dict[str, Any]]:
-    """Backward-compatible manually priced 24-hour profile."""
+    """Backward-compatible manually priced 24-hour profile at 30-minute resolution."""
     profile: list[dict[str, Any]] = []
     start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
-    for hour in range(24):
-        current = start + timedelta(hours=hour)
+    for offset in range(48):
+        current = start + timedelta(minutes=30 * offset)
         zone = tariff_zone(current, plan, custom_windows, provider)
         rate = peak_rate if zone in ("all_day", "peak") else offpeak_rate
-        profile.append({
+        row = {
             "date": current.date().isoformat(),
-            "hour": hour,
-            "label": f"{hour:02d}:00-{(hour + 1) % 24:02d}:00",
             "zone": zone,
             "rate": round(max(0.0, float(rate)), 4),
             "day_type": day_type(current),
             "weekend": current.weekday() >= 5,
             "holiday": is_public_holiday(current.date()),
             "season": tariff_season(current.date()),
-        })
+        }
+        profile.append(_finalize_half_hour_row(current, row))
     return profile

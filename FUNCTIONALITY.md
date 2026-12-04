@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.1.11**.
+Assistant integration as of version **0.8.1.12**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -75,7 +75,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.11
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.12
       type: module
 ```
 
@@ -326,8 +326,10 @@ Features:
 - legacy `tou_soc` on manual rows is ignored.
 
 The UI validates contiguous 24-hour coverage and save-before-activate ordering.
-Edit mode uses fixed-width columns and 28 px controls so fields stay aligned and
-do not overlap.
+One footer **Edit rows** / **Done editing** control toggles every row, while
+delete and drag handles appear only during editing. Dragging a row keeps that
+row's duration and recomputes contiguous boundaries from `00:00`. Edit mode uses
+fixed-width columns and 28 px controls so fields stay aligned and do not overlap.
 
 ---
 
@@ -571,7 +573,8 @@ activation, and keeps the last known good version on error.
 Known tariff limitations:
 
 - standing charge is not modelled;
-- price rows and the manual tariff engine are hourly;
+- the displayed tariff profile uses fixed 30-minute rows, while runtime pricing
+  remains minute-exact;
 - there is no manual flat export rate;
 - Intelligent Octopus Go dispatch slots are not used for pricing;
 - bundled/default off-peak is `23:30–05:30`.
@@ -833,14 +836,15 @@ Layouts:
 Rendering features:
 
 - straight links in cross layout;
-- curved links in left-right layout;
+- curved links in left-right layout that leave and meet each entity at 75°;
 - glowing active links;
 - arrowheads aligned to the target end of flow lines;
-- evenly spaced moving glow balls;
+- evenly spaced moving glow balls whose spacing follows the path length;
 - summary chips;
 - node detail rows;
 - consumer tiles including optional untracked `rest` load;
-- battery SOC bar and theme-aware node images;
+- battery SOC vault gauge with one-decimal SOC and theme-aware or sun-driven
+  node artwork (`theme` or `sun`);
 - inverter temperature/status rows centered in the inverter ring;
 - `hass-more-info` on node/value clicks;
 - warning list for missing or unavailable core entities.
@@ -867,6 +871,7 @@ Entity precedence:
 Power Flow display configuration supports:
 
 - layout selection;
+- artwork mode: `theme` (default) or `sun`;
 - entity overrides;
 - extra node detail rows;
 - extra summary chip rows;
@@ -939,7 +944,8 @@ Test areas include:
 - Inverter Configuration, including the blue/amber tab palette;
 - Trigger Logs;
 - Graphs, including the amber metric-group tab accent;
-- Power Flow rendering.
+- Power Flow rendering, including artwork mode, vault-gauge geometry, and
+  left/right link endpoints, angles and glow-ball spacing.
 
 ---
 
@@ -953,7 +959,7 @@ Test areas include:
 - There is no manual flat export rate.
 - Intelligent Octopus Go dispatch slots are not used for pricing.
 - Default off-peak is `23:30–05:30`; the live zone is evaluated at the current
-  minute, while the displayed tariff profile remains hourly.
+  minute, while the displayed tariff profile uses fixed 30-minute rows.
 - Older changelog entries referring to 24h/Week/Month Power Flow filters are
   historical; the current card supports only Power and Today.
 - Some historical UI/profile services remain registered even though their old
