@@ -569,6 +569,11 @@
       "battery_restart_capacity": "number.deye_battery_restart_capacity"
     },
     "config_fields": {
+      "serial_number": "sensor.deye_inverter_serial_number",
+      "protocol_version": "sensor.deye_protocol_version",
+      "mcu_version": "sensor.deye_mcu_version",
+      "comm_version": "sensor.deye_comm_version",
+      "modbus_number": "sensor.deye_modbus_address",
       "max_ac_output_power": "sensor.deye_rated_power",
       "grid_voltage": "sensor.deye_grid_voltage",
       "grid_frequency": "sensor.deye_grid_frequency",

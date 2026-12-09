@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.12-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.1.13-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.12:** adds Power Flow artwork modes (`theme` or sun-driven light/dark images), moves the battery SOC fill into the artwork's vault window with one-decimal SOC, steepens left/right flow links to 75° at each entity, renders tariff profiles as fixed 30-minute rows so the `23:30–05:30` boundary lands correctly, adds shared Manual Schedule row editing with drag reorder, and keeps Inverter Configuration edits focused during live refreshes. Manual Schedule remains independent from physical Deye TOU and the unused stored 48-slot model remains removed.
+> **Release 0.8.1.13:** export/import/local backup now capture Manual Schedule rows and active state, Power Flow and Graphs display settings, and non-secret configuration-entry wiring (entity mappings, provider/mode, work-mode labels, price/catalog settings). Restore validates wiring and skips missing target entities with reasons instead of aborting the whole import. 0.8.1.12 Power Flow/manual-schedule/tariff UI improvements remain included.
 
 ## Key features
 
@@ -239,7 +239,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.12
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.13
       type: module
 ```
 

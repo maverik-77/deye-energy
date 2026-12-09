@@ -59,17 +59,32 @@ INVERTER_CONFIG_FIELDS: tuple[InverterConfigField, ...] = (
         "driver", "Driver", "specification", writable=False,
         kind="static", static_value="Deye/SunSynk/Sol-Ark",
     ),
-    InverterConfigField("serial_number", "Serial number", "specification", writable=False, kind="static"),
-    InverterConfigField("protocol_version", "Protocol version", "specification", writable=False, kind="static"),
-    InverterConfigField("mcu_version", "MCU version", "specification", writable=False, kind="static"),
-    InverterConfigField("comm_version", "COMM version", "specification", writable=False, kind="static"),
+    InverterConfigField(
+        "serial_number", "Serial number", "specification",
+        entity_id=entity_map.config_field_entity("serial_number"), writable=False, kind="sensor",
+    ),
+    InverterConfigField(
+        "protocol_version", "Protocol version", "specification",
+        entity_id=entity_map.config_field_entity("protocol_version"), writable=False, kind="sensor",
+    ),
+    InverterConfigField(
+        "mcu_version", "MCU version", "specification",
+        entity_id=entity_map.config_field_entity("mcu_version"), writable=False, kind="sensor",
+    ),
+    InverterConfigField(
+        "comm_version", "COMM version", "specification",
+        entity_id=entity_map.config_field_entity("comm_version"), writable=False, kind="sensor",
+    ),
     InverterConfigField(
         "max_ac_output_power", "Max AC output power", "specification",
         entity_id=entity_map.config_field_entity("max_ac_output_power"), writable=False, unit="W", kind="sensor",
     ),
     InverterConfigField("mppt_connections", "MPPT connections", "specification", writable=False, kind="static"),
     InverterConfigField("parallel", "Parallel", "specification", writable=False, kind="static"),
-    InverterConfigField("modbus_number", "Modbus number", "specification", writable=False, kind="static"),
+    InverterConfigField(
+        "modbus_number", "Modbus number", "specification",
+        entity_id=entity_map.config_field_entity("modbus_number"), writable=False, kind="sensor",
+    ),
     # Grid.
     InverterConfigField("grid_type", "Grid type", "grid", writable=False),
     InverterConfigField(

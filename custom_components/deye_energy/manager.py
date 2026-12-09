@@ -204,6 +204,7 @@ from .const import (
     PROVIDER_SUNSYNK,
     conf_tou_entity,
 )
+from .config_backup import configuration_snapshot
 from .price_sources import (
     SUPPORTED_ECONOMIC_ROLES,
     build_canonical_direction,
@@ -4012,7 +4013,8 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.1.12", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.1.13", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+                "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
                 "inverter_provider_label": provider_profile(self.data).label,

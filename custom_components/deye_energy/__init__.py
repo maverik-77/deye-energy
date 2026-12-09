@@ -28,6 +28,7 @@ from .const import (
     WORK_MODES,
     WORK_MODE_SERVICE_VALUES,
 )
+from .config_backup import apply_configuration
 from .entity_migration import migrate_dashboard_state_entity_id
 from .frontend import async_setup_frontend, cancel_frontend_followup
 from .inverter_config import INVERTER_CONFIG_GROUP_KEYS
@@ -100,6 +101,9 @@ POWER_FLOW_DISPLAY_DATA_SCHEMA = vol.Schema(
 GRAPHS_DISPLAY_DATA_SCHEMA = vol.Schema(
     {vol.Required("data"): vol.All(cv.string, vol.Length(max=100000))}
 )
+CONFIGURATION_DATA_SCHEMA = vol.Schema(
+    {vol.Required("data"): vol.All(cv.string, vol.Length(max=100000))}
+)
 INVERTER_CONFIG_SCHEMA = vol.Schema({})
 APPLY_INVERTER_CONFIG_SCHEMA = vol.Schema(
     {
@@ -133,6 +137,7 @@ SERVICE_NAMES = (
     "save_power_flow_display",
     "get_graphs_display",
     "save_graphs_display",
+    "save_configuration",
 )
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the integration domain before config entries are loaded.
@@ -542,6 +547,41 @@ def _register_services(hass: HomeAssistant) -> None:
         runtime.notify_update()
         return result
 
+    async def handle_save_configuration(call: ServiceCall) -> dict[str, Any]:
+        """Restore the non-secret configuration-entry wiring.
+
+        Only keys the entity map actually resolves are applied; everything else
+        is reported back so a restore from another installation cannot point
+        the integration at entities that do not exist here.
+        """
+        runtime = _active_runtime()
+        payload = _parse_json_payload(call.data["data"], dict)
+        entry = hass.config_entries.async_get_entry(runtime.entry_id)
+        if entry is None:
+            raise ValueError("The Deye Energy config entry is not available")
+        updates, skipped = apply_configuration(
+            payload,
+            data={**entry.data, **entry.options},
+            entity_exists=lambda entity_id: _entity_exists(hass, entity_id),
+        )
+        if updates:
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, **updates}
+            )
+            _LOGGER.info(
+                "Restored %s Deye Energy configuration key(s); reloading the entry to apply them",
+                len(updates),
+            )
+            # Entity mappings rebind live through the update listener, but
+            # provider, mapping mode and the inverter power ceiling are only
+            # read during setup, so a background reload applies the whole set.
+            hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+        return {
+            "applied": sorted(updates),
+            "skipped": skipped,
+            "reload": bool(updates),
+        }
+
     hass.services.async_register(DOMAIN, "apply_settings", handle_apply_settings, schema=APPLY_SCHEMA)
     hass.services.async_register(DOMAIN, "manual_sell", handle_manual_sell, schema=MANUAL_SELL_SCHEMA)
     hass.services.async_register(DOMAIN, "charge_now", handle_charge_now, schema=CHARGE_SCHEMA)
@@ -656,6 +696,13 @@ def _register_services(hass: HomeAssistant) -> None:
         "save_graphs_display",
         handle_save_graphs_display,
         schema=GRAPHS_DISPLAY_DATA_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "save_configuration",
+        handle_save_configuration,
+        schema=CONFIGURATION_DATA_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
 

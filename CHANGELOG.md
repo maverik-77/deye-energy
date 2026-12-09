@@ -4,6 +4,24 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.1.13] - 2026-12-09
+
+### Added
+
+- **Full configuration export/restore coverage**: export, import and local browser backup now include Manual Schedule rows and active state, Power Flow display settings, Graphs display settings, and non-secret configuration-entry wiring (entity mappings, inverter provider, mapping mode, inverter max power, work-mode/TOU option labels, price-source/catalog/seller identifiers, and price contracts).
+- **Configuration wiring restore service**: `deye_energy.save_configuration` validates exported wiring keys, applies only entity mappings that resolve on the target Home Assistant instance, skips invalid/missing values with per-key reasons, and reloads the config entry when changes are applied.
+- **Diagnostics configuration snapshot**: diagnostics now expose the non-secret configuration-entry wiring block used by export/backup.
+- **Regression coverage**: Python tests cover configuration snapshot/apply validation, unknown-key handling, missing-entity skipping, service/schema registration, and diagnostics exposure; JS tests cover full export/import round-trip, missing-dashboard-state tolerance, skipped-item reporting, manual-schedule activation restore, and legacy `0.8.0` payload acceptance.
+
+### Changed
+
+- **Configuration payload version**: export/backup payloads are version `0.8.1` (legacy `0.8.0` imports remain accepted). New blocks are optional so older backups still restore cleanly.
+
+### Fixed
+
+- **Export/backup blind spots**: restoring a backup no longer loses Manual Schedule rows/active state, Power Flow display settings, Graphs display settings, or config-entry entity/wiring mappings.
+- **Partial-restore safety**: missing or invalid configuration wiring values are reported as skipped items instead of aborting the whole restore or pointing the integration at nonexistent entities.
+
 ## [0.8.1.12] - 2026-12-04
 
 ### Added

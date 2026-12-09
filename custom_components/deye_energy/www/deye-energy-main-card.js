@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.12
+// Resource revision: v=0.8.1.13
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -1532,15 +1532,23 @@ export class DeyeEnergyCard extends HTMLElement {
     });
   }
 
+  dashboardStateAttributes() {
+    return this._hass?.states?.[this.entity("sensor", "dashboard_state")]?.attributes || {};
+  }
+
   configurationSnapshot() {
     const values = {};
     this.editableConfigEntities().forEach((entityId) => { values[entityId] = this.state(entityId); });
     const tariff = this.tariffData();
     return {
       format: "deye-energy-config",
-      version: "0.8.0",
+      version: "0.8.1",
       created_at: new Date().toISOString(),
       values,
+      manual_schedule: this.manualScheduleSnapshot(),
+      power_flow: this.dashboardStateAttributes().power_flow_display || {},
+      graphs: this.dashboardStateAttributes().graphs_display || {},
+      configuration: this.diagnosticsAttributes().configuration || {},
       physical_tou: this.physicalTouDiagnostics().map((row) => ({
         slot: Number(row.range),
         start: String(row.actual_start || "").slice(0, 5),
@@ -1565,6 +1573,8 @@ export class DeyeEnergyCard extends HTMLElement {
 
   async applyConfigurationSnapshot(snapshot) {
     if (!snapshot || snapshot.format !== "deye-energy-config" || typeof snapshot.values !== "object") throw new Error("Invalid configuration file");
+    if (!["0.8.0", "0.8.1"].includes(String(snapshot.version || ""))) throw new Error("Unsupported configuration version");
+    const skipped = [];
     const controlMode = this.entity("select", "control_mode");
     const scheduler = this.entity("switch", "scheduler");
     const chargeScheduler = this.entity("switch", "charge_scheduler");
@@ -1615,6 +1625,46 @@ export class DeyeEnergyCard extends HTMLElement {
       }
     } else if (physicalTou.length && !desiredControlOn) {
       this._saveMessage = "The local configuration was restored. Deye Control is off — no physical TOU was sent to the inverter.";
+    }
+
+    if (snapshot.power_flow && typeof snapshot.power_flow === "object" && this.hasService("deye_energy", "save_power_flow_display")) {
+      try {
+        await this.callServiceWithResponse("deye_energy", "save_power_flow_display", { data: JSON.stringify(snapshot.power_flow) });
+      } catch (error) {
+        skipped.push(`Power Flow display: ${error?.message || "not restored"}`);
+      }
+    }
+    if (snapshot.graphs && typeof snapshot.graphs === "object" && this.hasService("deye_energy", "save_graphs_display")) {
+      try {
+        await this.callServiceWithResponse("deye_energy", "save_graphs_display", { data: JSON.stringify(snapshot.graphs) });
+      } catch (error) {
+        skipped.push(`Graphs display: ${error?.message || "not restored"}`);
+      }
+    }
+    const manualSchedule = snapshot.manual_schedule && typeof snapshot.manual_schedule === "object" ? snapshot.manual_schedule : null;
+    const manualRows = Array.isArray(manualSchedule?.rows) ? manualSchedule.rows : [];
+    if (manualRows.length && this.hasService("deye_energy", "save_manual_schedule")) {
+      try {
+        await this.callServiceWithResponse("deye_energy", "save_manual_schedule", { data: JSON.stringify(manualRows) });
+        const activateService = snapshot.manual_schedule.active ? "activate_manual_schedule" : "deactivate_manual_schedule";
+        if (this.hasService("deye_energy", activateService)) await this.callService("deye_energy", activateService, {});
+      } catch (error) {
+        skipped.push(`Manual schedule: ${error?.message || "not restored"}`);
+      }
+    }
+    if (snapshot.configuration && typeof snapshot.configuration === "object" && Object.keys(snapshot.configuration).length && this.hasService("deye_energy", "save_configuration")) {
+      try {
+        const result = await this.callServiceWithResponse("deye_energy", "save_configuration", { data: JSON.stringify(snapshot.configuration) });
+        for (const item of Array.isArray(result?.skipped) ? result.skipped : []) {
+          skipped.push(`${item.key}: ${item.reason}`);
+        }
+      } catch (error) {
+        skipped.push(`Configuration wiring: ${error?.message || "not restored"}`);
+      }
+    }
+    if (skipped.length) {
+      const prefix = this._saveMessage ? `${this._saveMessage} ` : "";
+      this._saveMessage = `${prefix}${skipped.length} item(s) skipped: ${skipped.slice(0, 3).join("; ")}${skipped.length > 3 ? "…" : ""}`;
     }
   }
 
@@ -1692,7 +1742,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.12 (resource revision v=0.8.1.12)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.13 (resource revision v=0.8.1.13)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -2511,6 +2561,13 @@ export class DeyeEnergyCard extends HTMLElement {
     const entity = this._hass?.states?.[this.entity("sensor", "dashboard_state")];
     const manual = entity?.attributes?.manual_schedule;
     return manual && typeof manual === "object" && !Array.isArray(manual) ? manual : {};
+  }
+
+  manualScheduleSnapshot() {
+    const manual = this.manualScheduleBackend();
+    const rows = Array.isArray(manual.rows) ? manual.rows : [];
+    const payloadRows = this.manualSchedulePayloadRows(rows).map((row) => ({ ...row }));
+    return { active: Boolean(manual.active), rows: payloadRows };
   }
 
   maybeAutoLoadManualScheduleFromTou() {

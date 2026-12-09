@@ -1,6 +1,6 @@
-# Deye Energy 0.8.1.12 — installation and upgrade
+# Deye Energy 0.8.1.13 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.1.12.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.1.13.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.12
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.13
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.1.12`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.1.13`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,23 +74,16 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.1.12`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.1.13`.
 
-**0.8.1.12 behavior update — Power Flow artwork, 30-minute tariff rows and
-Manual Schedule editing.** Power Flow gains an `artwork_mode` setting (`theme`
-default, or `sun` for light artwork above the horizon and dark artwork below),
-and its battery SOC fill now sits inside the battery vault window with one
-decimal of precision. Left/right Power Flow links now leave and meet each entity
-at 75°, keeping the same endpoints and glow-ball behavior. Tariff profiles are
-emitted as fixed 30-minute rows so the `23:30–05:30` boundary is represented
-exactly, while runtime pricing remains minute-exact. Manual Schedule uses one
-**Edit rows** / **Done editing** control, shows delete and drag handles only
-while editing, and reorders rows without changing each row's duration. Inverter
-Configuration edits keep focus and unsaved values during live refreshes.
-Restart Home Assistant only if the integration files changed, then hard-refresh
-the browser to load the new card revision. Manual Schedule remains independent
-from physical Deye TOU and the removed 48-slot stored-slot model /
-`deye_energy.apply_schedule_patch` remain removed.
+**0.8.1.13 behavior update — full export/restore coverage.** Export/import and
+local browser backup now include Manual Schedule rows/active state, Power Flow
+and Graphs display settings, and non-secret configuration-entry wiring (entity
+mappings, provider/mode, max power, work-mode/TOU labels, price/catalog/seller
+settings). Restore applies only wiring values that validate on the target
+instance and reports skipped keys instead of aborting the whole import. The
+0.8.1.12 Power Flow artwork, 30-minute tariff rows and Manual Schedule editing
+improvements remain included.
 
 ## 7. Uninstall
 

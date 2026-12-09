@@ -288,3 +288,15 @@ save_graphs_display:
       selector:
         text:
           multiline: true
+
+save_configuration:
+  name: Restore configuration wiring
+  description: Restore the non-secret configuration-entry wiring exported by the card — entity mappings, inverter provider, mapping mode, inverter power ceiling, work-mode and TOU option labels, price contracts, catalog URL and seller identifiers. A mapped entity that does not exist here is skipped and reported instead of being applied. The config entry reloads when anything changes.
+  fields:
+    data:
+      name: Configuration JSON
+      description: JSON object keyed by configuration key. Unknown keys and invalid values are skipped and returned in the response.
+      required: true
+      selector:
+        text:
+          multiline: true
