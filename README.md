@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.14-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.1.15-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.14:** Manual Schedule messaging is now independent of physical TOU, and the Manual Schedule page refreshes from the latest saved data after Save, Save and re-apply, Enable and Disable. 0.8.1.13 export/import/local backup coverage and 0.8.1.12 Power Flow/manual-schedule/tariff UI improvements remain included.
+> **Release 0.8.1.15:** Deye Energy Graphs gains a **5min** range (first pill) and keeps **24h** as the default, with second-precision axis ticks on short spans. The Inverter tab now reads **Inverter config** and **Load limit**, with an **Apply to Inverter** button, and the Power Flow Power/Today pills no longer clip on phones. 0.8.1.14 Manual Schedule messaging/refresh, 0.8.1.13 export/import coverage and 0.8.1.12 Power Flow/tariff UI improvements remain included.
 
 ## Key features
 
@@ -60,11 +60,12 @@ tariff.
   startup capacity write are not logged. Full-height layout with sticky header,
   scrollable content, 20-entry pagination, time filters and 30-day/5000-entry
   retention; addable to any dashboard.
-- **Graphs** card (`custom:deye-energy-graphs-card`) with 1h/6h/24h/7d/30d/1y
-  history graphs and a custom From/To date+time range, in flat metric-group tabs
-  with a bottom accent for Power flow, Inverter, Grid, Load, and Battery. The
-  time-range buttons stay flat and blue, while the metric-group (level-2) tabs
-  use an amber/orange accent; **Apply range** commits a custom range.
+- **Graphs** card (`custom:deye-energy-graphs-card`) with 5min/1h/6h/24h/7d/30d/1y
+  history graphs (default `24h`) and a custom From/To date+time range, in flat
+  metric-group tabs with a bottom accent for Power flow, Inverter, Grid, Load,
+  and Battery. The time-range buttons stay flat and blue, while the
+  metric-group (level-2) tabs use an amber/orange accent; short spans label the
+  x-axis with seconds, and **Apply range** commits a custom range.
   Charts render full-width within the selected group; default entity mappings
   are overridable in card config (including `entities.ac_output_voltage`) or
   managed from **Inverter Config > Graph config** (edit/add/remove/hide groups,
@@ -239,7 +240,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
       type: module
 ```
 

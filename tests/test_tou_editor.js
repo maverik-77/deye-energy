@@ -320,10 +320,16 @@ function test_overlay_and_mapping_tab_code_is_removed() {
     "touEditorFieldHtml(",
     "_touEditDraft",
     '_dialog.type === "tou"',
-    "Apply to Inverter",
   ]) {
     assertTrue(!source.includes(forbidden), `obsolete code must be removed: ${forbidden}`);
   }
+  // "Apply to Inverter" now belongs to the Inverter configuration section, so
+  // the guard is scoped to the main card where the obsolete work mode editor was.
+  const mainCard = fs.readFileSync(
+    path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-main-card.js"),
+    "utf8",
+  );
+  assertTrue(!mainCard.includes("Apply to Inverter"), "obsolete work mode button must not return to the main card");
 }
 
 function test_both_card_copies_remain_identical() {

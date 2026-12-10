@@ -552,6 +552,12 @@ class ServiceJsonValidationTests(unittest.TestCase):
             currents,
             {"max_charge_current", "max_discharge_current", "max_grid_charge_current"},
         )
+        self.assertEqual(catalog.group_label("work_mode_detail"), "Inverter config")
+        self.assertEqual(
+            catalog.FIELDS_BY_KEY["work_mode"].label,
+            "Load limit",
+        )
+        self.assertEqual(catalog.FIELDS_BY_KEY["work_mode"].group, "work_mode_detail")
 
     def test_services_yaml_has_no_current_fields_in_managed_paths(self):
         text = (PACKAGE / "services.yaml").read_text(encoding="utf-8")

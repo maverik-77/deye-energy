@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.14
+// Resource revision: v=0.8.1.15
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -471,6 +471,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     return this.inverterConfigGroups().find((group) => group.key === key) || null;
   }
 
+  inverterConfigApplyLabel(group) {
+    const key = String(group?.key || "");
+    if (key === "work_mode_detail") return "Apply to Inverter";
+    return `Apply ${String(group?.label || key)}`;
+  }
+
   renderInverterConfigEditableGroup(groupKey) {
     const group = this.inverterConfigGroupByKey(groupKey);
     if (!group) return `<div class="ic-hint">This group is unavailable. Load live inverter configuration first.</div>`;
@@ -482,7 +488,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       <h4>${label}</h4>
       <div class="ic-table-wrap"><table class="ic-table"><tbody>${rows}</tbody></table></div>
       ${message ? `<div class="${message.ok ? "ic-hint ic-ok" : "ic-hint ic-bad"}">${this.escapeHtml(String(message.text))}</div>` : ""}
-      <button class="ic-action" data-apply-inverter-config="${this.escapeHtml(String(group.key))}" ${group.writable && !saving ? "" : "disabled"}>${saving ? "Applying…" : `Apply ${label}`}</button>
+      <button class="ic-action" data-apply-inverter-config="${this.escapeHtml(String(group.key))}" ${group.writable && !saving ? "" : "disabled"}>${saving ? "Applying…" : this.escapeHtml(this.inverterConfigApplyLabel(group))}</button>
     </section>`;
   }
 

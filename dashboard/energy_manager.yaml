@@ -62,7 +62,7 @@ views:
     cards:
       - type: custom:deye-energy-graphs-card
         title: Deye Energy Graphs
-        default_range: 6h
+        default_range: 24h
   - title: Power flow
     path: power-flow
     icon: mdi:transmission-tower-import

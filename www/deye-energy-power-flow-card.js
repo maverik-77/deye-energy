@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.14
+// Resource revision: v=0.8.1.15
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -920,7 +920,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
           .pf-value-click{cursor:pointer;text-decoration:underline dotted rgba(158,184,200,.45);text-underline-offset:3px}
           .pf-value-click:hover{text-decoration-color:currentColor}
           @media (max-width:640px){
-            .pf-periods{position:static!important;margin:0 0 10px!important;max-width:none!important;justify-content:flex-start!important}
+            .pf-periods{position:static!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;margin:0!important;padding:12px 12px 6px!important;max-width:none!important;justify-content:flex-start!important}
             .pf-diagram{aspect-ratio:auto!important}
             .pf-diagram svg{height:auto!important;aspect-ratio:${W} / ${H}}}
         </style>

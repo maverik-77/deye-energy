@@ -1,6 +1,6 @@
-# Deye Energy 0.8.1.14 — installation and upgrade
+# Deye Energy 0.8.1.15 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.1.14.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.1.15.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.1.14`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.1.15`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,16 +74,17 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.1.14`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.1.15`.
 
-**0.8.1.14 behavior update — Manual Schedule messaging and refresh.** The
-Manual Schedule banner, header and Save/Save and re-apply/Enable/Disable
-messages no longer reference physical TOU ranges. After those actions the page
-keeps the saved rows and refreshes from the latest dashboard-state snapshot, so
-the previous schedule is not left on screen; a background refresh preserves
-unsaved row edits while editing. The 0.8.1.13 export/restore coverage and the
-0.8.1.12 Power Flow artwork, 30-minute tariff rows and Manual Schedule editing
-improvements remain included.
+**0.8.1.15 behavior update — graphs, inverter labels and mobile Power Flow.**
+Deye Energy Graphs now offers a `5min` range ahead of `1h/6h/24h/7d/30d/1y`
+and still defaults to `24h`; short spans label the x-axis with seconds. The
+Inverter configuration tab now shows the section heading `Inverter config`, the
+`Load limit` field and the `Apply to Inverter` button. On screens 640 px wide or
+narrower the Power Flow Power/Today pills flow above the diagram and are no
+longer clipped. The 0.8.1.14 Manual Schedule messaging/refresh, 0.8.1.13
+export/restore coverage and 0.8.1.12 Power Flow/tariff improvements remain
+included.
 
 ## 7. Uninstall
 

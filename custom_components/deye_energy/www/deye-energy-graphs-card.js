@@ -1,10 +1,10 @@
-// Resource revision: v=0.8.1.14
+// Resource revision: v=0.8.1.15
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
     this._hass = null;
     this._config = {};
-    this._range = '6h';
+    this._range = '24h';
     this._group = 'power_flow';
     this._customRange = false;
     this._customFrom = '';
@@ -19,14 +19,14 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { title: 'Deye Energy Graphs', default_range: '6h' };
+    return { title: 'Deye Energy Graphs', default_range: '24h' };
   }
 
   getCardSize() { return 8; }
 
   setConfig(config) {
     this._config = config || {};
-    this._range = this._config.default_range || '6h';
+    this._range = this._config.default_range || '24h';
     this._history = {};
     this._lastFetch = 0;
     this._lastSig = '';
@@ -60,6 +60,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
 
   _ranges() {
     return [
+      ['5min', '5min', 5 * 60 * 1000],
       ['1h', '1h', 60 * 60 * 1000],
       ['6h', '6h', 6 * 60 * 60 * 1000],
       ['24h', '24h', 24 * 60 * 60 * 1000],
@@ -71,7 +72,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
 
   _rangeMs() {
     const found = this._ranges().find(r => r[0] === this._range);
-    return found ? found[2] : 6 * 60 * 60 * 1000;
+    return found ? found[2] : 24 * 60 * 60 * 1000;
   }
 
   _defaultEntities() {
@@ -224,9 +225,11 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     }
   }
 
-  _fmtTime(ts) {
+  _fmtTime(ts, withSeconds = false) {
     const d = new Date(ts);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString([], withSeconds
+      ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+      : { hour: '2-digit', minute: '2-digit' });
   }
 
   _esc(v) {
@@ -260,11 +263,12 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
       grid += `<text x="${padL - 8}" y="${(yy + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="10">${this._esc(val.toFixed(val >= 100 ? 0 : 1))}</text>`;
     }
     const xLabels = 4;
+    const tickSeconds = (maxX - minX) <= 10 * 60 * 1000;
     let xLbl = '';
     for (let i = 0; i <= xLabels; i++) {
       const t = minX + (maxX - minX) * (i / xLabels);
       const xx = x(t);
-      xLbl += `<text x="${xx.toFixed(2)}" y="${h - 8}" text-anchor="middle" fill="#9eb8c8" font-size="10">${this._esc(this._fmtTime(t))}</text>`;
+      xLbl += `<text x="${xx.toFixed(2)}" y="${h - 8}" text-anchor="middle" fill="#9eb8c8" font-size="10">${this._esc(this._fmtTime(t, tickSeconds))}</text>`;
     }
     let paths = '';
     let lastVals = [];

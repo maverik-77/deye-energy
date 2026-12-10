@@ -4,6 +4,23 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.1.15] - 2026-12-10
+
+### Added
+
+- **5min Graphs range**: the Deye Energy Graphs card now starts with a `5min` range ahead of `1h`, `6h`, `24h`, `7d`, `30d` and `1y`. It requests a five-minute Recorder history window and uses the same custom-range, auto-refresh, group, hover and empty-state paths as the other presets.
+- **Second-precision axis ticks**: when the visible span is 10 minutes or less, x-axis labels render as `hh:mm:ss` instead of repeating the same `hh:mm` across the chart.
+- **Regression coverage**: graphs tests assert the 5min preset ordering and span, its rendered pill, the seconds tick format and the five-minute history URL; power-flow tests assert the mobile period row resets the desktop transform and insets.
+
+### Changed
+
+- **Graphs default range**: all Deye Energy Graphs now default to `24h` (previously `6h`), and an explicit `default_range` still wins.
+- **Inverter tab labels**: the Inverter configuration section heading is now `Inverter config`, the work-mode field is labelled `Load limit`, and that group's apply button reads `Apply to Inverter` because work mode is edited directly on the inverter over MQTT. Keys, services and schemas are unchanged.
+
+### Fixed
+
+- **Mobile Power Flow period pills**: at 640 px or less the Power/Today row is no longer shifted out of the diagram frame. The mobile rule now resets `top/right/bottom/left` and `transform`, and adds inner padding, so both pills stay visible in the `cross` and `left_right` layouts.
+
 ## [0.8.1.14] - 2026-12-10
 
 ### Changed

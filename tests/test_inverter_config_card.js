@@ -237,6 +237,28 @@ async function testLoadInverterConfigurationStoresAllGroupsWithReturnResponse() 
   assert.deepEqual((card.inverterConfigGroups() || []).map((group) => group.key), ALL_GROUPS);
 }
 
+function testInverterTabUsesInverterConfigAndLoadLimitLabels() {
+  const card = makeCard();
+  const workModeGroup = {
+    key: "work_mode_detail",
+    label: "Inverter config",
+    writable: true,
+    fields: [
+      { key: "work_mode", label: "Load limit", value: "Zero export to load", display_value: "Zero export to load", domain: "select", writable: true, options: ["Zero export to load", "Selling first"] },
+    ],
+  };
+  card._inverterConfig = { groups: [workModeGroup] };
+  card._inverterConfigLoaded = true;
+  card._inverterConfigSubTab = "inverter";
+  const html = renderHtml(card);
+  assert.match(html, /<h4>Inverter config<\/h4>/, "Inverter tab must title the section 'Inverter config'");
+  assert.match(html, /<strong>Load limit<\/strong>/, "work mode field must be labelled 'Load limit'");
+  assert.doesNotMatch(html, /Work mode detail/, "old 'Work mode detail' label must be gone");
+  assert.match(html, /data-apply-inverter-config="work_mode_detail"[^>]*>Apply to Inverter</, "Inverter tab button must read 'Apply to Inverter'");
+  assert.equal(card.inverterConfigApplyLabel({ key: "battery_charging", label: "Battery charging" }), "Apply Battery charging");
+  assert.equal(card.inverterConfigApplyLabel({ key: "work_mode_detail", label: "Inverter config" }), "Apply to Inverter");
+}
+
 function testUnmappedAndUnavailableFieldsAreReadOnlyAndLabelled() {
   const card = makeCard();
   card._inverterConfig = { groups: [readOnlyGroup()] };
@@ -697,6 +719,7 @@ module.exports = async function run() {
   testStandaloneCardRegistered();
   testSchedulePageHasNoWorkScheduleTable();
   await testLoadInverterConfigurationStoresAllGroupsWithReturnResponse();
+  testInverterTabUsesInverterConfigAndLoadLimitLabels();
   testUnmappedAndUnavailableFieldsAreReadOnlyAndLabelled();
   testWritableFieldsUseLiveLimitsAndOptions();
   await testApplyShowsConfirmationThenSendsOnConfirm();
@@ -715,7 +738,7 @@ module.exports = async function run() {
   testGraphConfigTabRendersAndSaves();
   await testGraphConfigSaveSendsPayload();
   testTabPaletteUsesBlueTopAndAmberLevelTwo();
-  console.log("inverter config card: 21 checks passed");
+  console.log("inverter config card: 22 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

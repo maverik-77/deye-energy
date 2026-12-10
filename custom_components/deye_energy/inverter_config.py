@@ -29,7 +29,7 @@ INVERTER_CONFIG_GROUPS: tuple[tuple[str, str], ...] = (
     ("grid", "Grid"),
     ("battery_charging", "Battery charging"),
     ("battery_config", "Battery configuration"),
-    ("work_mode_detail", "Work mode detail"),
+    ("work_mode_detail", "Inverter config"),
     ("system_control", "Mode & control"),
 )
 
@@ -153,9 +153,9 @@ INVERTER_CONFIG_FIELDS: tuple[InverterConfigField, ...] = (
         "battery_restart_voltage", "Restart voltage", "battery_config",
         entity_id=entity_map.config_field_entity("battery_restart_voltage"), unit="V",
     ),
-    # Work mode.
+    # Inverter config.
     InverterConfigField(
-        "work_mode", "Work mode", "work_mode_detail",
+        "work_mode", "Load limit", "work_mode_detail",
         entity_id=entity_map.entity_default("work_mode_select"), config_key=CONF_WORK_MODE_SELECT,
     ),
     InverterConfigField(

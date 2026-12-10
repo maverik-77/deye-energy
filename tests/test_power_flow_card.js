@@ -512,7 +512,9 @@ check(lrPvState && Math.abs(lrPvState.gap - lrPvState.geometry.length / lrPvStat
 check(/class="pf-diagram" style="width:100%;aspect-ratio:1200 \/ \d+/.test(h2), "diagram frame should carry the mobile layout class");
 check(h2.includes('class="pf-periods" style="position:absolute;top:12px;right:12px'), "period selector should carry the mobile layout class");
 check(h2.indexOf('class="pf-periods"') < h2.indexOf('<svg viewBox="0 0 1200 '), "period selector should precede the SVG so it can flow above it on mobile");
-check(h2.includes('.pf-periods{position:static!important;') && h2.includes('.pf-diagram{aspect-ratio:auto!important}') && /\.pf-diagram svg\{height:auto!important;aspect-ratio:1200 \/ \d+\}/.test(h2), "mobile rules should flow the period selector above the SVG inside the frame");
+check(h2.includes('.pf-periods{position:static!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;') && h2.includes('.pf-diagram{aspect-ratio:auto!important}') && /\.pf-diagram svg\{height:auto!important;aspect-ratio:1200 \/ \d+\}/.test(h2), "mobile rules should flow the period selector above the SVG inside the frame");
+check(!/\.pf-periods\{[^}]*transform:translateX/.test(h2), "mobile period row must not keep the desktop centring transform");
+check(h2.includes('padding:12px 12px 6px!important'), "mobile period row must be padded off the diagram edge");
 check(h2.includes("pf-consumer-click"), "missing consumer click class");
 check(card2._period === "power", "default period should be power");
 card2._period = "today"; card2._render();

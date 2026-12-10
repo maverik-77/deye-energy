@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.1.14**.
+Assistant integration as of version **0.8.1.15**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -75,7 +75,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
       type: module
 ```
 
@@ -798,7 +798,8 @@ Behavior:
 - live values load on each access;
 - Refresh live values reloads manually;
 - unmapped/unavailable fields are read-only and labelled;
-- each editable group has its own Apply button;
+- the Inverter tab section is titled `Inverter config`, and its work mode field is labelled `Load limit`;
+- each editable group has its own Apply button (the Inverter tab button reads `Apply to Inverter`);
 - values are prevalidated against live `min`, `max`, `step` or `options`;
 - confirmation shows Field, Previous and New;
 - writes run sequentially and stop at the first failure;
@@ -814,8 +815,9 @@ subtab rows were removed; the main level-2 row is the only navigation row.
 
 Features:
 
-- default range `6h`;
-- ranges `1h`, `6h`, `24h`, `7d`, `30d`, `1y`;
+- default range `24h`;
+- ranges `5min`, `1h`, `6h`, `24h`, `7d`, `30d`, `1y`;
+- x-axis ticks switch to `hh:mm:ss` when the visible span is 10 minutes or less;
 - custom From/To range;
 - groups: Power flow, Inverter, Grid, Load, Battery;
 - saved graph display overrides replace built-in defaults;
@@ -862,6 +864,13 @@ Periods are restricted to:
 
 - Power
 - Today
+
+At widths of 640 px or less the period row flows above the SVG inside the same
+frame instead of being absolutely positioned, so both pills stay visible and
+full-size on phones. The desktop offsets and the left-to-right centring
+transform are reset in that layout, and the row carries inner padding so it
+does not sit flush against the frame edge. Both the `cross` and `left_right`
+layouts use the same mobile rule.
 
 Summary chips include:
 
@@ -954,14 +963,29 @@ Test areas include:
 - Inverter Configuration, including the blue/amber tab palette and the absence
   of implicit read-only/no-mapping notices;
 - Trigger Logs, including height-derived page sizing with a 20-row minimum;
-- Graphs, including the amber metric-group tab accent;
-- Power Flow rendering, including artwork mode, vault-gauge geometry, and
-  left/right link endpoints, angles and glow-ball spacing.
+- Graphs, including the 24-hour default range, the 5-minute preset and its
+  five-minute history window, second-precision ticks on short spans, and the
+  amber metric-group tab accent;
+- Power Flow rendering, including artwork mode, vault-gauge geometry,
+  left/right link endpoints, angles and glow-ball spacing, and the mobile
+  period row (transform/inset reset, inner padding, both layouts);
+- Inverter Configuration labels, including the `Inverter config` heading,
+  the `Load limit` field and the `Apply to Inverter` button.
 
 ---
 
 ## 19. Known limitations and documentation notes
 
+- The Graphs card asks Recorder for raw history over the selected window. Very
+  short windows (including `5min`) can look sparse when the recorder commit
+  interval is longer than the sensor update interval; this is a Recorder
+  property, not a card filter.
+- Auto-refresh for Graphs is a 60-second timer over the same window; a `5min`
+  range therefore always shows the most recent five minutes rather than a
+  frozen snapshot.
+- The mobile Power Flow layout is verified by code and unit tests. No screenshot
+  tool is available in this installation, so layout changes are not visually
+  captured during release validation.
 - `sensor.deye_energy_dashboard_state` is the neutral dashboard/display snapshot
   entity.
 - Manager sensors mark attributes unrecorded to avoid Recorder duplication.

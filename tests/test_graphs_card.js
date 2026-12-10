@@ -40,12 +40,28 @@ card._hass = { states: {}, connected: true, callApi: async () => [] };
 
 // Ranges
 const ranges = card._ranges();
+check(ranges.some(r => r[0] === "5min"), "missing 5min range");
+check(ranges[0][0] === "5min", "5min must be the first range");
+check(ranges[0][2] === 5 * 60 * 1000, "5min range must cover five minutes");
 check(ranges.some(r => r[0] === "1h"), "missing 1h range");
 check(ranges.some(r => r[0] === "6h"), "missing 6h range");
 check(ranges.some(r => r[0] === "24h"), "missing 24h range");
 check(ranges.some(r => r[0] === "7d"), "missing 7d range");
 check(ranges.some(r => r[0] === "30d"), "missing 30d range");
 check(ranges.some(r => r[0] === "1y"), "missing 1y range");
+
+// Default range applies to every graph group
+check(card._range === "24h", "constructor default range must be 24h");
+check(sandbox.GraphsCard.getStubConfig().default_range === "24h", "stub default range must be 24h");
+const defaultCard = new sandbox.GraphsCard();
+defaultCard._hass = { states: {} };
+defaultCard.setConfig({});
+check(defaultCard._range === "24h", "setConfig fallback range must be 24h");
+check(defaultCard._rangeMs() === 24 * 60 * 60 * 1000, "range fallback must be 24 hours");
+const explicitCard = new sandbox.GraphsCard();
+explicitCard._hass = { states: {} };
+explicitCard.setConfig({ default_range: "7d" });
+check(explicitCard._range === "7d", "explicit default_range must still win");
 
 // Group defs / sub-tabs
 const groups = card._groupDefs();
@@ -117,6 +133,13 @@ check(html.includes('g-hover-y'), "missing hover Y line");
 check(html.includes('g-hover-readout'), "missing hover readout");
 check(html.includes('g-capture'), "missing hover capture area");
 check(html.includes('g-chart-wrap'), "missing chart wrap");
+check(html.includes('data-range="5min"'), "missing 5min range button");
+check(/\d{1,2}:\d{2}:\d{2}/.test(html), "x-axis should show seconds when the visible span is minutes");
+
+// Sub-ten-minute spans label ticks with seconds; longer spans stay hh:mm.
+const tickTs = Date.UTC(2026, 0, 2, 14, 32, 5);
+check(/\d{1,2}:\d{2}:\d{2}/.test(card._fmtTime(tickTs, true)), "second-precision tick format missing");
+check(!/\d{1,2}:\d{2}:\d{2}/.test(card._fmtTime(tickTs, false)), "minute tick format must not carry seconds");
 
 // History parsing: minimal_response entity_id only on first item
 card._hass = {
@@ -138,6 +161,63 @@ card._history = {};
   check(pts.length === 2, `expected 2 parsed points, got ${pts.length}`);
   check(pts[0][1] === 64, "first point value mismatch");
   check(pts[1][1] === 63, "second point value mismatch");
+
+  // 5min preset requests a five minute history window
+  card._range = "5min";
+  card._customRange = false;
+  let requestedUrl = "";
+  card._hass = { states: {}, connected: true, callApi: async (method, url) => { requestedUrl = url; return []; } };
+  await card._fetchHistory();
+  const windowMatch = requestedUrl.match(/^history\/period\/([^?]+)\?.*[?&]end_time=([^&]+)/);
+  check(windowMatch, `unexpected history url: ${requestedUrl}`);
+  const windowMs = new Date(decodeURIComponent(windowMatch[2])).getTime() - new Date(decodeURIComponent(windowMatch[1])).getTime();
+  check(Math.abs(windowMs - 5 * 60 * 1000) < 1000, `5min range must request a 5 minute window, got ${windowMs}ms`);
+  check(card._rangeMs() === 5 * 60 * 1000, "rangeMs must resolve 5min");
+
+  // Clicking a range pill switches range and clears any custom window
+  const clicks = {};
+  card._rangeBtns = ranges.map(([key]) => ({
+    getAttribute: (name) => (name === "data-range" ? key : null),
+    addEventListener: (_type, fn) => { clicks[key] = fn; },
+  }));
+  card._groupBtns = [];
+  card._customRange = true;
+  card._customFrom = "2026-01-01T00:00";
+  card._customTo = "2026-01-01T01:00";
+  let refetches = 0;
+  card._fetchHistory = async () => { refetches += 1; };
+  card._lastSig = "";
+  card._render();
+  check(typeof clicks["5min"] === "function", "5min pill should have a click handler");
+  clicks["5min"]();
+  check(card._range === "5min", "range pill click should select 5min");
+  check(card._customRange === false, "range pill click should clear the custom range flag");
+  check(card._customFrom === "" && card._customTo === "", "range pill click should clear custom dates");
+  check(refetches === 1, "range pill click should trigger one history fetch");
+  delete card._fetchHistory;
+
+  // Custom range validation: a reversed window reports an error, no request
+  let apiCalls = 0;
+  card._loading = false;
+  card._range = "5min";
+  card._customRange = true;
+  card._customFrom = "2026-01-01T02:00";
+  card._customTo = "2026-01-01T01:00";
+  card._hass = { states: {}, connected: true, callApi: async () => { apiCalls += 1; return []; } };
+  await card._fetchHistory();
+  check(card._error.includes("Invalid custom date range"), "reversed custom range should surface an error");
+  check(apiCalls === 0, "invalid custom range must not call history API");
+
+  // Custom range fetch uses the supplied window
+  let customUrl = "";
+  card._customFrom = "2026-01-01T01:00";
+  card._customTo = "2026-01-01T02:00";
+  card._hass = { states: {}, connected: true, callApi: async (method, url) => { customUrl = url; return []; } };
+  await card._fetchHistory();
+  check(customUrl.includes("2026-01-01T01%3A00") || customUrl.includes("2026-01-01T01:00"), `custom range start missing from url: ${customUrl}`);
+  check(customUrl.includes("2026-01-01T02%3A00") || customUrl.includes("2026-01-01T02:00"), `custom range end missing from url: ${customUrl}`);
+  card._customRange = false;
+  card._range = "24h";
 
   const graphSource = fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-graphs-card.js"), "utf8");
   check(graphSource.includes("rgba(77,163,255,.9)"), "range pills should keep the blue level-1 accent");
