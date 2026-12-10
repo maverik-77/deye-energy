@@ -733,6 +733,88 @@ function loadDeyeCardClass(className) {
   return src;
 }
 
+function test_manual_schedule_copy_does_not_reference_tou() {
+  const { card } = makeCard();
+  card.applyManualScheduleState({ active: true, rows: [manualRow()] });
+  const panel = card.renderManualScheduleTab();
+  assertTrue(!/TOU|Time Of Use/i.test(panel), "manual schedule panel must not mention TOU");
+  const tabs = card.renderScheduleTabs(panel);
+  const banner = tabs.match(/<div class="good schedule-source-banner"[^>]*>([\s\S]*?)<\/div>/);
+  assertTrue(Boolean(banner), "active source banner must render");
+  assertTrue(!/TOU|Time Of Use/i.test(banner[1]), "active source banner must not mention TOU");
+}
+
+function test_manual_save_messages_do_not_reference_tou() {
+  const source = fs.readFileSync(
+    path.join(root, "custom_components", "deye_energy", "www", "deye-energy-main-card.js"),
+    "utf8",
+  );
+  const block = [
+    methodBody(source, "async runManualScheduleService("),
+    methodBody(source, "async saveManualSchedule("),
+    methodBody(source, "async activateManualSchedule("),
+    methodBody(source, "async deactivateManualSchedule("),
+  ].join("\n");
+  assertTrue(block.length > 0, "manual schedule service methods must be found");
+  assertTrue(!/TOU|Time Of Use/i.test(block), "manual schedule service messages must not mention TOU");
+}
+
+function test_manual_save_without_service_response_keeps_the_saved_rows() {
+  const { card } = makeCard({ response: () => undefined });
+  card._isRendered = true;
+  card.ensureManualScheduleDraft()[1].sell_power = 4321;
+  return card.saveManualSchedule().then((saved) => {
+    assertTrue(saved, "save must succeed");
+    assertEqual(card.ensureManualScheduleDraft()[1].sell_power, 4321, "saved rows must not revert to the previous backend snapshot");
+  });
+}
+
+function test_manual_save_queues_a_backend_refresh() {
+  const { card } = makeCard({ response: () => undefined });
+  card._isRendered = true;
+  return card.saveManualSchedule().then((saved) => {
+    assertTrue(saved, "save must succeed");
+    assertTrue(card._manualScheduleRefreshPending, "save must queue a refresh from the backend");
+  });
+}
+
+function test_manual_backend_refresh_updates_the_page_after_save() {
+  const { card } = makeCard();
+  card._isRendered = true;
+  card._manualScheduleSignature = card.manualScheduleSignature();
+  let renders = 0;
+  card.render = () => { renders += 1; };
+  card._hass.states["sensor.deye_energy_dashboard_state"].attributes.manual_schedule = {
+    schema_version: 1,
+    active: true,
+    rows: [manualRow({ to: "06:00", sell_power: 1234 }), manualRow({ from: "06:00" })],
+    has_activation_snapshot: true,
+    valid: true,
+    validation_error: "",
+  };
+  assertTrue(card.syncManualScheduleFromBackend(), "a backend change must refresh the page");
+  assertEqual(renders, 1, "the page must re-render once");
+  assertTrue(card._manualScheduleActive, "active state must follow the backend");
+  assertEqual(card.ensureManualScheduleDraft()[0].sell_power, 1234, "rows must follow the backend");
+}
+
+function test_manual_backend_refresh_keeps_unsaved_edits() {
+  const { card } = makeCard();
+  card._isRendered = true;
+  card._manualScheduleSignature = card.manualScheduleSignature();
+  card._manualScheduleEditingAll = true;
+  card.ensureManualScheduleDraft()[0].sell_power = 9999;
+  let renders = 0;
+  card.render = () => { renders += 1; };
+  card._hass.states["sensor.deye_energy_dashboard_state"].attributes.manual_schedule = {
+    active: true,
+    rows: [manualRow({ sell_power: 1234 }), manualRow({ from: "12:00" })],
+  };
+  assertTrue(card.syncManualScheduleFromBackend(), "the page must still re-render");
+  assertEqual(renders, 1, "the page must re-render once");
+  assertEqual(card.ensureManualScheduleDraft()[0].sell_power, 9999, "unsaved edits must survive a background refresh");
+}
+
 const tests = [
 
   test_manual_backend_state_populates_draft,
@@ -771,6 +853,12 @@ const tests = [
   test_manual_tab_glows_only_the_row_covering_now,
   test_manual_glow_follows_time_on_live_updates,
   test_manual_schedule_edit_layout_uses_fixed_columns,
+  test_manual_schedule_copy_does_not_reference_tou,
+  test_manual_save_messages_do_not_reference_tou,
+  test_manual_save_without_service_response_keeps_the_saved_rows,
+  test_manual_save_queues_a_backend_refresh,
+  test_manual_backend_refresh_updates_the_page_after_save,
+  test_manual_backend_refresh_keeps_unsaved_edits,
   test_both_card_copies_remain_identical,
 ];
 

@@ -4,6 +4,17 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.1.14] - 2026-12-10
+
+### Changed
+
+- **Manual Schedule messages are independent of TOU**: the Manual Schedule banner/header and save/enable/disable status messages no longer mention physical TOU ranges or TOU override. Manual Schedule is described as applying rows to the inverter while enabled.
+
+### Fixed
+
+- **Manual Schedule refresh after save/re-apply**: after Save, Save and re-apply, Enable, or Disable, the card keeps the saved row state and refreshes from the latest backend/dashboard-state snapshot. It no longer falls back to a stale backend snapshot when the service call returns no response payload.
+- **Manual Schedule background refresh safety**: backend refresh re-renders the page when Manual Schedule state changes, but preserves unsaved row edits while the user is editing.
+
 ## [0.8.1.13] - 2026-12-09
 
 ### Added

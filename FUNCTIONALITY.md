@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.1.13**.
+Assistant integration as of version **0.8.1.14**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -75,7 +75,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.13
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.14
       type: module
 ```
 
@@ -330,6 +330,15 @@ One footer **Edit rows** / **Done editing** control toggles every row, while
 delete and drag handles appear only during editing. Dragging a row keeps that
 row's duration and recomputes contiguous boundaries from `00:00`. Edit mode uses
 fixed-width columns and 28 px controls so fields stay aligned and do not overlap.
+
+Manual Schedule page messages, including the active banner and the Save,
+Save and re-apply, Enable and Disable status text, describe rows as applying to
+the inverter; they do not reference physical TOU. After Save, Save and re-apply,
+Enable or Disable, the card keeps the saved rows on screen and then refreshes
+from the latest `sensor.deye_energy_dashboard_state` snapshot, so the page does
+not keep showing the previous schedule until a reload. A background refresh still
+re-renders when the backend schedule changes but leaves unsaved row edits intact
+while editing is in progress.
 
 ---
 
@@ -907,10 +916,10 @@ Assistant restart after the backend service saves the override.
 
 ## 18. Tests and validation
 
-The repository contains 75 test files:
+The repository contains 77 test files:
 
-- 38 Python tests;
-- 37 JavaScript tests.
+- 39 Python tests;
+- 38 JavaScript tests.
 
 Documented commands:
 
@@ -940,9 +949,11 @@ Test areas include:
 - release identity;
 - direct-current ownership;
 - main card behavior;
-- Manual Schedule and TOU editing, including fixed-column edit spacing;
-- Inverter Configuration, including the blue/amber tab palette;
-- Trigger Logs;
+- Manual Schedule and TOU editing, including fixed-column edit spacing, TOU-free
+  Manual Schedule messaging, and refresh after save/re-apply/enable/disable;
+- Inverter Configuration, including the blue/amber tab palette and the absence
+  of implicit read-only/no-mapping notices;
+- Trigger Logs, including height-derived page sizing with a 20-row minimum;
 - Graphs, including the amber metric-group tab accent;
 - Power Flow rendering, including artwork mode, vault-gauge geometry, and
   left/right link endpoints, angles and glow-ball spacing.

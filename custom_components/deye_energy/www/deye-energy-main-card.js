@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.13
+// Resource revision: v=0.8.1.14
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -57,6 +57,9 @@ export class DeyeEnergyCard extends HTMLElement {
     this._manualScheduleEditing = new Set();
     this._manualScheduleEditingAll = false;
     this._manualScheduleDragIndex = null;
+    this._manualScheduleSignature = undefined;
+    this._manualScheduleRefreshPending = false;
+    this._manualScheduleRefreshTimer = null;
   }
 
   layoutConfig() {
@@ -220,6 +223,8 @@ export class DeyeEnergyCard extends HTMLElement {
     this._optimisticClearTimers.clear();
     window.clearTimeout(this._saveStatusTimer);
     this._saveStatusTimer = null;
+    window.clearTimeout(this._manualScheduleRefreshTimer);
+    this._manualScheduleRefreshTimer = null;
     this.querySelectorAll("[data-scroll-key]").forEach((el) => {
       el._demScrollController?.abort();
       el._demScrollController = null;
@@ -272,6 +277,7 @@ export class DeyeEnergyCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this.maybeAutoLoadManualScheduleFromTou();
+    if (this._isRendered && this.syncManualScheduleFromBackend()) return;
     const scheduleSignature = this.scheduleStateSignature(hass);
     const scheduleChanged = this._isRendered && scheduleSignature !== this._lastScheduleSignature;
     this._lastScheduleSignature = scheduleSignature;
@@ -1742,7 +1748,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.13 (resource revision v=0.8.1.13)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.0")} \u00b7 card 0.8.1.14 (resource revision v=0.8.1.14)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -2570,6 +2576,54 @@ export class DeyeEnergyCard extends HTMLElement {
     return { active: Boolean(manual.active), rows: payloadRows };
   }
 
+  manualScheduleSignature(hass = this._hass) {
+    const manual = hass?.states?.[this.entity("sensor", "dashboard_state")]?.attributes?.manual_schedule;
+    try {
+      return JSON.stringify(manual ?? null);
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  hasManualScheduleDraftEdits() {
+    return Boolean(this._manualScheduleEditingAll) || Boolean(this._manualScheduleEditing?.size);
+  }
+
+  /**
+   * Re-read the saved Manual Schedule once the integration has processed a
+   * save or re-apply.  The service response updates the rows immediately; this
+   * second pass picks up any backend normalisation and the re-applied decision
+   * so the page never keeps showing the previous schedule until a reload.
+   */
+  syncManualScheduleFromBackend() {
+    if (!this._isRendered || this._manualScheduleSaving) return false;
+    const signature = this.manualScheduleSignature();
+    const changed = this._manualScheduleSignature !== undefined && signature !== this._manualScheduleSignature;
+    this._manualScheduleSignature = signature;
+    if (!changed && !this._manualScheduleRefreshPending) return false;
+    this._manualScheduleRefreshPending = false;
+    if (this._manualScheduleRefreshTimer) {
+      window.clearTimeout(this._manualScheduleRefreshTimer);
+      this._manualScheduleRefreshTimer = null;
+    }
+    if (!this.hasManualScheduleDraftEdits()) {
+      this.applyManualScheduleState(this.manualScheduleBackend());
+    }
+    this.requestScheduleRender();
+    return true;
+  }
+
+  queueManualScheduleRefresh() {
+    this._manualScheduleRefreshPending = true;
+    if (this._manualScheduleRefreshTimer) window.clearTimeout(this._manualScheduleRefreshTimer);
+    this._manualScheduleRefreshTimer = window.setTimeout(() => {
+      this._manualScheduleRefreshTimer = null;
+      if (!this.isConnected) return;
+      this._manualScheduleRefreshPending = true;
+      this.syncManualScheduleFromBackend();
+    }, 1200);
+  }
+
   maybeAutoLoadManualScheduleFromTou() {
     const rows = this.manualScheduleBackend().rows;
     if (Array.isArray(rows) && rows.length) {
@@ -2828,10 +2882,16 @@ export class DeyeEnergyCard extends HTMLElement {
       const response = await this.callServiceWithResponse("deye_energy", service, data || {});
       if (response && typeof response === "object" && (Array.isArray(response.rows) || "active" in response)) {
         this.applyManualScheduleState(response);
-      } else {
-        this.applyManualScheduleState(this.manualScheduleBackend());
+      } else if (service === "activate_manual_schedule") {
+        this._manualScheduleActive = true;
+      } else if (service === "deactivate_manual_schedule") {
+        this._manualScheduleActive = false;
       }
+      // Without a service response the just-saved rows stay on screen.  Reading
+      // the backend here would restore the previous snapshot while Home
+      // Assistant is still publishing the new one.
       if (clearEditsOnSuccess) this.clearManualScheduleRowEdits();
+      this.queueManualScheduleRefresh();
       this._manualScheduleStatus = successMessage;
       this.finishSave();
       return true;
@@ -2859,8 +2919,8 @@ export class DeyeEnergyCard extends HTMLElement {
       "save_manual_schedule",
       { data: JSON.stringify(this.manualSchedulePayloadRows(rows)) },
       this._manualScheduleActive
-        ? "Manual schedule saved and re-applied to the six physical TOU ranges."
-        : "Manual schedule saved. Activate it to override the six physical TOU ranges.",
+        ? "Manual schedule saved and applied to the inverter."
+        : "Manual schedule saved. Enable it to apply it to the inverter.",
       true,
     );
   }
@@ -2885,7 +2945,7 @@ export class DeyeEnergyCard extends HTMLElement {
     return this.runManualScheduleService(
       "activate_manual_schedule",
       {},
-      "Manual schedule activated. Its rows override the six physical TOU ranges until deactivated.",
+      "Manual schedule enabled. Its rows are applied to the inverter.",
     );
   }
 
@@ -2893,7 +2953,7 @@ export class DeyeEnergyCard extends HTMLElement {
     return this.runManualScheduleService(
       "deactivate_manual_schedule",
       {},
-      "Manual schedule deactivated. The physical TOU ranges are active again.",
+      "Manual schedule disabled. Its rows are no longer applied.",
     );
   }
 
@@ -2902,7 +2962,7 @@ export class DeyeEnergyCard extends HTMLElement {
     const scheduleTabButton = (key, label) => `<button type="button" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}">${label}</button>`;
     const panel = (key, content) => `<div class="schedule-tab-panel" data-schedule-panel="${key}" ${tab === key ? "" : "hidden"}>${content}</div>`;
     const sourceBanner = this.manualScheduleIsActive()
-      ? `<div class="good schedule-source-banner" data-schedule-source-banner>Manual schedule is active — its rows override the six physical TOU ranges. Use Disable here to return to the physical TOU ranges.</div>`
+      ? `<div class="good schedule-source-banner" data-schedule-source-banner>Manual schedule is active — its rows are applied to the inverter. Use Disable here to stop applying them.</div>`
       : "";
     return `<section class="schedule-shell">
       <div class="schedule-tabs">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}</div>
@@ -2971,7 +3031,7 @@ export class DeyeEnergyCard extends HTMLElement {
     return `<div class="schedule-head manual-panel-head">
         <div class="schedule-title">
           <h2>Manual schedule</h2>
-          <p>Define time ranges for each row. The six physical TOU ranges are the baseline; these manual rows override them while the manual schedule is enabled.</p>
+          <p>Define time ranges for each row. Rows are applied to the inverter while the manual schedule is enabled.</p>
         </div>
         <div class="schedule-tools">${toggle}${controlButton}${settingsButton}</div>
       </div>

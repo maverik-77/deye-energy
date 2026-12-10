@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.13
+// Resource revision: v=0.8.1.14
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();

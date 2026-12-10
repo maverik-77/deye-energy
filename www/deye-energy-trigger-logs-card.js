@@ -1,9 +1,15 @@
-// Resource revision: v=0.8.1.13
+// Resource revision: v=0.8.1.14
 export class DeyeEnergyTriggerLogsCard extends HTMLElement {
   constructor() {
     super();
     this._page = 1;
     this._pageSize = 20;
+    this._minPageSize = 20;
+    this._maxPageSize = 200;
+    this._pageSyncBudget = 2;
+    this._syncingPageSize = false;
+    this._resizeObserver = null;
+    this._windowResizeBound = false;
     this._sortKey = "timestamp";
     this._sortDir = "desc";
     this._lastSig = "";
@@ -18,13 +24,44 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
     this._lastSig = "";
   }
 
+  connectedCallback() {
+    this._pageSyncBudget = 2;
+    if (typeof ResizeObserver === "function" && !this._resizeObserver) {
+      this._resizeObserver = new ResizeObserver(() => {
+        this._pageSyncBudget = 2;
+        this._syncPageSize();
+      });
+      this._resizeObserver.observe(this);
+    }
+    if (!this._windowResizeBound) {
+      this._onWindowResize = () => {
+        this._pageSyncBudget = 2;
+        this._syncPageSize();
+      };
+      window?.addEventListener?.("resize", this._onWindowResize);
+      this._windowResizeBound = true;
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    if (this._windowResizeBound) {
+      window?.removeEventListener?.("resize", this._onWindowResize);
+      this._windowResizeBound = false;
+    }
+  }
+
   set hass(hass) {
     this._hass = hass;
     this._render();
   }
 
-  _render() {
+  _render(isPageSync = false) {
     if (!this._hass) return;
+    if (!isPageSync) this._pageSyncBudget = 2;
     this.style.display = "block";
     this.style.height = "100%";
 
@@ -53,6 +90,7 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
       this._sortKey,
       this._sortDir,
       this._page,
+      this._pageSize,
       title,
     ]);
     if (sig === this._lastSig && this.querySelector("[data-trigger-log-scroll]")) {
@@ -165,6 +203,42 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
     const newScroll = this.querySelector("[data-trigger-log-scroll]");
     if (newScroll && scrollTop) {
       newScroll.scrollTop = scrollTop;
+    }
+    this._syncPageSize();
+  }
+
+  /* Set the page size from the table area actually available on this screen.
+     Twenty rows is the floor, so a short card still pages and scrolls; a tall
+     card fills its space instead of leaving blank rows of unused height. */
+  _syncPageSize() {
+    if (this._syncingPageSize || this._pageSyncBudget <= 0) return;
+    const scroll = this.querySelector("[data-trigger-log-scroll]");
+    if (!scroll || !scroll.isConnected) return;
+    const rows = Array.from(scroll.querySelectorAll("tbody tr"));
+    if (!rows.length || rows.length < this._pageSize) return;
+    const head = scroll.querySelector("thead");
+    const headHeight = head ? head.getBoundingClientRect().height : 0;
+    const usable = scroll.clientHeight - headHeight - 1;
+    if (!(usable > 0)) return;
+    const rowHeight =
+      rows.reduce((total, row) => total + row.getBoundingClientRect().height, 0) /
+      rows.length;
+    if (!(rowHeight > 0)) return;
+    const fit = Math.max(
+      this._minPageSize,
+      Math.min(Math.floor(usable / rowHeight), this._maxPageSize)
+    );
+    // One row of slack absorbs wrapped rows and sub-pixel rounding; without it
+    // a taller page could oscillate between two sizes on every render.
+    if (Math.abs(fit - this._pageSize) < 2) return;
+    this._pageSize = fit;
+    this._pageSyncBudget -= 1;
+    this._syncingPageSize = true;
+    try {
+      this._lastSig = "";
+      this._render(true);
+    } finally {
+      this._syncingPageSize = false;
     }
   }
 

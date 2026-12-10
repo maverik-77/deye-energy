@@ -4013,7 +4013,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.1.13", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.1.14", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -7948,9 +7948,6 @@ class DeyeEnergyRuntime:
         if field.kind == "static":
             descriptor["value"] = field.static_value
             descriptor["display_value"] = field.static_value or "Not mapped"
-            descriptor["read_only_reason"] = (
-                "" if field.static_value else "No entity mapping"
-            )
             return descriptor
         if not entity_id:
             return descriptor
@@ -8036,7 +8033,6 @@ class DeyeEnergyRuntime:
             {
                 "value": raw_state,
                 "display_value": raw_state,
-                "read_only_reason": "Read-only entity domain",
             }
         )
         return descriptor

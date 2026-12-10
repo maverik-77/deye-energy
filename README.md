@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.13-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.1.14-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.13:** export/import/local backup now capture Manual Schedule rows and active state, Power Flow and Graphs display settings, and non-secret configuration-entry wiring (entity mappings, provider/mode, work-mode labels, price/catalog settings). Restore validates wiring and skips missing target entities with reasons instead of aborting the whole import. 0.8.1.12 Power Flow/manual-schedule/tariff UI improvements remain included.
+> **Release 0.8.1.14:** Manual Schedule messaging is now independent of physical TOU, and the Manual Schedule page refreshes from the latest saved data after Save, Save and re-apply, Enable and Disable. 0.8.1.13 export/import/local backup coverage and 0.8.1.12 Power Flow/manual-schedule/tariff UI improvements remain included.
 
 ## Key features
 
@@ -239,7 +239,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.13
+    - url: /deye_energy/deye-energy-card.js?v=0.8.1.14
       type: module
 ```
 

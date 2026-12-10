@@ -98,3 +98,76 @@ test('Trigger Logs row keeps trigger and source on same rows without breaks', ()
   assert.match(html, /Success<\/span>\s*<span[^>]*>Source: manual<\/span>/);
   assert.doesNotMatch(html, /<div[^>]*margin-top:[^>]*>switch\.turn_on/);
 });
+
+function fakeScroll({ clientHeight, rowCount, rowHeight = 28, headHeight = 30 }) {
+  const rows = Array.from({ length: rowCount }, () => ({
+    getBoundingClientRect: () => ({ height: rowHeight }),
+  }));
+  return {
+    isConnected: true,
+    clientHeight,
+    querySelector: (sel) => (sel === 'thead' ? { getBoundingClientRect: () => ({ height: headHeight }) } : null),
+    querySelectorAll: (sel) => (sel === 'tbody tr' ? rows : []),
+  };
+}
+
+function cardWithTable(table, pageSize = 20) {
+  const Cls = loadClass();
+  const card = new Cls();
+  card._hass = {};
+  card._pageSize = pageSize;
+  card._pageSyncBudget = 2;
+  let renders = 0;
+  card._render = () => { renders += 1; };
+  card.querySelector = () => table;
+  card.renders = () => renders;
+  return card;
+}
+
+test('Trigger Logs keeps 20 rows as the minimum page size', () => {
+  const Cls = loadClass();
+  const card = new Cls();
+  assert.equal(card._pageSize, 20);
+  assert.equal(card._minPageSize, 20);
+});
+
+test('Trigger Logs grows the page to fill the available table height', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 900, rowCount: 20 }));
+  card._syncPageSize();
+  assert.equal(card._pageSize, 31);
+  assert.equal(card.renders(), 1);
+});
+
+test('Trigger Logs never drops below 20 rows when the card is short', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 400, rowCount: 20 }));
+  card._syncPageSize();
+  assert.equal(card._pageSize, 20);
+  assert.equal(card.renders(), 0);
+});
+
+test('Trigger Logs caps the page size on very tall screens', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 20000, rowCount: 20 }));
+  card._syncPageSize();
+  assert.equal(card._pageSize, 200);
+});
+
+test('Trigger Logs ignores a one-row measurement difference', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 620, rowCount: 20 }));
+  card._syncPageSize();
+  assert.equal(card._pageSize, 20);
+  assert.equal(card.renders(), 0);
+});
+
+test('Trigger Logs does not resize pages from a partly filled page', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 1200, rowCount: 12 }));
+  card._syncPageSize();
+  assert.equal(card._pageSize, 20);
+});
+
+test('Trigger Logs stops adjusting after its measurement budget is spent', () => {
+  const card = cardWithTable(fakeScroll({ clientHeight: 900, rowCount: 20 }));
+  card._pageSyncBudget = 0;
+  card._syncPageSize();
+  assert.equal(card._pageSize, 20);
+  assert.equal(card.renders(), 0);
+});
