@@ -1049,9 +1049,21 @@ Test areas include:
   the `Load limit` field and the `Apply to Inverter` button;
 - seven-day power forecast, including heating degree days, fit-window
   selection, daily sanitisation and outlier rejection, the slope/R² gate and
-  flat-mean fallback, bias correction, zero clamping, payload assembly,
-  unrecorded sensor attributes and the card's stacked bars, temperature
-  overlay, pills and error/unavailable states.
+  flat-mean fallback, bias correction, zero clamping and payload assembly;
+- forecast items driven by the Power Flow Home rows, including builtin/blank/
+  duplicate filtering, slug collision suffixes, the `node_details` fallback and
+  the bundled five-item fallback when no Home rows exist;
+- per-item weather flags, custom labels and entities, the configurable history
+  temperature probe with its bundled default, and `mean W × 24 / 1000` versus
+  energy-meter `change` daily conversion;
+- the forecast cache signature, including no refit for an unchanged
+  config/weather signature, a refit on `force`, a refit after the item list
+  changes and error capture that leaves the control tick running;
+- the forecast sensors' unrecorded attributes and the card's stacked bars,
+  temperature overlay, pills, weather-dependency fit labels and
+  error/unavailable states;
+- the entity-map `weather_dependent` round-trip and the bundled
+  `power_flow.entities.forecast_temperature` entry.
 
 ---
 
@@ -1069,6 +1081,14 @@ Test areas include:
 - Weather compensation applies only to ticked Home items. The history
   temperature probe must have daily Recorder statistics; if it has none the
   fitted slope cannot be learned and the item falls back to its flat mean.
+- Home rows stored before the weather flag existed have no `weather_dependent`
+  value and are treated as **not** weather dependent until the Power Flow tab is
+  saved with the desired checkboxes. This is the current live-override state; it
+  is not a default that the integration can infer.
+- The forecast skips a refit while the configuration items, temperature probe
+  and daily weather signature are unchanged and the last status is `ok` or
+  `no_weather`. A Recorder backfill for an already-listed item is therefore only
+  picked up on the next weather change or a forced refresh, not on every tick.
 - Forecast accuracy depends on the fitted history. Loads that show no real
   temperature response should be left unticked, and the residual correction is
   capped, so large one-off appliance days are smoothed rather than predicted.

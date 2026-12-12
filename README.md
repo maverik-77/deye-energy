@@ -409,8 +409,9 @@ for file in tests/*.js; do node "$file"; done  # all frontend suites
 ```
 
 The suite currently holds 40 Python and 39 JavaScript test files, including
-`tests/test_power_forecast.py` (model, sanitisation, payload) and
-`tests/test_forecast_card.js` (card rendering). See
+`tests/test_power_forecast.py` (model, sanitisation, dynamic Home items,
+per-item weather flags, power/energy conversion, cache signature and payload)
+and `tests/test_forecast_card.js` (card rendering). See
 [CONTRIBUTING.md](CONTRIBUTING.md). Issues:
 <https://github.com/maverik-77/deye-energy/issues>.
 

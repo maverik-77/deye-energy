@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from datetime import date, timedelta
 import importlib.util
@@ -421,6 +422,133 @@ def test_power_forecast_items_follow_power_flow_home_rows():
         assert items[1]["weather_dependent"] is False
     finally:
         display["node_detail_layout"] = original
+
+
+def test_power_forecast_items_deduplicate_slug_collisions():
+    runtime = _runtime_with_weather()
+    display = {
+        "node_detail_layout": {
+            "home": [
+                {"label": "Left AC", "entity": "sensor.a", "format": "num"},
+                # Same slug after trimming/lower-casing, so a numeric suffix is used.
+                {"label": "Left AC ", "entity": "sensor.b", "format": "num"},
+            ]
+        }
+    }
+    with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+        items = runtime.power_forecast_items()
+    assert [item["key"] for item in items] == ["left_ac", "left_ac_2"]
+
+
+def test_power_forecast_items_read_node_details_when_layout_absent():
+    runtime = _runtime_with_weather()
+    display = {
+        "node_details": {
+            "home": [
+                {"label": "Fridge", "entity": "sensor.fridge", "format": "num", "weather_dependent": True}
+            ]
+        }
+    }
+    with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+        items = runtime.power_forecast_items()
+    assert [(item["key"], item["entity_id"], item["weather_dependent"]) for item in items] == [
+        ("fridge", "sensor.fridge", True)
+    ]
+
+
+def test_power_forecast_items_fall_back_to_bundled_rows():
+    runtime = _runtime_with_weather()
+    display = {"node_detail_layout": {}, "node_details": {}}
+    with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+        items = runtime.power_forecast_items()
+    assert [item["key"] for item in items] == [
+        "left_ac",
+        "right_ac",
+        "unifi",
+        "washing_machine",
+        "dryer",
+    ]
+    assert [item["weather_dependent"] for item in items] == [True, True, False, False, False]
+
+
+def test_power_forecast_slug_is_stable_and_bounded():
+    slug = manager_module._power_forecast_slug
+    assert slug("Left AC") == "left_ac"
+    assert slug("  Washing machine! ") == "washing_machine"
+    assert slug("") == ""
+    assert slug("a" * 40) == "a" * 32
+
+
+def test_power_forecast_temperature_entity_configured_and_default():
+    runtime = _runtime_with_weather()
+    configured = {"entities": {"forecast_temperature": "sensor.custom_probe"}}
+    with mock.patch.object(entity_map, "power_flow_display", return_value=configured):
+        assert runtime.power_forecast_temperature_entity() == "sensor.custom_probe"
+    with mock.patch.object(entity_map, "power_flow_display", return_value={"entities": {}}):
+        assert (
+            runtime.power_forecast_temperature_entity()
+            == manager_module.POWER_FORECAST_TEMPERATURE_ENTITY
+        )
+
+
+def test_async_update_power_forecast_caches_until_config_or_force():
+    runtime = _runtime_with_weather()
+    items = [
+        {"key": "fridge", "label": "Fridge", "entity_id": "sensor.fridge", "weather_dependent": False}
+    ]
+    payload = {"status": "ok", "week_total": 1.0}
+    collect = mock.AsyncMock(return_value={})
+    build = mock.Mock(return_value=payload)
+    runtime.power_forecast = {}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    with mock.patch.object(runtime, "power_forecast_items", return_value=items), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "build_power_forecast", build
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        # Same config, same weather and an ok status: no refit.
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        # Force always refits.
+        asyncio.run(runtime.async_update_power_forecast(force=True))
+        assert collect.await_count == 2
+        # A changed item list invalidates the signature and refits.
+        items.append(
+            {"key": "shed", "label": "Shed", "entity_id": "sensor.shed", "weather_dependent": False}
+        )
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 3
+
+
+def test_async_update_power_forecast_captures_collection_errors():
+    runtime = _runtime_with_weather()
+    items = [
+        {"key": "fridge", "label": "Fridge", "entity_id": "sensor.fridge", "weather_dependent": False}
+    ]
+    runtime.power_forecast = {}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    collect = mock.AsyncMock(side_effect=RuntimeError("recorder down"))
+    with mock.patch.object(runtime, "power_forecast_items", return_value=items), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+    assert runtime.power_forecast["status"] == "error"
+    assert "recorder down" in runtime.power_forecast_last_error
+    assert runtime.power_forecast["temperature_entity"] == "sensor.temp"
 
 
 def test_weather_forecast_rows_parse_dates_and_means():
