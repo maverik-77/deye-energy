@@ -631,7 +631,8 @@
       "gas_import_today": "sensor.smart_meter_gas_import_today",
       "gas_cost_today": "sensor.smart_meter_gas_cost_today",
       "electricity_export_today": "sensor.givenergy_ed2253g336_export_energy_today_kwh",
-      "electricity_income_today": "sensor.smart_meter_electricity_income_today"
+      "electricity_income_today": "sensor.smart_meter_electricity_income_today",
+      "forecast_temperature": "sensor.apollo_temp_1_95d600_temperature_probe"
     },
     "sensor_groups": [
       {

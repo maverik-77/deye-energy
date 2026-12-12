@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.1.15
+// Resource revision: v=0.8.2.0
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -677,6 +677,8 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     const formats = this.powerFlowFormats();
     const builtinLabels = this.powerFlowBuiltinDetails()[group] || [];
     const entities = draft.entities || {};
+    const weatherColumn = group === "home";
+    const columns = weatherColumn ? 6 : 5;
     const body = rows.map((row, index) => {
       const builtin = row && row.builtin;
       const label = builtin
@@ -684,6 +686,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         : String(row?.label ?? "");
       const entity = builtin ? this.powerFlowBuiltinEntity(builtin, entities) : String(row?.entity ?? "");
       const live = this.powerFlowLive(entity);
+      const weatherCell = weatherColumn
+        ? (builtin
+          ? `<td class="ic-muted">—</td>`
+          : `<td style="text-align:center;"><input type="checkbox" data-pf-detail="${this.escapeHtml(group)}:${index}:weather_dependent" ${row && row.weather_dependent ? "checked" : ""} aria-label="Weather dependent ${index + 1}"></td>`)
+        : "";
       return `<tr>
         <td>${builtin
           ? `<span class="ic-muted">${this.escapeHtml(label)}</span>`
@@ -695,6 +702,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           ? `<span class="ic-muted">Built-in</span>`
           : `<select class="ic-select" data-pf-detail="${this.escapeHtml(group)}:${index}:format">${this.powerFlowSelect(formats, row.format || "num")}</select>`}</td>
         <td><span class="ic-mono">${builtin && !entity ? "—" : this.escapeHtml(live.text)}</span></td>
+        ${weatherCell}
         <td class="pf-row-actions">
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:up" ${index === 0 ? "disabled" : ""} aria-label="Move row ${index + 1} up">↑</button>
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:down" ${index === rows.length - 1 ? "disabled" : ""} aria-label="Move row ${index + 1} down">↓</button>
@@ -702,9 +710,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         </td>
       </tr>`;
     }).join("");
+    const hint = weatherColumn
+      ? `<p class="ic-hint">Tick <strong>Weather dependent</strong> for items whose daily energy follows the outdoor temperature (for example air conditioners). The 7-day forecast regresses only ticked items against heating degree days; unticked items use their own recent usage mean. The set of forecast items is exactly this Home list.</p>`
+      : "";
     return `<div class="pf-edit">
       <div class="pf-edit-title">Additional data shown in the ${this.escapeHtml(group)} node</div>
-      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th><th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
+      ${hint}
+      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th>${weatherColumn ? "<th>Weather dependent</th>" : ""}<th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="${columns}" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
       <button class="ic-btn ic-btn-secondary" data-pf-add-detail="${this.escapeHtml(group)}">Add data row</button>
     </div>`;
   }
@@ -821,6 +833,8 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
     let body = "";
     if (active === "general") {
+      const temperatureEntity = String(draft.entities?.forecast_temperature ?? "");
+      const temperatureLive = this.powerFlowLive(temperatureEntity);
       body = `<section class="ic-section">
         <h4>Power flow layout</h4>
         <p class="ic-hint">Choose how nodes are arranged in the Power Flow card. "Left and right" places PV/Grid on the left, Inverter in the middle, and Battery/Home on the right, with curved connection lines.</p>
@@ -837,6 +851,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             <option value="sun"${artworkMode === "sun" ? " selected" : ""}>Follow sunrise / sunset</option>
           </select></td></tr></tbody></table></div>
         <p class="ic-hint">Sun mode falls back to the theme while <code>sun.sun</code> is unavailable.</p>
+      </section>
+      <section class="ic-section">
+        <h4>Forecast temperature</h4>
+        <p class="ic-hint">The 7-day forecast fits each weather-dependent Home item against this probe's recorded daily mean temperature. The future days themselves use the daily weather forecast. Leave it empty to use the bundled default.</p>
+        <div class="ic-table-wrap"><table class="ic-table"><tbody><tr><td><strong>History temperature sensor</strong></td><td><input type="text" class="pf-entity-input" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor"></td><td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td></tr></tbody></table></div>
       </section>
       <section class="ic-section pf-group">
         <h4>Top chips — summary row</h4>
@@ -874,7 +893,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       Object.entries(layout).forEach(([group, rows]) => {
         legacyDetails[group] = (Array.isArray(rows) ? rows : [])
           .filter((row) => row && !row.builtin)
-          .map((row) => ({ label: row.label, entity: row.entity, format: row.format }));
+          .map((row) => {
+            const detail = { label: row.label, entity: row.entity, format: row.format };
+            if (row.weather_dependent !== undefined) {
+              detail.weather_dependent = Boolean(row.weather_dependent);
+            }
+            return detail;
+          });
       });
       const payload = {
         schema_version: 1,
@@ -1434,7 +1459,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       const update = () => {
         const rows = this.powerFlowDraft().node_detail_layout?.[group];
         if (!Array.isArray(rows) || !rows[Number(index)]) return;
-        rows[Number(index)][field] = el.value;
+        if (field === "weather_dependent") {
+          rows[Number(index)][field] = Boolean(el.checked);
+        } else {
+          rows[Number(index)][field] = el.value;
+        }
         this._powerFlowDraftDirty = true;
       };
       el.addEventListener("input", update);

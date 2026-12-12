@@ -64,7 +64,7 @@ def _validate_entity_id(value: Any, source: str) -> str:
 def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: set[str], summary: bool) -> None:
     if not isinstance(row, dict):
         raise ValueError(f"power flow chip/detail row in {source} must be an object")
-    allowed = {"label", "items"} if summary else {"label", "entity", "format"}
+    allowed = {"label", "items"} if summary else {"label", "entity", "format", "weather_dependent"}
     unknown = set(row) - allowed
     if unknown:
         raise ValueError(f"unsupported power flow row fields in {source}: {sorted(unknown)}")
@@ -74,6 +74,8 @@ def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: se
     if not summary:
         if str(row.get("format", "num")) not in formats:
             raise ValueError(f"unsupported power flow format in {source}")
+        if "weather_dependent" in row and not isinstance(row.get("weather_dependent"), bool):
+            raise ValueError(f"power flow weather_dependent in {source} must be a boolean")
         _validate_entity_id(row.get("entity"), source)
         return
     items = row.get("items", [])

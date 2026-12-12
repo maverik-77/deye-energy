@@ -199,10 +199,22 @@ from .const import (
     DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE,
     DEFAULT_MAX_SELL_POWER,
     DEFAULT_WORK_MODE_SELECT,
+    POWER_FORECAST_DEVICES,
+    POWER_FORECAST_FIT_DAYS,
+    POWER_FORECAST_LOOKBACK_DAYS,
+    POWER_FORECAST_TEMPERATURE_ENTITY,
     PROVIDER_LEWA_REKA,
     PROVIDER_SOLARMAN,
     PROVIDER_SUNSYNK,
     conf_tou_entity,
+)
+from .forecast import (
+    DailySample,
+    compute_bias,
+    fit_daily_model,
+    forecast_series,
+    sanitise_samples,
+    select_fit_window,
 )
 from .config_backup import configuration_snapshot
 from .price_sources import (
@@ -375,6 +387,12 @@ class TouMapping:
         return len(self.slots)
 
 
+def _power_forecast_slug(label: str) -> str:
+    """Return a stable payload key for a Home item label."""
+    raw = str(label or "").strip().lower().replace(" ", "_")
+    return "".join(ch for ch in raw if ch.isalnum() or ch == "_")[:32]
+
+
 @dataclass
 class DeyeEnergyRuntime:
     hass: HomeAssistant
@@ -491,6 +509,11 @@ class DeyeEnergyRuntime:
     weather_last_updated: str = ""
     weather_last_error: str = ""
     weather_forecast_timeout: float = 5.0
+    # Cached 7-day appliance power forecast. Attributes are unrecorded, so this
+    # payload never reaches Recorder history.
+    power_forecast: dict[str, Any] = field(default_factory=dict)
+    power_forecast_last_error: str = ""
+    _power_forecast_signature: str = ""
     _last_energy_sample_at: datetime | None = None
     last_action: str = "Idle"
     last_applied_at: str = ""
@@ -4013,7 +4036,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.1.15", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.2.0", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -4949,6 +4972,437 @@ class DeyeEnergyRuntime:
         if hourly or daily:
             self.weather_last_updated = ha_now().isoformat(timespec="seconds")
 
+    # ------------------------------------------------------------------
+    # 7-day appliance power forecast
+    # ------------------------------------------------------------------
+    def power_forecast_items(self) -> list[dict[str, Any]]:
+        """Return the Home node rows that the forecast models.
+
+        The Home detail rows in Power Flow are the source of truth: adding,
+        renaming, reordering or removing an item redefines the forecast.  A
+        ``weather_dependent`` flag on a row decides whether its history is
+        regressed against heating degree days or reduced to a flat mean.
+        """
+        display = entity_map.power_flow_display()
+        rows: list[Any] = []
+        # The ordered layout is the authoritative representation and carries the
+        # per-item weather flag; the legacy node_details block is the fallback.
+        for section in ("node_detail_layout", "node_details"):
+            block = display.get(section)
+            candidate = block.get("home") if isinstance(block, dict) else None
+            if isinstance(candidate, list):
+                rows = [
+                    row
+                    for row in candidate
+                    if isinstance(row, dict)
+                    and not row.get("builtin")
+                    and str(row.get("entity") or "").strip()
+                ]
+            if rows:
+                break
+        if not rows:
+            rows = [
+                {"label": label, "entity": power_entity, "weather_dependent": weather}
+                for _key, label, power_entity, weather in POWER_FORECAST_DEVICES
+            ]
+
+        items: list[dict[str, Any]] = []
+        seen_entities: set[str] = set()
+        used_keys: set[str] = set()
+        for index, row in enumerate(rows[:20]):
+            entity_id = str(row.get("entity") or "").strip()
+            if not entity_id or entity_id in seen_entities:
+                continue
+            seen_entities.add(entity_id)
+            label = str(row.get("label") or "").strip() or entity_id
+            base = _power_forecast_slug(label) or f"item_{index + 1}"
+            key = base
+            suffix = 2
+            while key in used_keys:
+                key = f"{base}_{suffix}"
+                suffix += 1
+            used_keys.add(key)
+            items.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "entity_id": entity_id,
+                    "weather_dependent": bool(row.get("weather_dependent") is True),
+                }
+            )
+        return items
+
+    def power_forecast_temperature_entity(self) -> str:
+        """Return the configured weather-compensation probe."""
+        display = entity_map.power_flow_display()
+        entities = display.get("entities") if isinstance(display, dict) else None
+        configured = entities.get("forecast_temperature") if isinstance(entities, dict) else None
+        value = str(configured or "").strip()
+        return value or POWER_FORECAST_TEMPERATURE_ENTITY
+
+    def _power_forecast_config_signature(
+        self, items: list[dict[str, Any]], temperature_id: str
+    ) -> str:
+        parts = [temperature_id]
+        for item in items:
+            parts.append(
+                "{}:{}:{}:{}".format(
+                    item["key"],
+                    item["entity_id"],
+                    int(bool(item["weather_dependent"])),
+                    item["label"],
+                )
+            )
+        return "|".join(parts)
+
+    @property
+    def power_forecast_weather_days(self) -> list[tuple[date, float | None, str | None]]:
+        """Return the cached daily forecast as (date, mean temp, condition) rows."""
+        rows: list[tuple[date, float | None, str | None]] = []
+        for row in self.weather_daily_forecast or []:
+            if not isinstance(row, dict):
+                continue
+            day = self._forecast_row_date(row)
+            if day is None:
+                continue
+            high = self.safe_float(row.get("temperature"), float("nan"))
+            low = self.safe_float(row.get("templow"), float("nan"))
+            values = [value for value in (high, low) if value == value]
+            mean = sum(values) / len(values) if values else None
+            rows.append((day, mean, str(row.get("condition") or "") or None))
+        rows.sort(key=lambda item: item[0])
+        return rows[:7]
+
+    def _forecast_row_date(self, row: dict[str, Any]) -> date | None:
+        raw = row.get("datetime", row.get("time"))
+        if raw is None:
+            return None
+        try:
+            stamp = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return None
+        local_tz = ha_now().tzinfo
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=local_tz)
+        return stamp.astimezone(local_tz).date()
+
+    def _statistic_period_date(self, value: Any) -> date | None:
+        """Return the local calendar day for a statistics period start."""
+        stamp: datetime | None = None
+        if isinstance(value, datetime):
+            stamp = value
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            number = float(value)
+            seconds = number / 1000.0 if abs(number) > 1e11 else number
+            try:
+                stamp = datetime.fromtimestamp(seconds, tz=ha_now().tzinfo)
+            except (OverflowError, OSError, ValueError):
+                return None
+        elif isinstance(value, str):
+            try:
+                stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+        if stamp is None:
+            return None
+        local_tz = ha_now().tzinfo
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=local_tz)
+        return stamp.astimezone(local_tz).date()
+
+    @staticmethod
+    def _statistic_daily_kwh(row: dict[str, Any]) -> float | None:
+        """Return one day's kWh from a cumulative meter or a power mean.
+
+        A Power Flow Home item is usually a power sensor.  Its daily energy is
+        the daily mean power integrated over the day, which matches the meter's
+        recorded ``change`` to within a fraction of a percent.  An item that is
+        itself an energy meter is read through its cumulative ``change``.
+        """
+        change = row.get("change")
+        if change is not None:
+            try:
+                value = float(change)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and math.isfinite(value):
+                return value
+        mean = row.get("mean")
+        if mean is not None:
+            try:
+                power = float(mean)
+            except (TypeError, ValueError):
+                return None
+            if math.isfinite(power):
+                return power * 24.0 / 1000.0
+        return None
+
+    async def async_collect_power_forecast_samples(
+        self,
+        items: list[dict[str, Any]] | None = None,
+        temperature_id: str | None = None,
+    ) -> dict[str, list[DailySample]]:
+        """Read daily statistics for the forecast items and the probe."""
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+
+        items = self.power_forecast_items() if items is None else items
+        temperature_id = temperature_id or self.power_forecast_temperature_entity()
+        end = ha_now()
+        start = end - timedelta(days=POWER_FORECAST_LOOKBACK_DAYS)
+        recorder = get_instance(self.hass)
+        item_ids = {
+            str(item.get("entity_id") or "")
+            for item in items
+            if item.get("entity_id")
+        }
+        jobs = [
+            recorder.async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start,
+                end,
+                item_ids,
+                "day",
+                None,
+                {"mean", "change"},
+            )
+        ]
+        if temperature_id:
+            jobs.append(
+                recorder.async_add_executor_job(
+                    statistics_during_period,
+                    self.hass,
+                    start,
+                    end,
+                    {temperature_id},
+                    "day",
+                    None,
+                    {"mean"},
+                )
+            )
+        results = await asyncio.gather(*jobs)
+        item_stats = results[0] if results else {}
+        temperature_stats = results[1] if len(results) > 1 else {}
+
+        temperatures: dict[date, float] = {}
+        for row in (temperature_stats or {}).get(temperature_id, []) or []:
+            if not isinstance(row, dict):
+                continue
+            day = self._statistic_period_date(row.get("start"))
+            value = row.get("mean")
+            if day is None or value is None:
+                continue
+            try:
+                parsed = float(value)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(parsed):
+                temperatures[day] = parsed
+
+        samples: dict[str, list[DailySample]] = {}
+        for item in items:
+            key = str(item.get("key") or "")
+            entity_id = str(item.get("entity_id") or "")
+            rows: list[DailySample] = []
+            for row in (item_stats or {}).get(entity_id, []) or []:
+                if not isinstance(row, dict):
+                    continue
+                day = self._statistic_period_date(row.get("start"))
+                if day is None:
+                    continue
+                kwh = self._statistic_daily_kwh(row)
+                if kwh is None:
+                    continue
+                rows.append(
+                    DailySample(day=day, kwh=kwh, mean_temp_c=temperatures.get(day))
+                )
+            samples[key] = rows
+        return samples
+
+    def build_power_forecast(
+        self,
+        items: list[dict[str, Any]],
+        samples_by_device: dict[str, list[DailySample]],
+        weather_days: list[tuple[date, float | None, str | None]],
+    ) -> dict[str, Any]:
+        """Fit each Home item and assemble the cached seven-day payload."""
+        today = ha_now().date()
+        forecast_days = [(day, mean_temp) for day, mean_temp, _condition in weather_days]
+        predicted: dict[str, list[float]] = {}
+        devices: list[dict[str, Any]] = []
+        errors: list[str] = []
+        history_start: date | None = None
+
+        for item in items:
+            key = str(item.get("key") or "")
+            label = str(item.get("label") or key)
+            entity_id = str(item.get("entity_id") or "")
+            weather_dependent = bool(item.get("weather_dependent"))
+            window = select_fit_window(
+                samples_by_device.get(key, []),
+                today=today,
+                days=POWER_FORECAST_FIT_DAYS,
+            )
+            clean, rejected = sanitise_samples(window)
+            fit = fit_daily_model(clean, weather_sensitive=weather_dependent)
+            bias = compute_bias(
+                (
+                    (sample.day, sample.kwh, fit.predict(sample.mean_temp_c))
+                    for sample in clean
+                ),
+                mean_kwh=fit.mean_kwh,
+            )
+            predicted[key] = forecast_series(fit, forecast_days, bias=bias)
+            if window:
+                first_day = min(sample.day for sample in window)
+                history_start = first_day if history_start is None else min(history_start, first_day)
+            meta: dict[str, Any] = {
+                "key": key,
+                "label": label,
+                "energy_entity": entity_id,
+                "power_entity": entity_id,
+                "source_entity": entity_id,
+                "weather_dependent": weather_dependent,
+                "fit_window_days": len(window),
+                "rejected_days": len(rejected),
+                "rejected": rejected[:10],
+                "bias_kwh": round(bias, 3),
+            }
+            meta.update(fit.as_dict())
+            devices.append(meta)
+            if len(rejected) > 3:
+                errors.append(f"{label}: ignored {len(rejected)} abnormal day(s)")
+
+        keys = [str(item.get("key") or "") for item in items]
+        daily: list[dict[str, Any]] = []
+        for index, (day, mean_temp, condition) in enumerate(weather_days):
+            device_values = {
+                key: round(predicted.get(key, [])[index], 3)
+                for key in keys
+                if index < len(predicted.get(key, []))
+            }
+            daily.append(
+                {
+                    "date": day.isoformat(),
+                    "weekday": day.strftime("%a"),
+                    "condition": condition,
+                    "mean_temp": None if mean_temp is None else round(float(mean_temp), 1),
+                    "total": round(sum(device_values.values()), 3),
+                    "devices": device_values,
+                }
+            )
+
+        totals = {
+            key: round(sum(row["devices"].get(key, 0.0) for row in daily), 3)
+            for key in keys
+        }
+        week_total = round(sum(totals.values()), 3)
+        today_key = today.isoformat()
+        tomorrow_key = (today + timedelta(days=1)).isoformat()
+        today_row = next((row for row in daily if row["date"] == today_key), None)
+        tomorrow_row = next((row for row in daily if row["date"] == tomorrow_key), None)
+
+        usable_devices = sum(1 for meta in devices if meta.get("days_used", 0) > 0)
+        if not weather_days:
+            status = "no_weather"
+            errors.append("No daily weather forecast is available yet")
+        elif all(mean_temp is None for _day, mean_temp, _condition in weather_days):
+            status = "no_weather"
+            errors.append("The daily weather forecast has no temperatures")
+        elif usable_devices == 0:
+            status = "insufficient_history"
+            errors.append("No usable daily energy statistics were found")
+        else:
+            status = "ok"
+
+        return {
+            "status": status,
+            "generated_at": ha_now().isoformat(timespec="seconds"),
+            "weather_entity": self.weather_entity,
+            "temperature_entity": self.power_forecast_temperature_entity(),
+            "fit_days": POWER_FORECAST_FIT_DAYS,
+            "fit_start": None if history_start is None else history_start.isoformat(),
+            "fit_end": None if history_start is None else (today - timedelta(days=1)).isoformat(),
+            "devices": devices,
+            "daily": daily,
+            "totals": totals,
+            "week_total": week_total,
+            "today": today_row,
+            "tomorrow": tomorrow_row,
+            "errors": errors,
+        }
+
+    async def async_update_power_forecast(self, *, force: bool = False) -> None:
+        """Refit the daily models and publish the next seven days."""
+        try:
+            items = self.power_forecast_items()
+            temperature_id = self.power_forecast_temperature_entity()
+            weather_days = self.power_forecast_weather_days
+            weather_signature = "|".join(
+                f"{day.isoformat()}:{'x' if mean_temp is None else round(mean_temp, 1)}"
+                for day, mean_temp, _condition in weather_days
+            )
+            signature = (
+                self._power_forecast_config_signature(items, temperature_id)
+                + "||"
+                + weather_signature
+            )
+            if (
+                not force
+                and signature == self._power_forecast_signature
+                and (self.power_forecast or {}).get("status") in ("ok", "no_weather")
+            ):
+                return
+            samples = await self.async_collect_power_forecast_samples(items, temperature_id)
+            self.power_forecast = self.build_power_forecast(items, samples, weather_days)
+            self._power_forecast_signature = signature
+            self.power_forecast_last_error = ""
+        except Exception as err:  # The forecast must never break the control tick.
+            self.power_forecast_last_error = str(err) or err.__class__.__name__
+            _LOGGER.debug("Power forecast update failed: %s", err)
+            if self.power_forecast:
+                self.power_forecast["status"] = "error"
+                self.power_forecast["errors"] = [self.power_forecast_last_error]
+            else:
+                self.power_forecast = {
+                    "status": "error",
+                    "generated_at": ha_now().isoformat(timespec="seconds"),
+                    "weather_entity": self.weather_entity,
+                    "temperature_entity": self.power_forecast_temperature_entity(),
+                    "devices": [],
+                    "daily": [],
+                    "totals": {},
+                    "week_total": 0.0,
+                    "today": None,
+                    "tomorrow": None,
+                    "errors": [self.power_forecast_last_error],
+                }
+        self._notify_update_for("power_forecast")
+
+    def _power_forecast_row_total(self, key: str) -> float | None:
+        row = (self.power_forecast or {}).get(key)
+        if not isinstance(row, dict):
+            return None
+        try:
+            return round(float(row.get("total")), 3)
+        except (TypeError, ValueError):
+            return None
+
+    def power_forecast_today_value(self) -> float | None:
+        return self._power_forecast_row_total("today")
+
+    def power_forecast_tomorrow_value(self) -> float | None:
+        return self._power_forecast_row_total("tomorrow")
+
+    def power_forecast_week_value(self) -> float | None:
+        payload = self.power_forecast or {}
+        if not payload:
+            return None
+        try:
+            return round(float(payload.get("week_total")), 3)
+        except (TypeError, ValueError):
+            return None
 
     def history_daily_summary(self) -> list[dict[str, Any]]:
         grouped: dict[str, dict[str, Any]] = {}
@@ -9389,6 +9843,7 @@ class DeyeEnergyRuntime:
         await self.async_update_energy_sample()
         if not self.weather_last_updated or ha_now().minute == 0:
             await self.async_update_weather_forecast()
+        await self.async_update_power_forecast()
 
         self._refresh_tou_reconciliation_state()
         self.planned_manager_action = self._planned_manager_action_text()
@@ -9548,6 +10003,7 @@ class DeyeEnergyRuntime:
             await self.async_load_energy_history()
             await self.async_update_energy_sample()
             await self.async_update_weather_forecast()
+            await self.async_update_power_forecast(force=True)
             self._soc_quality_signature = self._soc_semantic_signature(
                 self.soc_diagnostics()
             )

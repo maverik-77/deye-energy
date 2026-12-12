@@ -69,3 +69,9 @@ views:
     cards:
       - type: custom:deye-energy-power-flow-card
         title: Deye Energy Power Flow
+  - title: Forecast
+    path: forecast
+    icon: mdi:weather-partly-cloudy
+    cards:
+      - type: custom:deye-energy-forecast-card
+        title: Deye Energy Forecast

@@ -38,7 +38,7 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertIn(f'"integration_version": "{version}"', manager)
 
     def test_frontend_copies_and_versions_are_consistent(self):
-        for f in ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js"]:
+        for f in ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js","deye-energy-forecast-card.js"]:
             a = (PKG / "www" / f).read_bytes()
             b = (ROOT / "www" / f).read_bytes()
             self.assertEqual(a, b, f)

@@ -130,6 +130,47 @@ def tariff_attrs(runtime):
     return runtime.tariff_context()
 
 
+def _power_forecast_day_attrs(runtime, key):
+    payload = runtime.power_forecast or {}
+    return {
+        "status": payload.get("status"),
+        "generated_at": payload.get("generated_at"),
+        "weather_entity": payload.get("weather_entity"),
+        "temperature_entity": payload.get("temperature_entity"),
+        "fit_days": payload.get("fit_days"),
+        "row": payload.get(key),
+        "devices": payload.get("devices") or [],
+        "errors": payload.get("errors") or [],
+    }
+
+
+def power_forecast_today_attrs(runtime):
+    return _power_forecast_day_attrs(runtime, "today")
+
+
+def power_forecast_tomorrow_attrs(runtime):
+    return _power_forecast_day_attrs(runtime, "tomorrow")
+
+
+def power_forecast_week_attrs(runtime):
+    """Return the cached 7-day payload; never recompute or query Recorder."""
+    payload = runtime.power_forecast or {}
+    return {
+        "status": payload.get("status"),
+        "generated_at": payload.get("generated_at"),
+        "weather_entity": payload.get("weather_entity"),
+        "temperature_entity": payload.get("temperature_entity"),
+        "fit_days": payload.get("fit_days"),
+        "fit_start": payload.get("fit_start"),
+        "fit_end": payload.get("fit_end"),
+        "daily": payload.get("daily") or [],
+        "totals": payload.get("totals") or {},
+        "week_total": payload.get("week_total"),
+        "devices": payload.get("devices") or [],
+        "errors": payload.get("errors") or [],
+    }
+
+
 def weather_attrs(runtime):
     return runtime.weather_context()
 
@@ -276,5 +317,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             DeyeManagerSensor(runtime, "load_l2_power", "Load L2 power", lambda r: r.state_float_or_none(r.load_l2_power_sensor), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.load_l2_power_sensor),
             DeyeManagerSensor(runtime, "load_l3_power", "Load L3 power", lambda r: r.state_float_or_none(r.load_l3_power_sensor), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.load_l3_power_sensor),
             DeyeManagerSensor(runtime, "inverter_ac_temperature", "Inverter AC temperature", lambda r: r.state_float(r.inverter_ac_temperature_sensor, 0), "°C", SensorDeviceClass.TEMPERATURE, source_fn=lambda r: r.inverter_ac_temperature_sensor),
+            DeyeManagerSensor(
+                runtime,
+                "power_forecast_today",
+                "Power forecast today",
+                lambda r: r.power_forecast_today_value(),
+                "kWh",
+                SensorDeviceClass.ENERGY,
+                attrs_fn=power_forecast_today_attrs,
+            ),
+            DeyeManagerSensor(
+                runtime,
+                "power_forecast_tomorrow",
+                "Power forecast tomorrow",
+                lambda r: r.power_forecast_tomorrow_value(),
+                "kWh",
+                SensorDeviceClass.ENERGY,
+                attrs_fn=power_forecast_tomorrow_attrs,
+            ),
+            DeyeManagerSensor(
+                runtime,
+                "power_forecast_7_days",
+                "Power forecast next 7 days",
+                lambda r: r.power_forecast_week_value(),
+                "kWh",
+                SensorDeviceClass.ENERGY,
+                attrs_fn=power_forecast_week_attrs,
+            ),
         ]
     )

@@ -4,6 +4,25 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.0] - 2026-12-11
+
+### Added
+
+- **Seven-day appliance power forecast**: a new `forecast.py` model fits the last 60 complete days of Recorder daily statistics for the custom rows in the Power Flow **Home** node. Each Home row has a **Weather dependent** checkbox: ticked rows are regressed on heating degree days (`HDD = max(0, 15.5 °C − daily mean temperature)`) and only use the fitted slope when it is positive and R² clears 0.25 (otherwise the window mean); unticked rows are never regressed and are forecast from their own recent usage mean. A capped, weighted residual correction absorbs recent drift, and every prediction is clamped at zero.
+- **Configurable forecast inputs**: the history temperature probe is set under Power Flow → General (default `sensor.apollo_temp_1_95d600_temperature_probe`) and bundled in the entity map as `power_flow.entities.forecast_temperature`. A Home row may point at a power sensor (daily `mean` integrated as `mean W × 24 / 1000`) or an energy meter (daily `change` preferred).
+- **Forecast sensors**: `sensor.deye_energy_power_forecast_today`, `sensor.deye_energy_power_forecast_tomorrow` and `sensor.deye_energy_power_forecast_7_days` publish the totals in kWh. The 7-day sensor carries the full `daily[]`, per-item fit metadata (`key`, `label`, `entity`, `weather_dependent`, `slope`, `intercept`, `r2`, `mae`, `days_used`, `weather_sensitive`, `bias_kwh`) and rejected-day reasons as unrecorded attributes, so automations can read them without Recorder growth.
+- **Deye Energy Forecast card**: `custom:deye-energy-forecast-card` renders stacked daily bars for the current Home items, a daily mean-temperature overlay, today/tomorrow/7-day headline pills, per-item 7-day totals with fit quality and an unavailable/refit banner.
+- **Robust daily sanitisation**: meter resets and absurd daily changes are dropped generically (negative or non-finite deltas, plus a modified z-score of 3.5 with a ratio guard), so a bad meter day can no longer skew a fit window.
+- **Forecast dashboard view**: the sample `dashboard/energy_manager.yaml` gains a **Forecast** view using the new card.
+- **Regression coverage**: `tests/test_power_forecast.py` covers heating degree days, fit-window selection, sanitisation and outlier rejection, the slope/R² gate and flat-mean fallback, bias correction, zero clamping, payload assembly, dynamic Home items, per-item weather flags, custom labels/entities, power-then-energy conversion and the no-weather/insufficient-history/error paths; `tests/test_forecast_card.js` covers the card's stacked bars, temperature overlay, pills, legend and unavailable/error states; `tests/test_entity_map.py` covers the `weather_dependent` round-trip and the forecast temperature entity. `tests/test_versioning.py`, `tests/test_profile_entities.py` and the other resource tests cover the new file in both card mirrors.
+
+### Changed
+
+- The forecast refits on the manager tick when the cached daily weather changes, on startup, and whenever the Home items or the forecast temperature probe change (a configuration signature invalidates the cache).
+- A weather-forecast refresh now forces an immediate forecast refit instead of waiting for a signature change.
+- Forecast items, labels and the temperature probe come from the Power Flow display configuration, so editing Home rows or General settings changes the forecast without editing code; the bundled five-item fallback is used only until Home rows exist.
+- Documentation: `FUNCTIONALITY.md` documents the model, per-item weather flag, configurable probe, sensor payloads, card, test coverage and forecast limitations; `README.md` lists the card and sensors and the current test-file counts.
+
 ## [0.8.1.15] - 2026-12-10
 
 ### Added

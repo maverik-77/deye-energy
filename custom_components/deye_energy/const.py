@@ -256,3 +256,21 @@ def normalize_manager_mode(value: str) -> str:
 
 
 MINUTES_PER_DAY = 1440
+
+# ---------------------------------------------------------------------------
+# 7-day appliance power forecast
+# ---------------------------------------------------------------------------
+# Fallback items used only when Power Flow has no Home detail rows yet.
+# Each entry is (key, label, live power entity, weather_dependent).
+POWER_FORECAST_DEVICES: tuple[tuple[str, str, str, bool], ...] = (
+    ("left_ac", "Left AC", "sensor.s3em_ac_usage_power", True),
+    ("right_ac", "Right AC", "sensor.proem50_right_ac_power", True),
+    ("unifi", "UniFi", "sensor.sb_unifi_power", False),
+    ("washer", "Washing machine", "sensor.sb_washer_power", False),
+    ("dryer", "Dryer", "sensor.sb_dryer_power", False),
+)
+
+POWER_FORECAST_TEMPERATURE_ENTITY = "sensor.apollo_temp_1_95d600_temperature_probe"
+POWER_FORECAST_FIT_DAYS = 60
+# Fetch a wider window than the fit needs so dropped days cannot shorten it.
+POWER_FORECAST_LOOKBACK_DAYS = 120

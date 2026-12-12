@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.1.15-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.2.0-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.1.15:** Deye Energy Graphs gains a **5min** range (first pill) and keeps **24h** as the default, with second-precision axis ticks on short spans. The Inverter tab now reads **Inverter config** and **Load limit**, with an **Apply to Inverter** button, and the Power Flow Power/Today pills no longer clip on phones. 0.8.1.14 Manual Schedule messaging/refresh, 0.8.1.13 export/import coverage and 0.8.1.12 Power Flow/tariff UI improvements remain included.
+> **Release 0.8.2.0:** a new **Deye Energy Forecast** card and three forecast sensors show the next seven days of appliance power use for the items in the Power Flow **Home** node. Each item has a **Weather dependent** checkbox: ticked items are fitted to the last 60 complete days of Recorder statistics against heating degree days and projected with the OpenMeteo daily forecast, while unticked items use their own recent usage mean. The history temperature probe is configurable under Power Flow → General. The 0.8.1.15 graphs 5min range/24h default, Inverter tabs labels and mobile Power Flow improvements remain included.
 
 ## Key features
 
@@ -46,6 +46,21 @@ tariff.
 - **Prices** from Octopus Energy or any mapped entity, an Octopus tariff
   catalogue and a fully manual tariff mode.
 - **Solcast forecast analysis** with history.
+- **Seven-day appliance power forecast** card
+  (`custom:deye-energy-forecast-card`) and sensors
+  (`sensor.deye_energy_power_forecast_today`, `_tomorrow`, `_7_days`) fitted to
+  the last 60 complete days of Recorder daily statistics for the custom rows in
+  the Power Flow **Home** node. Each Home row has a **Weather dependent**
+  checkbox: ticked rows are regressed on heating degree days
+  (`HDD = max(0, 15.5 °C − daily mean temperature)`) and projected with the
+  OpenMeteo daily forecast from `weather.home`; unticked rows use their own
+  recent usage mean, and a ticked row without a credible temperature response
+  falls back to its window mean. The history temperature probe is configurable
+  under Power Flow → General, a Home row may be a power sensor (daily `mean`
+  integrated over 24 h) or an energy meter (daily `change`), and abnormal days
+  are dropped before fitting. The card shows stacked daily bars, a
+  mean-temperature overlay, today/tomorrow/7-day pills and per-item totals with
+  fit quality.
 - **Transaction-safe control writes:** TOU and manual-schedule writes are
   diff-only, confirmed and rolled back on failure; inverter-configuration writes
   are confirmed but sequential and stop at the first failure (no rollback).
@@ -240,7 +255,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.0
       type: module
 ```
 
@@ -393,7 +408,10 @@ python3 -m pytest -q                    # full Python suite
 for file in tests/*.js; do node "$file"; done  # all frontend suites
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Issues:
+The suite currently holds 40 Python and 39 JavaScript test files, including
+`tests/test_power_forecast.py` (model, sanitisation, payload) and
+`tests/test_forecast_card.js` (card rendering). See
+[CONTRIBUTING.md](CONTRIBUTING.md). Issues:
 <https://github.com/maverik-77/deye-energy/issues>.
 
 ## Upstream project

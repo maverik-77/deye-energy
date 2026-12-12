@@ -1,0 +1,436 @@
+"""Unit tests for the weather-compensated daily power forecast."""
+
+from __future__ import annotations
+
+import copy
+from datetime import date, timedelta
+import importlib.util
+import math
+from pathlib import Path
+import sys
+from unittest import mock
+
+import pytest
+
+from test_manager_logic import make_runtime, manager as manager_module
+
+entity_map = manager_module.entity_map
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "deye_energy_forecast", ROOT / "custom_components" / "deye_energy" / "forecast.py"
+)
+assert SPEC and SPEC.loader
+forecast = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = forecast
+SPEC.loader.exec_module(forecast)
+
+DailySample = forecast.DailySample
+
+
+def _series(days: int, *, start: date = date(2026, 5, 1)):
+    return [start + timedelta(days=index) for index in range(days)]
+
+
+# ---------------------------------------------------------------------------
+# Heating degree days
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (10.0, 5.5),
+        (15.5, 0.0),
+        (20.0, 0.0),
+        (None, 0.0),
+        (float("nan"), 0.0),
+        ("nope", 0.0),
+    ],
+)
+def test_heating_degree_days(value, expected):
+    assert forecast.heating_degree_days(value) == pytest.approx(expected)
+
+
+# ---------------------------------------------------------------------------
+# Sanitisation
+# ---------------------------------------------------------------------------
+
+
+def test_sanitise_drops_negative_and_non_finite():
+    rows = [
+        DailySample(date(2026, 5, 1), 10.0, 8.0),
+        DailySample(date(2026, 5, 2), -900.0, 8.0),
+        DailySample(date(2026, 5, 3), float("nan"), 8.0),
+        DailySample(date(2026, 5, 4), 11.0, 7.0),
+    ]
+    kept, rejected = forecast.sanitise_samples(rows)
+    assert [sample.day for sample in kept] == [date(2026, 5, 1), date(2026, 5, 4)]
+    reasons = {item["reason"] for item in rejected}
+    assert reasons == {"negative", "invalid"}
+
+
+def test_sanitise_drops_a_single_absurd_outlier():
+    rows = [DailySample(day, 10.0, 8.0) for day in _series(10)]
+    rows[4] = DailySample(rows[4].day, 400.0, 8.0)
+    kept, rejected = forecast.sanitise_samples(rows)
+    assert len(kept) == 9
+    assert [item["reason"] for item in rejected] == ["outlier"]
+    assert rejected[0]["value"] == 400.0
+
+
+def test_sanitise_keeps_all_normal_values():
+    rows = [DailySample(day, 8.0 + index * 0.2, 8.0) for index, day in enumerate(_series(8))]
+    kept, rejected = forecast.sanitise_samples(rows)
+    assert len(kept) == len(rows)
+    assert rejected == []
+
+
+# ---------------------------------------------------------------------------
+# Fit window
+# ---------------------------------------------------------------------------
+
+
+def test_fit_window_excludes_today_and_truncates():
+    today = date(2026, 7, 1)
+    rows = [DailySample(today - timedelta(days=offset), 5.0, 8.0) for offset in range(0, 90)]
+    window = forecast.select_fit_window(rows, today=today, days=60)
+    assert len(window) == 60
+    assert all(sample.day < today for sample in window)
+    assert window[0].day == today - timedelta(days=60)
+    assert window[-1].day == today - timedelta(days=1)
+    assert window == sorted(window, key=lambda sample: sample.day)
+
+
+# ---------------------------------------------------------------------------
+# Model fit
+# ---------------------------------------------------------------------------
+
+
+def _synthetic_days(days=60, *, intercept=2.0, slope=1.5, noise=0.0):
+    rows = []
+    for index, day in enumerate(_series(days)):
+        mean_temp = 2.0 + (index % 12)  # 2..13 °C, all below the 15.5 °C base
+        kwh = intercept + slope * forecast.heating_degree_days(mean_temp)
+        if noise:
+            kwh += (index % 2) * noise
+        rows.append(DailySample(day, kwh, mean_temp))
+    return rows
+
+
+def test_fit_detects_weather_sensitivity():
+    rows = _synthetic_days()
+    fit = forecast.fit_daily_model(rows)
+    assert fit.weather_sensitive is True
+    assert fit.slope == pytest.approx(1.5, rel=0.02)
+    assert fit.r2 > 0.99
+    assert fit.days_used == len(rows)
+    assert fit.predict(2.0) > fit.predict(12.0)
+
+
+def test_fit_ignores_weather_when_item_is_not_weather_dependent():
+    rows = _synthetic_days()
+    fit = forecast.fit_daily_model(rows, weather_sensitive=False)
+    assert fit.weather_sensitive is False
+    assert fit.slope == 0.0
+    assert fit.days_used == len(rows)
+    # A flat mean model predicts the same value at every temperature.
+    assert fit.predict(2.0) == pytest.approx(fit.predict(12.0))
+    assert fit.predict(2.0) == pytest.approx(fit.mean_kwh)
+
+
+def test_fit_non_weather_keeps_samples_without_temperature():
+    rows = _daily_samples(10) + [DailySample(date(2026, 7, 1), 4.0, None)]
+    fit = forecast.fit_daily_model(rows, weather_sensitive=False)
+    assert fit.days_used == len(rows)
+
+
+def test_fit_falls_back_to_mean_without_weather_signal():
+    rows = [DailySample(day, 4.0 + (index % 3) * 0.1, 2.0 + index % 12) for index, day in enumerate(_series(40))]
+    fit = forecast.fit_daily_model(rows)
+    assert fit.weather_sensitive is False
+    assert fit.slope == 0.0
+    assert fit.predict(0.0) == pytest.approx(fit.intercept)
+    assert fit.predict(14.0) == pytest.approx(fit.intercept)
+
+
+def test_fit_requires_enough_days():
+    rows = _synthetic_days(days=4)
+    fit = forecast.fit_daily_model(rows)
+    assert fit.weather_sensitive is False
+    assert fit.days_used == 4
+    assert fit.slope == 0.0
+
+
+def test_fit_ignores_samples_without_temperature():
+    rows = _synthetic_days()
+    rows.append(DailySample(date(2026, 8, 1), 99.0, None))
+    fit = forecast.fit_daily_model(rows)
+    assert fit.days_used == 60
+
+
+def test_fit_with_no_samples_is_safe():
+    fit = forecast.fit_daily_model([])
+    assert fit.days_used == 0
+    assert fit.predict(3.0) == 0.0
+
+
+def test_fit_predict_never_negative():
+    fit = forecast.FitResult(slope=5.0, intercept=-4.0, r2=0.9, mae=0.1, days_used=60, mean_kwh=2.0, weather_sensitive=True)
+    assert fit.predict(15.5) == 0.0  # HDD 0 -> -4 clamped
+
+
+# ---------------------------------------------------------------------------
+# Bias correction
+# ---------------------------------------------------------------------------
+
+
+def test_bias_needs_agreement():
+    base = date(2026, 6, 1)
+    agreeing = [(base + timedelta(days=index), 12.0, 10.0) for index in range(5)]
+    assert forecast.compute_bias(agreeing, mean_kwh=10.0) == pytest.approx(2.0)
+
+    mixed = [
+        (base + timedelta(days=0), 12.0, 10.0),
+        (base + timedelta(days=1), 8.0, 10.0),
+        (base + timedelta(days=2), 12.0, 10.0),
+    ]
+    assert forecast.compute_bias(mixed, mean_kwh=10.0) == 0.0
+
+
+def test_bias_is_capped():
+    base = date(2026, 6, 1)
+    history = [(base + timedelta(days=index), 100.0, 10.0) for index in range(5)]
+    bias = forecast.compute_bias(history, mean_kwh=10.0)
+    assert bias == pytest.approx(max(0.25, 10.0 * forecast.MAX_BIAS_FRACTION))
+
+
+def test_bias_ignores_stale_days():
+    base = date(2026, 6, 1)
+    history = [(base + timedelta(days=index), 12.0, 10.0) for index in range(10)]
+    # Only the last window (5 days) counts, still agreeing.
+    assert forecast.compute_bias(history, mean_kwh=10.0) > 0
+
+
+# ---------------------------------------------------------------------------
+# Forecast series
+# ---------------------------------------------------------------------------
+
+
+def test_forecast_series_clamps_and_rounds():
+    fit = forecast.FitResult(slope=1.0, intercept=5.0, r2=0.8, mae=0.1, days_used=60, mean_kwh=8.0, weather_sensitive=True)
+    days = [(date(2026, 7, 1), 5.0), (date(2026, 7, 2), 20.0)]
+    series = forecast.forecast_series(fit, days, bias=0.5)
+    # HDD(5) = 10.5 -> 5 + 10.5 + 0.5 = 16.0 ; HDD(20) = 0 -> 5 + 0 + 0.5 = 5.5
+    assert series == [16.0, 5.5]
+
+
+def test_forecast_series_never_negative_with_bias():
+    fit = forecast.FitResult(slope=0.0, intercept=1.0, r2=0.0, mae=0.0, days_used=10, mean_kwh=1.0, weather_sensitive=False)
+    series = forecast.forecast_series(fit, [(date(2026, 7, 1), 5.0)], bias=-5.0)
+    assert series == [0.0]
+
+
+# ---------------------------------------------------------------------------
+# Manager payload assembly
+# ---------------------------------------------------------------------------
+
+
+def _runtime_with_weather():
+    runtime = make_runtime()
+    today = runtime.hass.states  # touch the fixture so the helper is obviously used
+    assert today is not None
+    return runtime
+
+
+def _items(*rows):
+    """Build forecast items shaped like ``power_forecast_items`` output."""
+    if not rows:
+        rows = (
+            ("left_ac", "Left AC", True),
+            ("right_ac", "Right AC", True),
+            ("unifi", "UniFi", False),
+            ("washing_machine", "Washing machine", False),
+            ("dryer", "Dryer", False),
+        )
+    return [
+        {
+            "key": key,
+            "label": label,
+            "entity_id": f"sensor.{key}",
+            "weather_dependent": weather,
+        }
+        for key, label, weather in rows
+    ]
+
+
+def _daily_samples(days=60, base=date(2026, 7, 18)):
+    return [
+        DailySample(base - timedelta(days=offset), 5.0 + (offset % 5), 5.0 + (offset % 10))
+        for offset in range(1, days + 1)
+    ]
+
+
+def test_build_power_forecast_payload_shape():
+    runtime = _runtime_with_weather()
+    # The manager uses ha_now(); the fake clock is 2026-07-18.
+    fake_today = date(2026, 7, 18)
+    items = _items()
+    samples = {item["key"]: _daily_samples() for item in items}
+    weather = [
+        (fake_today + timedelta(days=offset), 4.0 + offset, "sunny" if offset % 2 else "rainy")
+        for offset in range(7)
+    ]
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    assert payload["status"] == "ok"
+    assert len(payload["daily"]) == 7
+    assert len(payload["devices"]) == 5
+    assert payload["fit_days"] == 60
+    assert payload["today"]["date"] == fake_today.isoformat()
+    assert payload["tomorrow"]["date"] == (fake_today + timedelta(days=1)).isoformat()
+    assert set(payload["totals"]) == {item["key"] for item in items}
+    assert payload["week_total"] == pytest.approx(
+        sum(payload["totals"].values()), abs=0.01
+    )
+    assert all(math.isfinite(value) and value >= 0 for value in payload["totals"].values())
+    for row in payload["daily"]:
+        assert set(row["devices"]) == {item["key"] for item in items}
+        assert row["total"] == pytest.approx(sum(row["devices"].values()), abs=0.01)
+    for device in payload["devices"]:
+        assert device["days_used"] == 60
+        assert device["label"]
+    assert payload["temperature_entity"] == runtime.power_forecast_temperature_entity()
+
+
+def test_build_power_forecast_without_weather_reports_no_weather():
+    runtime = _runtime_with_weather()
+    payload = runtime.build_power_forecast(_items(), {}, [])
+    assert payload["status"] == "no_weather"
+    assert payload["daily"] == []
+    assert payload["errors"]
+
+
+def test_build_power_forecast_without_history_reports_insufficient():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items()
+    weather = [(fake_today + timedelta(days=offset), 6.0, "cloudy") for offset in range(7)]
+    payload = runtime.build_power_forecast(items, {item["key"]: [] for item in items}, weather)
+    assert payload["status"] == "insufficient_history"
+    assert payload["errors"]
+
+
+def test_build_power_forecast_dynamic_items_and_weather_flags():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    # Two items only: one weather dependent, one flat.
+    items = _items(("hall_heater", "Hall heater", True), ("server", "Server", False))
+    items[1]["entity_id"] = "sensor.server_power"
+    # Weather-dependent history has a clear temperature slope; the flat item
+    # does not, and its own history is a constant 1.5 kWh a day.
+    heater_rows = [
+        DailySample(
+            fake_today - timedelta(days=offset),
+            2.0 + 1.5 * forecast.heating_degree_days(2.0 + (offset % 12)),
+            2.0 + (offset % 12),
+        )
+        for offset in range(1, 61)
+    ]
+    samples = {
+        "hall_heater": heater_rows,
+        "server": [
+            DailySample(fake_today - timedelta(days=offset), 1.5, 5.0 + (offset % 10))
+            for offset in range(1, 61)
+        ],
+    }
+    weather = [
+        (fake_today + timedelta(days=offset), 4.0 + offset, "sunny")
+        for offset in range(7)
+    ]
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    assert [device["key"] for device in payload["devices"]] == ["hall_heater", "server"]
+    assert payload["devices"][0]["weather_dependent"] is True
+    assert payload["devices"][0]["weather_sensitive"] is True
+    assert payload["devices"][1]["weather_dependent"] is False
+    # A non-weather item never regresses, even though its history has a slope
+    # opportunity: it is the flat mean.
+    assert payload["devices"][1]["weather_sensitive"] is False
+    assert payload["devices"][1]["slope"] == 0.0
+    assert payload["totals"]["server"] == pytest.approx(10.5, abs=0.1)
+    # Colder forecast days use more for the heater, fewer for the server flat line.
+    cold_total = next(
+        row["devices"]["hall_heater"] for row in payload["daily"] if row["date"] == fake_today.isoformat()
+    )
+    warm_total = next(
+        row["devices"]["hall_heater"]
+        for row in payload["daily"]
+        if row["mean_temp"] is not None and row["mean_temp"] >= 10.0
+    )
+    assert cold_total > warm_total
+
+
+def test_build_power_forecast_uses_custom_labels_and_entities():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = [{"key": "custom", "label": "Custom load", "entity_id": "sensor.custom_power", "weather_dependent": False}]
+    samples = {"custom": _daily_samples()}
+    weather = [(fake_today, 8.0, "sunny")]
+    payload = runtime.build_power_forecast(items, samples, weather)
+    assert payload["devices"][0]["label"] == "Custom load"
+    assert payload["devices"][0]["energy_entity"] == "sensor.custom_power"
+    assert payload["devices"][0]["power_entity"] == "sensor.custom_power"
+    assert payload["devices"][0]["source_entity"] == "sensor.custom_power"
+
+
+def test_statistic_daily_kwh_prefers_change_then_power_mean():
+    runtime = _runtime_with_weather()
+    # An energy meter exposes a cumulative daily change.
+    assert runtime._statistic_daily_kwh({"change": 4.2, "mean": 10.0}) == pytest.approx(4.2)
+    # A power sensor has only the mean; it is integrated over 24 hours.
+    assert runtime._statistic_daily_kwh({"mean": 1000.0}) == pytest.approx(24.0)
+    assert runtime._statistic_daily_kwh({"mean": 500.0}) == pytest.approx(12.0)
+    # A zero-mean power day is a real 0 kWh day, not a rejection.
+    assert runtime._statistic_daily_kwh({"mean": 0.0}) == pytest.approx(0.0)
+    assert runtime._statistic_daily_kwh({}) is None
+    assert runtime._statistic_daily_kwh({"mean": float("nan")}) is None
+
+
+def test_power_forecast_items_follow_power_flow_home_rows():
+    runtime = _runtime_with_weather()
+    display = entity_map.power_flow_display()
+    original = copy.deepcopy(display.get("node_detail_layout"))
+    try:
+        display["node_detail_layout"] = {
+            "home": [
+                {"builtin": "home_energy"},
+                {"label": "Left AC", "entity": "sensor.left_power", "format": "num", "weather_dependent": True},
+                {"label": "Shed", "entity": "sensor.shed_power", "format": "num"},
+                # Duplicate entities are ignored; blank entities are skipped.
+                {"label": "Left AC again", "entity": "sensor.left_power", "format": "num"},
+                {"label": "Blank", "entity": "", "format": "num"},
+            ]
+        }
+        with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+            items = runtime.power_forecast_items()
+        assert [item["key"] for item in items] == ["left_ac", "shed"]
+        assert [item["label"] for item in items] == ["Left AC", "Shed"]
+        assert items[0]["weather_dependent"] is True
+        assert items[1]["weather_dependent"] is False
+    finally:
+        display["node_detail_layout"] = original
+
+
+def test_weather_forecast_rows_parse_dates_and_means():
+    runtime = _runtime_with_weather()
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0, "condition": "sunny"},
+        {"datetime": "2026-07-19T00:00:00+00:00", "temperature": 18.0, "templow": 12.0, "condition": "rainy"},
+    ]
+    rows = runtime.power_forecast_weather_days
+    assert len(rows) == 2
+    assert rows[0][0] == date(2026, 7, 18)
+    assert rows[0][1] == pytest.approx(15.0)
+    assert rows[1][2] == "rainy"

@@ -1,6 +1,6 @@
-# Deye Energy 0.8.1.15 — installation and upgrade
+# Deye Energy 0.8.2.0 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.1.15.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.2.0.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.0
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.1.15`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.2.0`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,7 +74,20 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.1.15`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.2.0`.
+
+**0.8.2.0 behavior update — seven-day appliance power forecast.**
+The integration now publishes `sensor.deye_energy_power_forecast_today`,
+`sensor.deye_energy_power_forecast_tomorrow` and
+`sensor.deye_energy_power_forecast_7_days`, and adds the
+`custom:deye-energy-forecast-card`. The forecast uses the custom rows in the
+Power Flow **Home** node: each row has a **Weather dependent** checkbox, ticked
+rows are regressed against heating degree days and projected with the daily
+OpenMeteo forecast from `weather.home`, while unticked rows use their own recent
+usage mean. The history temperature probe is set under Power Flow → General
+(default `sensor.apollo_temp_1_95d600_temperature_probe`). The first values
+appear after the Recorder has daily statistics and the weather forecast has been
+fetched; allow a full update cycle after restart.
 
 **0.8.1.15 behavior update — graphs, inverter labels and mobile Power Flow.**
 Deye Energy Graphs now offers a `5min` range ahead of `1h/6h/24h/7d/30d/1y`

@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.1.15**.
+Assistant integration as of version **0.8.2.0**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -25,7 +25,10 @@ Deye Energy combines:
 - Octopus-style buy/sell tariff handling;
 - Solcast forecast ingestion and energy-history tracking;
 - trigger logs, diagnostics and safety fallbacks;
-- five Lovelace cards for control, graphs, power flow and inverter setup.
+- a seven-day appliance power forecast fitted to Recorder history and the
+  weather forecast;
+- six Lovelace cards for control, graphs, power flow, forecast and inverter
+  setup.
 
 The integration exposes six Home Assistant platforms:
 
@@ -75,7 +78,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.1.15
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.0
       type: module
 ```
 
@@ -278,7 +281,9 @@ The manager tick:
 
 - updates sold energy;
 - updates Solcast history and energy samples;
-- updates weather hourly;
+- updates weather hourly and refits the appliance power forecast whenever the
+  cached daily weather forecast changes (a forced refit follows every weather
+  refresh);
 - reconciles TOU state;
 - refreshes tariffs;
 - syncs inverter datetime when required;
@@ -459,6 +464,54 @@ Environment and tariff sensors include:
 - `daily_pv_production`
 - `weather_forecast`
 - `tariff_status`
+
+Power forecast sensors include:
+
+- `power_forecast_today` — `sensor.deye_energy_power_forecast_today`, kWh;
+- `power_forecast_tomorrow` — `sensor.deye_energy_power_forecast_tomorrow`,
+  kWh;
+- `power_forecast_7_days` — `sensor.deye_energy_power_forecast_7_days`, kWh.
+
+The forecast items are exactly the custom rows in the Power Flow **Home** node,
+so adding, renaming, reordering or removing a Home row redefines the forecast.
+Each Home row carries a **Weather dependent** checkbox:
+
+- ticked rows are fitted as `a + b × HDD` with
+  `HDD = max(0, 15.5 °C − daily mean temperature)`, using the slope only when
+  it is positive and R² clears 0.25, otherwise falling back to the window mean;
+- unticked rows are never regressed; they are forecast from their own recent
+  usage mean, so a load with no real weather response is not over-fitted.
+
+The model fits the last 60 complete days of daily Recorder statistics. A
+capped, recency-weighted residual correction absorbs drift, and predictions are
+clamped at zero. The history temperature probe is configured under Power Flow →
+General (default `sensor.apollo_temp_1_95d600_temperature_probe`); future days
+use the daily `weather.home` forecast.
+
+A Home row may point at a power sensor or an energy meter. A daily energy value
+is read from the meter's `change` when it exists, otherwise from the power
+sensor's daily `mean` integrated over 24 hours (`mean W × 24 / 1000`). Both were
+verified to agree within about 1 % for the air-conditioning circuits.
+
+Daily values are sanitised before fitting: non-positive or non-finite changes,
+rows without a temperature (for weather-dependent items) and outliers beyond a
+modified z-score of 3.5 with a ratio guard are dropped, so a meter reset cannot
+skew the fit.
+
+Forecast values are `unknown` until the first successful publication. The
+sensors carry their payload as unrecorded attributes:
+
+- today/tomorrow: `status`, `generated_at`, `weather_entity`,
+  `temperature_entity`, `fit_days`, `row` (the day's date, condition, mean
+  temperature, total and per-item values), `devices` and `errors`;
+- next 7 days: the same metadata plus `fit_start`, `fit_end`, the full `daily`
+  list, `totals`, `week_total`, `devices` and `errors`.
+
+`status` is one of `ok`, `no_weather` (no daily forecast, or one without
+temperatures), `insufficient_history` (no usable statistics) or `error`. Each
+`devices` entry reports `key`, `label`, `entity`, `weather_dependent`, `slope`,
+`intercept`, `r2`, `mae`, `days_used`, `mean_kwh`, `weather_sensitive`,
+`bias_kwh`, `fit_window_days`, `rejected_days` and the first few rejected days.
 
 Optional detail sensors include PV string, battery, grid phase, load phase,
 daily energy and inverter temperature sensors.
@@ -900,6 +953,25 @@ Power Flow display configuration supports:
 
 See section 14.
 
+### 16.6 Forecast card
+
+`custom:deye-energy-forecast-card` visualises the three power forecast sensors.
+
+Features:
+
+- one stacked daily bar segment per Power Flow Home item, with a colour per item;
+- daily mean-temperature overlay derived from the weather forecast high/low;
+- today, tomorrow and next-7-day headline pills;
+- per-item 7-day totals with fit quality (`R²` for weather-fitted items,
+  `usage mean` for items not marked weather dependent, `flat mean` otherwise);
+- the configured weather entity and history temperature probe in the subtitle;
+- refit/no-weather/error banner and an unavailable state before the first
+  publication;
+- card options `entity`, `today_entity`, `tomorrow_entity` and `title`;
+- default entities `sensor.deye_energy_power_forecast_7_days`,
+  `sensor.deye_energy_power_forecast_today` and
+  `sensor.deye_energy_power_forecast_tomorrow`.
+
 ---
 
 ## 17. Power Flow and Graph display configuration
@@ -925,10 +997,10 @@ Assistant restart after the backend service saves the override.
 
 ## 18. Tests and validation
 
-The repository contains 77 test files:
+The repository contains 79 test files:
 
-- 39 Python tests;
-- 38 JavaScript tests.
+- 40 Python tests;
+- 39 JavaScript tests.
 
 Documented commands:
 
@@ -940,8 +1012,12 @@ for file in tests/*.js; do node "$file"; done
 The project validation set used during recent releases also includes:
 
 ```bash
-node --input-type=module --check < custom_components/deye_energy/www/deye-energy-card.js
+node --check custom_components/deye_energy/www/*.js
+node --check www/*.js
 PYTHONPATH=/data/v2/cache/opencode/pylibs python3 -m pytest tests -q
+for f in custom_components/deye_energy/www/*.js; do
+  cmp -s "$f" "www/$(basename "$f")" || echo "mirror diff: $f"
+done
 git diff --check
 ```
 
@@ -970,12 +1046,34 @@ Test areas include:
   left/right link endpoints, angles and glow-ball spacing, and the mobile
   period row (transform/inset reset, inner padding, both layouts);
 - Inverter Configuration labels, including the `Inverter config` heading,
-  the `Load limit` field and the `Apply to Inverter` button.
+  the `Load limit` field and the `Apply to Inverter` button;
+- seven-day power forecast, including heating degree days, fit-window
+  selection, daily sanitisation and outlier rejection, the slope/R² gate and
+  flat-mean fallback, bias correction, zero clamping, payload assembly,
+  unrecorded sensor attributes and the card's stacked bars, temperature
+  overlay, pills and error/unavailable states.
 
 ---
 
 ## 19. Known limitations and documentation notes
 
+- The power forecast reads daily long-term statistics for the Power Flow Home
+  items. An item needs several complete days before it fits anything useful;
+  with none it reports `insufficient_history` and the sensors stay `unknown`.
+  Until Home rows exist, the bundled five-item fallback (Left AC, Right AC,
+  UniFi, washing machine, dryer) is used.
+- Recorder daily statistics only finalise after the day closes, so the newest
+  sample is normally yesterday and today's partial use is not part of the fit.
+  The forecast also needs `weather.home` to supply daily `temperature` and
+  `templow` values; without them it reports `no_weather`.
+- Weather compensation applies only to ticked Home items. The history
+  temperature probe must have daily Recorder statistics; if it has none the
+  fitted slope cannot be learned and the item falls back to its flat mean.
+- Forecast accuracy depends on the fitted history. Loads that show no real
+  temperature response should be left unticked, and the residual correction is
+  capped, so large one-off appliance days are smoothed rather than predicted.
+- Forecast values are planning estimates. They are not wired into control
+  decisions and cannot block or trigger an inverter write.
 - The Graphs card asks Recorder for raw history over the selected window. Very
   short windows (including `5min`) can look sparse when the recorder commit
   interval is longer than the sensor update interval; this is a Recorder

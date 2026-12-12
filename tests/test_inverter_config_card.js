@@ -548,6 +548,91 @@ function testPowerFlowDetailReorderAndRemove() {
   assert.deepEqual(card.powerFlowDraft().node_detail_layout.pv, [{ builtin: "pv_energy" }]);
 }
 
+function withHomePowerFlowState(card) {
+  const display = {
+    schema_version: 1,
+    entities: { forecast_temperature: "sensor.probe" },
+    sensor_groups: [
+      { key: "home", label: "Home", sensors: [{ key: "home_power", label: "Home power" }] },
+    ],
+    node_detail_keys: ["home"],
+    node_details: {
+      home: [{ label: "Left AC", entity: "sensor.left_power", format: "num" }],
+    },
+    node_detail_layout: {
+      home: [
+        { label: "Left AC", entity: "sensor.left_power", format: "num", weather_dependent: true },
+        { label: "Shed", entity: "sensor.shed_power", format: "num" },
+      ],
+    },
+    chip_rows: { summary: [] },
+    formats: ["w", "num"],
+    chip_kinds: ["bolt"],
+  };
+  card._hass.states["sensor.test_dashboard_state"] = {
+    state: "ready",
+    attributes: { power_flow_display: display },
+  };
+  card._hass.states["sensor.probe"] = {
+    state: "5.5",
+    attributes: { unit_of_measurement: "°C" },
+  };
+  card._hass.services.deye_energy.save_power_flow_display = {};
+  return display;
+}
+
+function testPowerFlowHomeWeatherCheckboxAndTemperaturePicker() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  const html = renderHtml(card);
+  assert.match(html, /data-pf-detail="home:0:weather_dependent"/);
+  assert.match(html, /data-pf-detail="home:0:weather_dependent" checked/);
+  assert.match(html, /data-pf-detail="home:1:weather_dependent"/);
+  assert.doesNotMatch(html, /data-pf-detail="home:1:weather_dependent" checked/);
+  assert.match(html, /Weather dependent/);
+  assert.match(html, /regresses only ticked items/);
+
+  card._powerFlowSubTab = "general";
+  const general = renderHtml(card);
+  assert.match(general, /Forecast temperature/);
+  assert.match(general, /data-pf-entity="forecast_temperature"/);
+  assert.match(general, /value="sensor.probe"/);
+}
+
+async function testPowerFlowSavePreservesWeatherFlagAndProbe() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  renderHtml(card);
+  const draft = card.powerFlowDraft();
+  draft.node_detail_layout.home[1].weather_dependent = true;
+  draft.entities.forecast_temperature = "sensor.new_probe";
+  card._powerFlowDraftDirty = true;
+  setServiceResponses(card, {
+    save_power_flow_display: () => ({
+      schema_version: 1,
+      entities: { forecast_temperature: "sensor.new_probe" },
+      node_details: {},
+      node_detail_layout: draft.node_detail_layout,
+      chip_rows: draft.chip_rows,
+    }),
+  });
+  await card.savePowerFlowDisplay();
+  const call = card._serviceCalls.find(
+    (args) => args[0] === "deye_energy" && args[1] === "save_power_flow_display"
+  );
+  assert.ok(call, "save service must be called");
+  const payload = JSON.parse(call[2].data);
+  assert.equal(payload.entities.forecast_temperature, "sensor.new_probe");
+  assert.equal(payload.node_detail_layout.home[0].weather_dependent, true);
+  assert.equal(payload.node_detail_layout.home[1].weather_dependent, true);
+  assert.equal(payload.node_details.home[0].weather_dependent, true);
+  assert.equal(payload.node_details.home[1].weather_dependent, true);
+}
+
 function testGraphConfigTabRendersAndSaves() {
   const card = makeCard();
   card._hass.states["sensor.test_dashboard_state"] = {
@@ -731,6 +816,8 @@ module.exports = async function run() {
   testPowerFlowTabRendersGroupsAndControls();
   await testPowerFlowSaveSendsDraftPayload();
   testPowerFlowDetailReorderAndRemove();
+  testPowerFlowHomeWeatherCheckboxAndTemperaturePicker();
+  await testPowerFlowSavePreservesWeatherFlagAndProbe();
   await testRenderKeepsFocusedTextField();
   await testRenderKeepsFocusedDropdown();
   await testFocusMovesBetweenFieldsWithoutRender();
@@ -738,7 +825,7 @@ module.exports = async function run() {
   testGraphConfigTabRendersAndSaves();
   await testGraphConfigSaveSendsPayload();
   testTabPaletteUsesBlueTopAndAmberLevelTwo();
-  console.log("inverter config card: 22 checks passed");
+  console.log("inverter config card: 24 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

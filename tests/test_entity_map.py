@@ -263,7 +263,8 @@ class EntityMapCatalogueTests(unittest.TestCase):
     def test_power_flow_defaults_and_effective_merge(self):
         defaults = entity_map.power_flow_display()
         self.assertEqual(defaults["schema_version"], 1)
-        self.assertEqual(len(defaults["entities"]), 26)
+        self.assertEqual(len(defaults["entities"]), 27)
+        self.assertTrue(defaults["entities"].get("forecast_temperature"))
         self.assertEqual(
             [group["key"] for group in defaults["sensor_groups"]],
             [
@@ -454,6 +455,53 @@ class EntityMapCatalogueTests(unittest.TestCase):
             self.assertEqual(
                 saved["power_flow"]["node_detail_layout"]["grid"],
                 [{"builtin": "grid_export"}],
+            )
+
+    def test_power_flow_weather_dependent_flag_round_trip(self):
+        payload = entity_map.validate_power_flow_payload({
+            "node_detail_layout": {
+                "home": [
+                    {"label": "Left AC", "entity": "sensor.left", "format": "num", "weather_dependent": True},
+                    {"label": "Shed", "entity": "sensor.shed", "format": "num", "weather_dependent": False},
+                ]
+            },
+            "node_details": {
+                "home": [
+                    {"label": "Left AC", "entity": "sensor.left", "format": "num", "weather_dependent": True},
+                ]
+            },
+        })
+        self.assertIs(payload["node_detail_layout"]["home"][0]["weather_dependent"], True)
+        self.assertIs(payload["node_detail_layout"]["home"][1]["weather_dependent"], False)
+        self.assertIs(payload["node_details"]["home"][0]["weather_dependent"], True)
+
+        for bad in (
+            {"node_detail_layout": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "weather_dependent": "yes"}]}},
+            {"node_details": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "weather_dependent": 1}]}},
+            {"node_detail_layout": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "weather": True}]}},
+        ):
+            with self.assertRaises(ValueError):
+                entity_map.validate_power_flow_payload(bad)
+
+        with tempfile.TemporaryDirectory(prefix="deye_power_flow_weather_") as tmp:
+            entity_map.configure(tmp)
+            result = entity_map.save_power_flow_display({
+                "node_detail_layout": {
+                    "home": [
+                        {"label": "Left AC", "entity": "sensor.left", "format": "num", "weather_dependent": True},
+                    ]
+                }
+            })
+            self.assertIs(
+                result["node_detail_layout"]["home"][0]["weather_dependent"],
+                True,
+            )
+            path = entity_map.power_flow_override_path()
+            assert path is not None
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertIs(
+                saved["power_flow"]["node_detail_layout"]["home"][0]["weather_dependent"],
+                True,
             )
 
     def test_validate_graphs_payload_rejects_bad_entity(self):

@@ -15,6 +15,7 @@ def _read_all_card_sources():
         "custom_components/deye_energy/www/deye-energy-trigger-logs-card.js",
         "custom_components/deye_energy/www/deye-energy-graphs-card.js",
         "custom_components/deye_energy/www/deye-energy-power-flow-card.js",
+        "custom_components/deye_energy/www/deye-energy-forecast-card.js",
     ]
     return "\n".join((root / f).read_text(encoding="utf-8") for f in files)
 
@@ -191,7 +192,7 @@ class ProfileHelperEntityContractTests(unittest.TestCase):
 
     def test_card_js_copy_matches_www_root(self):
         """The Lovelace card must be byte-identical in both delivery locations."""
-        for f in ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js"]:
+        for f in ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js","deye-energy-forecast-card.js"]:
             component_copy = ROOT / "custom_components" / "deye_energy" / "www" / f
             root_copy = ROOT / "www" / f
             self.assertEqual(component_copy.read_bytes(), root_copy.read_bytes(), f)

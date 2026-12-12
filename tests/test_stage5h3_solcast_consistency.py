@@ -25,6 +25,7 @@ def _read_all_card_sources():
         "custom_components/deye_energy/www/deye-energy-trigger-logs-card.js",
         "custom_components/deye_energy/www/deye-energy-graphs-card.js",
         "custom_components/deye_energy/www/deye-energy-power-flow-card.js",
+        "custom_components/deye_energy/www/deye-energy-forecast-card.js",
     ]
     return "\n".join((root / f).read_text(encoding="utf-8") for f in files)
 
