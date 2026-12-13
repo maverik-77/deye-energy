@@ -187,6 +187,17 @@ const weekState = {
     devices,
     totals: { left_ac: 54.2, right_ac: 38.5, unifi: 2.8, washer: 4.2, dryer: 13.2 },
     week_total: 82.7,
+    yesterday: {
+      date: "2026-12-10",
+      total: 17.9,
+      devices: { left_ac: 9.8, right_ac: 5.2, unifi: 0.4, washer: 0.6, dryer: 1.9 },
+      forecast: {
+        devices: { left_ac: 8.0, right_ac: 4.6, unifi: 0.3, washer: 0.6, dryer: 1.7 },
+        total: 15.2,
+        complete: true,
+        temperature: 4.7,
+      },
+    },
     errors: [],
   },
 };
@@ -207,6 +218,11 @@ check(payload.devices.length === 5, "payload device length");
 check(payload.week_total === 82.7, "payload week total");
 check(payload.today_total === 12.5, "payload today total");
 check(payload.tomorrow_total === 12.0, "payload tomorrow total");
+check(payload.yesterday && payload.yesterday.total === 17.9, "payload yesterday actual total");
+check(
+  payload.yesterday.forecast && payload.yesterday.forecast.total === 15.2,
+  "payload yesterday hindcast total"
+);
 check(payload.errors.length === 0, "payload errors");
 
 // --- Value formatting ------------------------------------------------------
@@ -220,9 +236,42 @@ check(svg.includes("<svg"), "chart must render an svg");
 check((svg.match(/<rect /g) || []).length >= 30, "chart must stack a bar segment per device per day");
 check(svg.includes("<circle"), "chart must draw the temperature markers");
 check(svg.includes("<polyline"), "chart must connect temperature markers");
-check(svg.includes("Left AC: 8.40 kWh") || svg.includes("Left AC: 8.40 kWh"), "chart must expose a device tooltip");
+check(svg.includes('<g class="fc-cursor"'), "chart must provide a hover crosshair");
+check(svg.includes('class="fc-tip"'), "chart must provide a hover tooltip");
+check(svg.includes('id="fc-dots-0"') && svg.includes("fill=\"url(#fc-dots-0)\""), "yesterday must use its dot pattern");
+check(svg.includes("fc-value-actual"), "yesterday's total must use the actual styling");
+check(svg.includes(">Yest<"), "yesterday must be labelled as the actual column");
+const model = card._chartModel;
+check(model && model.rows.length === 8, "chart model must add yesterday to the seven forecast days");
+const yesterdayRow = model.rows[0];
+check(yesterdayRow.actual === true && yesterdayRow.total === 17.9, "first chart row must be yesterday's actual");
+check(
+  yesterdayRow.values.some((item) => item.label === "Left AC" && item.value === 9.8),
+  "yesterday tooltip values must be the recorded per-item actuals"
+);
+check(
+  model.rows[1].values.some((item) => item.label === "Left AC" && item.value === 8.4),
+  "forecast rows must expose per-item values for the tooltip"
+);
+check(model.rows[1].temp !== null, "forecast rows must expose a mean temperature for the crosshair");
+check(model.rows[0].temp === null, "yesterday has no recorded mean temperature");
 check(!svg.includes("NaN"), "chart must not emit NaN");
 check(!svg.includes("undefined"), "chart must not emit undefined");
+
+// Today's column pulses; the pattern and model follow a forecast dated today.
+const todayPayload = {
+  ...payload,
+  daily: [
+    { ...payload.daily[0], date: card._todayIso() },
+    ...payload.daily.slice(1),
+  ],
+};
+const todaySvg = card._chart(todayPayload);
+check(todaySvg.includes('class="fc-bar-today"'), "today's bars must pulse");
+check(
+  card._chart({ ...payload, yesterday: null }).includes("fc-bar-today"),
+  "the pulse must follow the forecast day, not the yesterday column"
+);
 
 // Missing temperature breaks the line instead of inventing a value.
 check(svg.includes("polyline"), "temperature polyline must still render around the gap");
@@ -232,6 +281,7 @@ const legend = card._legend(payload);
 check(legend.includes("Left AC"), "legend must list each device");
 check(legend.includes("usage mean"), "items not marked weather dependent read usage mean");
 check(legend.includes("R² 0.71"), "sensitive devices must show R²");
+check(legend.includes("Yest. 9.8 kWh"), "legend must show each item's yesterday actual");
 check(legend.includes("&lt;AC&gt;"), "legend must escape device labels");
 
 const flatLegend = card._legend({
@@ -239,9 +289,102 @@ const flatLegend = card._legend({
   totals: { x: 1 },
 });
 check(flatLegend.includes("flat mean"), "weather items without a signal must read flat mean");
+check(flatLegend.includes("Yest. –"), "items without a recorded yesterday show a dash");
 
 const emptyLegend = card._legend({ devices: [], totals: {} });
 check(emptyLegend.includes("No forecast devices"), "empty legend message");
+
+// --- Yesterday versus forecast --------------------------------------------
+const comparison = card._yesterdayComparison(payload);
+check(comparison, "yesterday comparison must parse");
+check(Math.abs(comparison.forecast - 15.2) < 1e-9, "comparison reads the hindcast total");
+check(Math.abs(comparison.diff - 2.7) < 1e-9, "comparison difference");
+check(comparison.higher === true && comparison.within === false, "actual was higher");
+check(Math.abs(comparison.pct - 17.763) < 0.01, "comparison percentage");
+check(card._tolerance(15.2) === 1.52, "tolerance follows a tenth of the forecast");
+check(card._tolerance(1) === 0.5, "tolerance has a half kWh floor");
+check(card._deltaText(comparison) === "2.70 kWh higher (18%)", "delta phrasing");
+
+const actualPill = card._yesterdayPill(payload);
+check(actualPill.includes("fc-pill-button"), "yesterday pill must be clickable");
+check(actualPill.includes('aria-haspopup="dialog"'), "yesterday pill announces the overlay");
+check(
+  actualPill.includes("recorded actual · forecast 15.20 kWh"),
+  "yesterday pill must show what was forecast"
+);
+check(actualPill.includes("2.70 kWh higher (18%)"), "yesterday pill must compare with the forecast");
+check(actualPill.includes("fc-delta-high"), "a higher actual must use the higher tone");
+check(actualPill.includes("View device detail"), "yesterday pill must offer the detail overlay");
+
+const closePayload = {
+  ...payload,
+  yesterday: {
+    ...payload.yesterday,
+    forecast: { ...payload.yesterday.forecast, total: 17.7 },
+  },
+};
+const closeComparison = card._yesterdayComparison(closePayload);
+check(closeComparison.within === true, "a small difference is in line with forecast");
+check(card._deltaText(closeComparison) === "in line with forecast", "in-line phrasing");
+check(card._yesterdayPill(closePayload).includes("fc-delta-ok"), "in-line pill tone");
+
+const noForecastPayload = {
+  ...payload,
+  yesterday: { ...payload.yesterday, forecast: null },
+};
+check(card._yesterdayComparison(noForecastPayload) === null, "no hindcast means no comparison");
+check(
+  card._yesterdayPill(noForecastPayload).includes("no forecast"),
+  "the pill says when no forecast is available"
+);
+
+const rows = card._yesterdayRows(payload);
+const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
+check(rows.length === 5, "one detail row per item");
+check(byKey.left_ac.status === "Higher" && byKey.left_ac.tone === "high", "over-forecast item is higher");
+check(Math.abs(byKey.left_ac.diff - 1.8) < 1e-9, "per-item difference");
+check(byKey.unifi.status === "On forecast" && byKey.unifi.tone === "ok", "small differences are on forecast");
+check(byKey.dryer.status === "On forecast", "within tolerance items are on forecast");
+check(card._signed(byKey.left_ac.diff) === "+1.80", "signed difference for a higher actual");
+check(card._signed(-0.6) === "-0.60", "signed difference for a lower actual");
+check(card._signed(null) === "–", "missing difference renders a dash");
+
+const noActualRows = card._yesterdayRows({
+  devices: [{ key: "a", label: "A" }],
+  yesterday: { devices: { a: null }, forecast: { devices: { a: 2 } } },
+});
+check(noActualRows[0].status === "No actual" && noActualRows[0].diff === null, "missing actual status");
+
+const orphanRows = card._yesterdayRows({
+  devices: [],
+  yesterday: { devices: { ghost: 1.2 }, forecast: { devices: { ghost: 1.0 } } },
+});
+check(orphanRows.length === 1, "an item no longer configured still gets a row");
+check(orphanRows[0].label === "ghost" && orphanRows[0].tone === "ok", "orphan row fallback label");
+
+const modal = card._yesterdayModal(payload);
+check(modal.includes('role="dialog"') && modal.includes("hidden"), "overlay must be hidden by default");
+check(modal.includes("Yesterday: actual vs forecast"), "overlay title");
+check(modal.includes("10 Dec"), "overlay names yesterday");
+check(modal.includes("mean 4.7 °C"), "overlay shows yesterday's mean temperature");
+check(modal.includes("Left AC") && modal.includes("Higher"), "overlay marks the item above forecast");
+check(
+  modal.includes("Off forecast: Left AC (higher), Right &lt;AC&gt; &amp; &quot;co&quot; (higher)."),
+  "overlay names the items that missed the forecast"
+);
+check(modal.includes("All items") && modal.includes("15.20") && modal.includes("17.90"), "overlay totals");
+check(!modal.includes("undefined"), "overlay must not emit undefined");
+
+check(card._yesterdayModal({ devices: [], yesterday: null }) === "", "no overlay without an actual day");
+check(
+  card
+    ._yesterdayModal({
+      devices: [],
+      yesterday: { devices: { a: 1 }, forecast: null },
+    })
+    .includes("No forecast"),
+  "the overlay flags a missing forecast"
+);
 
 // --- Render ---------------------------------------------------------------
 card._lastSig = "";
@@ -249,6 +392,14 @@ card._render();
 const html = card.innerHTML;
 check(html.includes('data-status="ok"'), "render must expose the status");
 check(html.includes("Today"), "render must show the today pill");
+check(html.includes("Yesterday"), "render must show the yesterday actual pill");
+check(html.includes("recorded actual"), "yesterday pill must be labelled as actual");
+check(html.includes("fc-pill-actual"), "yesterday pill must use the actual style");
+check(html.includes("Forecast") || html.includes("forecast"), "yesterday pill must show the forecast");
+check(html.includes('aria-controls="fc-yesterday-modal"'), "yesterday pill must control the overlay");
+check(html.includes("fc-yesterday-modal"), "render must include the device detail overlay");
+check(html.includes("Yesterday: actual vs forecast"), "render must include the overlay table");
+check(html.includes(">Item<"), "overlay must list the items");
 check(html.includes("Tomorrow"), "render must show the tomorrow pill");
 check(html.includes("Next 7 days"), "render must show the week pill");
 check(html.includes("82.7"), "render must show the week total");

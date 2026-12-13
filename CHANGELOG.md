@@ -4,6 +4,20 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.1] - 2026-12-13
+
+### Added
+
+- **Yesterday actuals in the forecast card**: the card now shows a **Yesterday** pill with the previous day's recorded total and each Home item's actual kWh in its legend chip, so the forecast can be compared with real usage. The 7-day sensor exposes a `yesterday` block (`date`, `total` and per-item `devices`) alongside the forecast payload, read from the same daily Recorder statistics as the fit; a day with no recorded value shows `–` and is excluded from the pill total.
+- **Yesterday versus forecast**: each item is hindcast for yesterday by refitting without that day's sample and evaluating the model at yesterday's measured mean temperature, so the comparison is honest rather than in-sample. The `yesterday` block gains a `forecast` sub-block (`devices`, like-for-like `total`, `complete` flag and the day's mean `temperature`). The Yesterday pill shows the forecast total and whether the actual came in higher, lower or in line with it, and clicking or tapping it opens a **device detail overlay** — a table of each Home item's forecast, actual and signed difference with a status badge, a totals row and a summary naming the items that missed the forecast.
+- **Chart interaction and actual-usage column**: yesterday is drawn as an eighth column made of per-item dot patterns with its own total and shares the forecast kWh scale; today's bars pulse gently (suppressed under `prefers-reduced-motion`); and hovering or tapping a day shows a column highlight, a crosshair with the mean temperature, and a tooltip listing every Home item's value for that day plus the total and temperature.
+- **Power Flow field alignment**: the *Forecast temperature* section now carries the same `pf-group` styling as the node groups, so the **History temperature sensor** input matches the **Entity ID** fields instead of rendering as a bare text box.
+- **Regression coverage**: `tests/test_power_forecast.py` covers the yesterday actual block, the hindcast (including that it ignores yesterday's actual, missing temperature and missing prior history) and its absence when no complete day is recorded; `tests/test_forecast_card.js` covers the Yesterday pill, its forecast line and higher/lower/in-line phrasing, the device detail overlay rows, totals and off-forecast summary, the dot-patterned actual column, the pulse class, the hover model (per-item values, totals and temperatures) and the per-item actuals; `tests/test_inverter_config_card.js` asserts the probe input uses the Power Flow field styling.
+
+### Changed
+
+- The card resource revision is now `v=0.8.2.1`; hard-refresh the browser after upgrading.
+
 ## [0.8.2.0] - 2026-12-11
 
 ### Added

@@ -4036,7 +4036,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.2.0", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.2.1", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5226,13 +5226,29 @@ class DeyeEnergyRuntime:
         samples_by_device: dict[str, list[DailySample]],
         weather_days: list[tuple[date, float | None, str | None]],
     ) -> dict[str, Any]:
-        """Fit each Home item and assemble the cached seven-day payload."""
+        """Fit each Home item and assemble the cached seven-day payload.
+
+        Each item is also hindcast for yesterday: the model is refitted without
+        yesterday and evaluated with yesterday's measured mean temperature, so
+        the recorded actual can be compared with what the forecast would have
+        said rather than with an in-sample prediction.
+        """
         today = ha_now().date()
+        yesterday_day = today - timedelta(days=1)
         forecast_days = [(day, mean_temp) for day, mean_temp, _condition in weather_days]
         predicted: dict[str, list[float]] = {}
+        hindsight: dict[str, float | None] = {}
         devices: list[dict[str, Any]] = []
         errors: list[str] = []
         history_start: date | None = None
+        yesterday_temp: float | None = None
+        for samples in samples_by_device.values():
+            for sample in samples:
+                if sample.day == yesterday_day and sample.mean_temp_c is not None:
+                    yesterday_temp = float(sample.mean_temp_c)
+                    break
+            if yesterday_temp is not None:
+                break
 
         for item in items:
             key = str(item.get("key") or "")
@@ -5254,6 +5270,26 @@ class DeyeEnergyRuntime:
                 mean_kwh=fit.mean_kwh,
             )
             predicted[key] = forecast_series(fit, forecast_days, bias=bias)
+            # Hindcast yesterday from earlier days only, sanitised on its own so
+            # neither the sample nor its outlier threshold leaks in.
+            prior_window = [sample for sample in window if sample.day < yesterday_day]
+            prior_clean, _prior_rejected = sanitise_samples(prior_window)
+            prior_fit = fit_daily_model(prior_clean, weather_sensitive=weather_dependent)
+            prior_bias = compute_bias(
+                (
+                    (sample.day, sample.kwh, prior_fit.predict(sample.mean_temp_c))
+                    for sample in prior_clean
+                ),
+                mean_kwh=prior_fit.mean_kwh,
+            )
+            if prior_fit.days_used <= 0:
+                hindsight[key] = None
+            elif prior_fit.weather_sensitive and yesterday_temp is None:
+                hindsight[key] = None
+            else:
+                hindsight[key] = round(
+                    max(0.0, prior_fit.predict(yesterday_temp) + prior_bias), 3
+                )
             if window:
                 first_day = min(sample.day for sample in window)
                 history_start = first_day if history_start is None else min(history_start, first_day)
@@ -5275,6 +5311,49 @@ class DeyeEnergyRuntime:
                 errors.append(f"{label}: ignored {len(rejected)} abnormal day(s)")
 
         keys = [str(item.get("key") or "") for item in items]
+        yesterday_devices: dict[str, float | None] = {}
+        for item in items:
+            key = str(item.get("key") or "")
+            recorded = next(
+                (
+                    round(sample.kwh, 3)
+                    for sample in samples_by_device.get(key, [])
+                    if sample.day == yesterday_day
+                ),
+                None,
+            )
+            yesterday_devices[key] = recorded
+        recorded_values = [
+            value for value in yesterday_devices.values() if value is not None
+        ]
+        yesterday: dict[str, Any] | None = None
+        if recorded_values:
+            compared = [
+                hindsight[key]
+                for key, actual in yesterday_devices.items()
+                if actual is not None and hindsight.get(key) is not None
+            ]
+            complete = all(
+                hindsight.get(key) is not None
+                for key, actual in yesterday_devices.items()
+                if actual is not None
+            )
+            yesterday = {
+                "date": yesterday_day.isoformat(),
+                "devices": yesterday_devices,
+                "total": round(sum(recorded_values), 3),
+                "forecast": {
+                    "devices": {
+                        key: hindsight.get(key) for key in yesterday_devices
+                    },
+                    "total": round(sum(compared), 3) if compared else None,
+                    "complete": complete,
+                    "temperature": (
+                        None if yesterday_temp is None else round(float(yesterday_temp), 1)
+                    ),
+                },
+            }
+
         daily: list[dict[str, Any]] = []
         for index, (day, mean_temp, condition) in enumerate(weather_days):
             device_values = {
@@ -5328,6 +5407,7 @@ class DeyeEnergyRuntime:
             "daily": daily,
             "totals": totals,
             "week_total": week_total,
+            "yesterday": yesterday,
             "today": today_row,
             "tomorrow": tomorrow_row,
             "errors": errors,
@@ -5374,6 +5454,7 @@ class DeyeEnergyRuntime:
                     "daily": [],
                     "totals": {},
                     "week_total": 0.0,
+                    "yesterday": None,
                     "today": None,
                     "tomorrow": None,
                     "errors": [self.power_forecast_last_error],

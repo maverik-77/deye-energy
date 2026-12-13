@@ -166,6 +166,7 @@ def power_forecast_week_attrs(runtime):
         "daily": payload.get("daily") or [],
         "totals": payload.get("totals") or {},
         "week_total": payload.get("week_total"),
+        "yesterday": payload.get("yesterday"),
         "devices": payload.get("devices") or [],
         "errors": payload.get("errors") or [],
     }

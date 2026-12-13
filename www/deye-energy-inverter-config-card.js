@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.0
+// Resource revision: v=0.8.2.1
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -852,7 +852,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           </select></td></tr></tbody></table></div>
         <p class="ic-hint">Sun mode falls back to the theme while <code>sun.sun</code> is unavailable.</p>
       </section>
-      <section class="ic-section">
+      <section class="ic-section pf-group">
         <h4>Forecast temperature</h4>
         <p class="ic-hint">The 7-day forecast fits each weather-dependent Home item against this probe's recorded daily mean temperature. The future days themselves use the daily weather forecast. Leave it empty to use the bundled default.</p>
         <div class="ic-table-wrap"><table class="ic-table"><tbody><tr><td><strong>History temperature sensor</strong></td><td><input type="text" class="pf-entity-input" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor"></td><td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td></tr></tbody></table></div>
