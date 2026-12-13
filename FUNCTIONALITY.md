@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.2.0**.
+Assistant integration as of version **0.8.2.1**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -78,7 +78,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.0
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.1
       type: module
 ```
 
@@ -498,6 +498,15 @@ rows without a temperature (for weather-dependent items) and outliers beyond a
 modified z-score of 3.5 with a ratio guard are dropped, so a meter reset cannot
 skew the fit.
 
+Yesterday is also hindcast for comparison with the recorded actual. Each item is
+refitted without yesterday's sample and evaluated with yesterday's measured mean
+temperature (plus the same capped residual correction), so the actual is never
+compared with a prediction that already contained it. The forecast total in the
+comparison covers the same items as the actual total, and the `complete` flag is
+false when an item with a recorded actual has no hindcast. A weather-sensitive
+item cannot be hindcast when the probe has no reading for yesterday; such an
+item reports `null` rather than a flat-mean substitute.
+
 Forecast values are `unknown` until the first successful publication. The
 sensors carry their payload as unrecorded attributes:
 
@@ -505,7 +514,10 @@ sensors carry their payload as unrecorded attributes:
   `temperature_entity`, `fit_days`, `row` (the day's date, condition, mean
   temperature, total and per-item values), `devices` and `errors`;
 - next 7 days: the same metadata plus `fit_start`, `fit_end`, the full `daily`
-  list, `totals`, `week_total`, `devices` and `errors`.
+  list, `totals`, `week_total`, `yesterday` (the previous day's recorded date,
+  total and per-item actuals, plus a `forecast` block with the per-item
+  hindcast, its comparable total, a `complete` flag and the day's mean
+  temperature), `devices` and `errors`.
 
 `status` is one of `ok`, `no_weather` (no daily forecast, or one without
 temperatures), `insufficient_history` (no usable statistics) or `error`. Each
@@ -960,7 +972,25 @@ See section 14.
 Features:
 
 - one stacked daily bar segment per Power Flow Home item, with a colour per item;
+- an **actual yesterday column** ahead of the seven forecast days, drawn as
+  dimmed versions of the same item colours (not a separate pattern) with its own
+  total so it reads as recorded rather than forecast and shares the forecast kWh
+  scale for direct comparison;
+- a gentle pulse on today's bars (suppressed under `prefers-reduced-motion`);
+- a hover (or tap) tooltip listing every Home item's value for the hovered day,
+  the day total and the temperature (actual vs forecast for yesterday);
+- temperature markers: forecast mean line for forecast days, and on yesterday
+  the measured actual mean alongside the mean that was forecast for that day;
 - daily mean-temperature overlay derived from the weather forecast high/low;
+- a **Yesterday** pill with the previous day's recorded actual total, styled
+  separately from the forecast pills, the total that was forecast for the same
+  day and whether the actual came in higher, lower or in line with it; each Home
+  item's yesterday actual appears in its legend chip (`Yest. x.x kWh`, or `–`
+  when no day was recorded);
+- clicking or tapping the Yesterday pill opens a **device detail overlay**: a
+  table of each Home item's forecast, actual and signed difference with a
+  status badge, a totals row and a summary naming every item that missed the
+  forecast;
 - today, tomorrow and next-7-day headline pills;
 - per-item 7-day totals with fit quality (`R²` for weather-fitted items,
   `usage mean` for items not marked weather dependent, `flat mean` otherwise);
@@ -1056,6 +1086,21 @@ Test areas include:
 - per-item weather flags, custom labels and entities, the configurable history
   temperature probe with its bundled default, and `mean W × 24 / 1000` versus
   energy-meter `change` daily conversion;
+- yesterday's recorded actuals in the payload and the card, including per-item
+  values, the Yesterday pill, the separate actual styling and the dash for a
+  missing recorded day;
+- the yesterday hindcast: refitting without yesterday, its measured mean
+  temperature, the like-for-like comparison total, the `complete` flag and the
+  null cases (no prior history, or no probe reading for a weather-sensitive
+  item);
+- the yesterday pill's forecast line, higher/lower/in-line phrasing and delta
+  tone, the device detail overlay rows (forecast, actual, signed difference and
+  status badges), the totals row and the off-forecast summary;
+- the chart's actual-usage column (dimmed item colours), its separate total,
+  today's pulse class, the hover crosshair and tooltip model (per-item values,
+  day total, actual-vs-forecast temperature), and the reduced-motion rule;
+- the stored forecast mean temperature (persistence, pruning, rounding) and the
+  `yesterday.temperature` / `yesterday.forecast.temperature` split;
 - the forecast cache signature, including no refit for an unchanged
   config/weather signature, a refit on `force`, a refit after the item list
   changes and error capture that leaves the control tick running;
@@ -1078,6 +1123,10 @@ Test areas include:
   sample is normally yesterday and today's partial use is not part of the fit.
   The forecast also needs `weather.home` to supply daily `temperature` and
   `templow` values; without them it reports `no_weather`.
+- The Yesterday pill reads the last complete recorded day. If an item has no
+  statistic for that day (newly added row, meter outage or an unfinalised
+  Recorder day) the card shows `–` for that item and leaves it out of the pill
+  total; nothing is backfilled or estimated.
 - Weather compensation applies only to ticked Home items. The history
   temperature probe must have daily Recorder statistics; if it has none the
   fitted slope cannot be learned and the item falls back to its flat mean.

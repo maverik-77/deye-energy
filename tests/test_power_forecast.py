@@ -291,6 +291,26 @@ def test_build_power_forecast_payload_shape():
     assert payload["fit_days"] == 60
     assert payload["today"]["date"] == fake_today.isoformat()
     assert payload["tomorrow"]["date"] == (fake_today + timedelta(days=1)).isoformat()
+    yesterday = payload["yesterday"]
+    assert yesterday["date"] == (fake_today - timedelta(days=1)).isoformat()
+    assert set(yesterday["devices"]) == {item["key"] for item in items}
+    assert yesterday["total"] == pytest.approx(
+        sum(value for value in yesterday["devices"].values() if value is not None), abs=0.01
+    )
+    assert all(value == pytest.approx(6.0) for value in yesterday["devices"].values())
+    hindsight = yesterday["forecast"]
+    assert set(hindsight["devices"]) == {item["key"] for item in items}
+    assert all(
+        value is not None and value >= 0 for value in hindsight["devices"].values()
+    )
+    assert hindsight["complete"] is True
+    assert hindsight["total"] == pytest.approx(
+        sum(hindsight["devices"].values()), abs=0.01
+    )
+    # The measured mean comes from the probe; nothing was stored as forecast
+    # for this synthetic day, so the forecast mean stays unknown.
+    assert yesterday["temperature"] == pytest.approx(6.0)
+    assert hindsight["temperature"] is None
     assert set(payload["totals"]) == {item["key"] for item in items}
     assert payload["week_total"] == pytest.approx(
         sum(payload["totals"].values()), abs=0.01
@@ -303,6 +323,131 @@ def test_build_power_forecast_payload_shape():
         assert device["days_used"] == 60
         assert device["label"]
     assert payload["temperature_entity"] == runtime.power_forecast_temperature_entity()
+
+
+def test_build_power_forecast_without_yesterday_sample_reports_none():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items(("left_ac", "Left AC", False))
+    yesterday_day = fake_today - timedelta(days=1)
+    samples = {
+        item["key"]: [sample for sample in _daily_samples() if sample.day != yesterday_day]
+        for item in items
+    }
+    weather = [(fake_today + timedelta(days=offset), 6.0, "sunny") for offset in range(7)]
+    payload = runtime.build_power_forecast(items, samples, weather)
+    assert payload["yesterday"] is None
+
+
+def test_build_power_forecast_hindcast_ignores_yesterday_actual():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    yesterday_day = fake_today - timedelta(days=1)
+    items = _items(("server", "Server", False))
+    prior = [
+        DailySample(fake_today - timedelta(days=offset), 1.0 + (offset % 3), 4.0 + (offset % 8))
+        for offset in range(2, 61)
+    ]
+    weather = [(fake_today + timedelta(days=offset), 6.0, "sunny") for offset in range(7)]
+
+    def forecast_for(actual: float) -> float | None:
+        samples = {"server": [*prior, DailySample(yesterday_day, actual, 6.0)]}
+        payload = runtime.build_power_forecast(items, samples, weather)
+        return payload["yesterday"]["forecast"]["devices"]["server"]
+
+    # The hindcast refits without yesterday, so a different actual cannot move
+    # the value the model would have predicted for it.
+    low = forecast_for(1.0)
+    high = forecast_for(9.0)
+    assert low is not None and low > 0
+    assert low == high
+
+
+def test_build_power_forecast_hindcast_without_temperature_reports_none():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    yesterday_day = fake_today - timedelta(days=1)
+    items = _items(("heater", "Heater", True))
+    prior = [
+        DailySample(
+            fake_today - timedelta(days=offset),
+            2.0 + 1.5 * forecast.heating_degree_days(float(offset % 12)),
+            float(offset % 12),
+        )
+        for offset in range(2, 61)
+    ]
+    # Prior days carry temperatures, but yesterday's probe reading is missing,
+    # so a weather-sensitive model cannot be evaluated for it.
+    samples = {"heater": [*prior, DailySample(yesterday_day, 4.0, None)]}
+    weather = [(fake_today + timedelta(days=offset), 6.0, "sunny") for offset in range(7)]
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    hindsight = payload["yesterday"]["forecast"]
+    assert payload["yesterday"]["temperature"] is None
+    assert hindsight["devices"]["heater"] is None
+    assert hindsight["complete"] is False
+    assert hindsight["total"] is None
+    assert hindsight["temperature"] is None
+
+
+def test_build_power_forecast_hindcast_without_prior_history_reports_none():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    yesterday_day = fake_today - timedelta(days=1)
+    items = _items(("server", "Server", False))
+    samples = {"server": [DailySample(yesterday_day, 3.5, 6.0)]}
+    weather = [(fake_today + timedelta(days=offset), 6.0, "sunny") for offset in range(7)]
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    hindsight = payload["yesterday"]["forecast"]
+    assert hindsight["devices"]["server"] is None
+    assert hindsight["complete"] is False
+    assert hindsight["total"] is None
+
+
+def test_build_power_forecast_reports_stored_forecast_temperature():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    yesterday_day = fake_today - timedelta(days=1)
+    runtime.power_forecast_temperatures = {yesterday_day.isoformat(): 3.4}
+    items = _items(("server", "Server", False))
+    samples = {"server": _daily_samples()}
+    weather = [(fake_today + timedelta(days=offset), 6.0, "sunny") for offset in range(7)]
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    yesterday = payload["yesterday"]
+    # Measured mean from the probe, forecast mean from the stored publication.
+    assert yesterday["temperature"] == pytest.approx(6.0)
+    assert yesterday["forecast"]["temperature"] == pytest.approx(3.4)
+
+
+def test_remember_power_forecast_temperatures_stores_and_prunes():
+    runtime = _runtime_with_weather()
+    today = date(2026, 7, 18)
+    days = [
+        (today, 4.0, "sunny"),
+        (today + timedelta(days=1), None, "sunny"),
+        (today - timedelta(days=90), 3.0, "rain"),
+    ]
+    assert runtime.remember_power_forecast_temperatures(days) is True
+    assert runtime.power_forecast_temperatures == {today.isoformat(): 4.0}
+
+    # Repeating a publication is not a change, old dates are pruned, and
+    # second-decimal noise is rounded away before it is compared.
+    assert runtime.remember_power_forecast_temperatures(days) is False
+    assert runtime.power_forecast_temperatures == {today.isoformat(): 4.0}
+    assert runtime.remember_power_forecast_temperatures([(today, 4.004, "sunny")]) is False
+    assert runtime.remember_power_forecast_temperatures([(today, 5.2, "sunny")]) is True
+    assert runtime.power_forecast_temperatures[today.isoformat()] == 5.2
+
+
+def test_forecast_temperature_days_rejects_bad_payloads():
+    parse = manager_module.DeyeEnergyRuntime._forecast_temperature_days
+    assert parse(None) == {}
+    assert parse({}) == {}
+    assert parse({"days": []}) == {}
+    assert parse({"days": {"2026-07-17": "4.5"}}) == {"2026-07-17": 4.5}
+    assert parse({"days": {"2026-07-17": None, "2026-07-18": "x"}}) == {}
 
 
 def test_build_power_forecast_without_weather_reports_no_weather():

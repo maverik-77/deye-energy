@@ -1,6 +1,6 @@
-# Deye Energy 0.8.2.0 — installation and upgrade
+# Deye Energy 0.8.2.1 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.2.0.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.2.1.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.0
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.1
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.2.0`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.2.1`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,7 +74,24 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.2.0`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.2.1`.
+
+**0.8.2.1 behavior update — yesterday's actual usage.**
+The forecast card now shows a **Yesterday** pill with the recorded actual total
+and each Home item's yesterday kWh in the legend, next to the existing
+today/tomorrow/7-day forecast pills. The pill also reports the total that was
+forecast for the same day and whether the actual came in higher, lower or in
+line with it; click or tap it for a per-item forecast-versus-actual table that
+names the items that missed the forecast. The chart adds a dimmed yesterday
+column on the same kWh scale, pulses today's bars gently, and gives a hover or
+tap tooltip with every item's value plus actual vs forecast temperature markers.
+The values come from the same daily Recorder statistics as the fit, and
+yesterday is hindcast by refitting without that day. The forecast mean
+temperature is stored when published so the overlay can compare it with the
+measured mean; no new sensor or option is required, and a day with no recorded
+output shows `–`.
+The Power Flow → General **History temperature sensor** field now matches the
+Entity ID field styling.
 
 **0.8.2.0 behavior update — seven-day appliance power forecast.**
 The integration now publishes `sensor.deye_energy_power_forecast_today`,

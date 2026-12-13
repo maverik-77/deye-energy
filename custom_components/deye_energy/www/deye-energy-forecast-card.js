@@ -1,5 +1,10 @@
-// Resource revision: v=0.8.2.0
+// Resource revision: v=0.8.2.1
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
+
+// A device is called out as off forecast when it differs by more than half a
+// kWh and more than a tenth of its forecast.
+const FORECAST_TOLERANCE_KWH = 0.5;
+const FORECAST_TOLERANCE_FRACTION = 0.1;
 
 const FORECAST_STATUS = {
   ok: "",
@@ -66,6 +71,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const attrs = state.attributes || {};
     const daily = Array.isArray(attrs.daily) ? attrs.daily : [];
     const devices = Array.isArray(attrs.devices) ? attrs.devices : [];
+    const yesterday =
+      attrs.yesterday && typeof attrs.yesterday === "object" ? attrs.yesterday : null;
     return {
       status: String(attrs.status || "unavailable"),
       generated_at: attrs.generated_at || "",
@@ -75,6 +82,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       daily,
       devices,
       totals: attrs.totals || {},
+      yesterday,
       week_total:
         this._number(ids.week) !== null
           ? this._number(ids.week)
@@ -109,19 +117,316 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return Number.isFinite(number) ? number.toFixed(digits) : "–";
   }
 
-  _pill(label, value, note) {
+  _pill(label, value, note, actual = false) {
     return `
-      <div class="fc-pill">
+      <div class="fc-pill${actual ? " fc-pill-actual" : ""}">
         <div class="fc-pill-label">${this._esc(label)}</div>
         <div class="fc-pill-value">${value === null ? "–" : this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span></div>
         <div class="fc-pill-note">${this._esc(note || "")}</div>
       </div>`;
   }
 
+  _tolerance(value) {
+    const forecast = Number(value);
+    if (!Number.isFinite(forecast)) return FORECAST_TOLERANCE_KWH;
+    return Math.max(
+      FORECAST_TOLERANCE_KWH,
+      Math.abs(forecast) * FORECAST_TOLERANCE_FRACTION
+    );
+  }
+
+  _yesterdayComparison(payload) {
+    const yesterday = payload && payload.yesterday;
+    const block = yesterday && yesterday.forecast;
+    if (!yesterday || !block) return null;
+    const actual = Number(yesterday.total);
+    const raw =
+      block.total === null || block.total === undefined ? null : Number(block.total);
+    if (!Number.isFinite(actual) || raw === null || !Number.isFinite(raw)) return null;
+    const diff = actual - raw;
+    return {
+      actual,
+      forecast: raw,
+      diff,
+      tolerance: this._tolerance(raw),
+      within: Math.abs(diff) <= this._tolerance(raw),
+      higher: diff > 0,
+      pct: raw > 0 ? (diff / raw) * 100 : null,
+      complete: block.complete !== false,
+    };
+  }
+
+  _deltaText(comparison) {
+    if (!comparison) return "";
+    if (comparison.within) return "in line with forecast";
+    const amount = `${this._fixed(Math.abs(comparison.diff), 2)} kWh`;
+    if (comparison.pct === null) {
+      return `${amount} ${comparison.higher ? "higher" : "lower"}`;
+    }
+    const pct = Math.abs(comparison.pct).toFixed(0);
+    return `${amount} ${comparison.higher ? "higher" : "lower"} (${pct}%)`;
+  }
+
+  _yesterdayPill(payload) {
+    const yesterday = payload.yesterday;
+    const comparison = this._yesterdayComparison(payload);
+    const interactive = Boolean(yesterday);
+    const attrs = interactive
+      ? ` role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="fc-yesterday-modal"`
+      : ` aria-disabled="true"`;
+    const value = yesterday
+      ? `${this._fixed(yesterday.total, 2)}<span class="fc-pill-unit">kWh</span>`
+      : "–";
+    let forecastLine = yesterday ? "recorded actual · no forecast" : "no recorded data";
+    let deltaLine = "";
+    if (comparison) {
+      const tone = comparison.within ? "ok" : comparison.higher ? "high" : "low";
+      const arrow = comparison.within ? "" : comparison.higher ? "▲ " : "▼ ";
+      forecastLine = `recorded actual · forecast ${this._fixed(comparison.forecast, 2)} kWh`;
+      deltaLine = `<div class="fc-pill-note fc-pill-delta fc-delta-${tone}">${arrow}${this._esc(this._deltaText(comparison))}</div>`;
+    }
+    const hint = interactive
+      ? `<div class="fc-pill-hint">View device detail →</div>`
+      : "";
+    return `
+      <div class="fc-pill fc-pill-actual fc-pill-yesterday${interactive ? " fc-pill-button" : ""}"${attrs}>
+        <div class="fc-pill-label">Yesterday</div>
+        <div class="fc-pill-value">${value}</div>
+        <div class="fc-pill-note">${this._esc(forecastLine)}</div>
+        ${deltaLine}
+        ${hint}
+      </div>`;
+  }
+
+  _yesterdayRows(payload) {
+    const yesterday = payload.yesterday || {};
+    const recorded =
+      yesterday.devices && typeof yesterday.devices === "object" ? yesterday.devices : {};
+    const block =
+      yesterday.forecast && typeof yesterday.forecast === "object" ? yesterday.forecast : {};
+    const forecasts = block.devices && typeof block.devices === "object" ? block.devices : {};
+    const colors = this._colors(payload.devices || []);
+    const seen = new Set();
+    const entries = [];
+    (payload.devices || []).forEach((device) => {
+      const key = String(device && device.key ? device.key : "");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      entries.push({ key, label: String((device && device.label) || key) });
+    });
+    Object.keys(recorded).forEach((key) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      entries.push({ key, label: key });
+    });
+    return entries.map((entry) => {
+      const rawActual = recorded[entry.key];
+      const rawForecast = forecasts[entry.key];
+      const actual = rawActual === null || rawActual === undefined ? null : Number(rawActual);
+      const forecast =
+        rawForecast === null || rawForecast === undefined ? null : Number(rawForecast);
+      const actualValue = Number.isFinite(actual) ? actual : null;
+      const forecastValue = Number.isFinite(forecast) ? forecast : null;
+      let diff = null;
+      let tone = "muted";
+      let status = "No data";
+      if (actualValue !== null && forecastValue !== null) {
+        diff = actualValue - forecastValue;
+        if (Math.abs(diff) <= this._tolerance(forecastValue)) {
+          tone = "ok";
+          status = "On forecast";
+        } else if (diff > 0) {
+          tone = "high";
+          status = "Higher";
+        } else {
+          tone = "low";
+          status = "Lower";
+        }
+      } else if (forecastValue !== null) {
+        status = "No actual";
+      } else if (actualValue !== null) {
+        status = "No forecast";
+      }
+      return {
+        key: entry.key,
+        label: entry.label,
+        color: colors[entry.key] || "#5bc0ff",
+        actual: actualValue,
+        forecast: forecastValue,
+        diff,
+        tone,
+        status,
+      };
+    });
+  }
+
+  _yesterdaySummary(rows) {
+    const off = rows.filter((row) => row.tone === "high" || row.tone === "low");
+    if (off.length) {
+      const names = off
+        .map((row) => `${row.label} (${row.status.toLowerCase()})`)
+        .join(", ");
+      return `Off forecast: ${names}.`;
+    }
+    const compared = rows.some((row) => row.actual !== null && row.forecast !== null);
+    return compared
+      ? "Every item with a forecast was within tolerance of its recorded actual."
+      : "No item has both a forecast and a recorded actual yet.";
+  }
+
+  _signed(value) {
+    if (value === null || value === undefined) return "–";
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "–";
+    const magnitude = Math.abs(number).toFixed(2);
+    if (number > 0) return `+${magnitude}`;
+    if (number < 0) return `-${magnitude}`;
+    return magnitude;
+  }
+
+  _formatDay(iso) {
+    const raw = String(iso || "");
+    if (!raw) return "";
+    const parsed = new Date(`${raw}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return raw;
+    return parsed.toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+  }
+
+  _yesterdayModal(payload) {
+    if (!payload.yesterday) return "";
+    const rows = this._yesterdayRows(payload);
+    const comparison = this._yesterdayComparison(payload);
+    const block = payload.yesterday.forecast || {};
+    const actualTemp = Number(payload.yesterday.temperature);
+    const forecastTemp = Number(block.temperature);
+    const actualTempText = Number.isFinite(actualTemp)
+      ? `actual ${this._fixed(actualTemp, 1)} °C`
+      : "";
+    const forecastTempText = Number.isFinite(forecastTemp)
+      ? `forecast ${this._fixed(forecastTemp, 1)} °C`
+      : "";
+    const subtitle = [
+      this._formatDay(payload.yesterday.date),
+      [actualTempText, forecastTempText].filter(Boolean).join(" · "),
+      comparison && !comparison.complete ? "partial forecast" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const tempCompare = actualTempText || forecastTempText
+      ? `<div class="fc-modal-note">Temperature: <span class="fc-temp-actual">${this._esc(actualTempText || "actual –")}</span><span class="fc-temp-sep"> · </span><span class="fc-temp-forecast">${this._esc(forecastTempText || "forecast –")}</span></div>`
+      : "";
+    const body = rows
+      .map(
+        (row) => `
+            <tr class="fc-row fc-row-${row.tone}">
+              <td><span class="fc-table-item"><span class="fc-table-dot" style="background:${this._esc(row.color)};"></span>${this._esc(row.label)}</span></td>
+              <td class="fc-num">${row.forecast === null ? "–" : row.forecast.toFixed(2)}</td>
+              <td class="fc-num">${row.actual === null ? "–" : row.actual.toFixed(2)}</td>
+              <td class="fc-num">${this._signed(row.diff)}</td>
+              <td><span class="fc-badge fc-badge-${row.tone}">${this._esc(row.status)}</span></td>
+            </tr>`
+      )
+      .join("");
+    const actualTotal = Number(payload.yesterday.total);
+    const forecastTotal =
+      comparison === null ? null : comparison.forecast;
+    const totalTone = comparison
+      ? comparison.within
+        ? "ok"
+        : comparison.higher
+        ? "high"
+        : "low"
+      : "muted";
+    const totalStatus = comparison
+      ? comparison.within
+        ? "On forecast"
+        : comparison.higher
+        ? "Higher"
+        : "Lower"
+      : "No forecast";
+    const footerRow = `
+            <tr class="fc-row fc-row-${totalTone}">
+              <td><strong>All items</strong></td>
+              <td class="fc-num">${forecastTotal === null ? "–" : forecastTotal.toFixed(2)}</td>
+              <td class="fc-num">${Number.isFinite(actualTotal) ? actualTotal.toFixed(2) : "–"}</td>
+              <td class="fc-num">${this._signed(comparison ? comparison.diff : null)}</td>
+              <td><span class="fc-badge fc-badge-${totalTone}">${this._esc(totalStatus)}</span></td>
+            </tr>`;
+    return `
+      <div class="fc-modal fc-yesterday-modal" id="fc-yesterday-modal" role="dialog" aria-modal="true" aria-labelledby="fc-yesterday-title" hidden>
+        <div class="fc-modal-backdrop" data-fc-close="1"></div>
+        <div class="fc-modal-panel" role="document">
+          <div class="fc-modal-head">
+            <div>
+              <div class="fc-modal-title" id="fc-yesterday-title">Yesterday: actual vs forecast</div>
+              <div class="fc-modal-sub">${this._esc(subtitle)}</div>
+            </div>
+            <button type="button" class="fc-modal-close" data-fc-close="1" aria-label="Close device detail">×</button>
+          </div>
+          <div class="fc-modal-body">
+            ${tempCompare}
+            <table class="fc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col" class="fc-num">Forecast</th>
+                  <th scope="col" class="fc-num">Actual</th>
+                  <th scope="col" class="fc-num">Difference</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>${body}</tbody>
+              <tfoot>${footerRow}</tfoot>
+            </table>
+          </div>
+          <div class="fc-modal-foot">${this._esc(this._yesterdaySummary(rows))}</div>
+        </div>
+      </div>`;
+  }
+
+  _todayIso() {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  _chartRows(payload) {
+    const rows = (payload.daily || []).map((row) => ({
+      date: String(row && row.date ? row.date : ""),
+      weekday: String(row && row.weekday ? row.weekday : ""),
+      total: Number(row && row.total) || 0,
+      tempForecast:
+        row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null,
+      tempActual: null,
+      devices: (row && row.devices) || {},
+      actual: false,
+    }));
+    const actual = payload.yesterday && payload.yesterday.date ? payload.yesterday : null;
+    if (actual) {
+      const block = actual.forecast && typeof actual.forecast === "object" ? actual.forecast : {};
+      rows.unshift({
+        date: String(actual.date || ""),
+        weekday: "Yest",
+        total: Number(actual.total) || 0,
+        tempForecast:
+          Number.isFinite(Number(block.temperature)) ? Number(block.temperature) : null,
+        tempActual:
+          Number.isFinite(Number(actual.temperature)) ? Number(actual.temperature) : null,
+        devices: actual.devices && typeof actual.devices === "object" ? actual.devices : {},
+        actual: true,
+      });
+    }
+    return rows;
+  }
+
   _chart(payload) {
-    const daily = payload.daily;
     const devices = payload.devices;
     const colors = this._colors(devices);
+    const rows = this._chartRows(payload);
     const width = 720;
     const height = 300;
     const padL = 46;
@@ -130,12 +435,11 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const padB = 52;
     const plotW = width - padL - padR;
     const plotH = height - padT - padB;
-    const totals = daily.map((row) => Number(row && row.total) || 0);
-    const maxTotal = Math.max(1, ...totals);
-    const headroom = maxTotal * 1.18;
-    const slot = plotW / Math.max(1, daily.length);
+    const headroom = Math.max(1, ...rows.map((row) => row.total)) * 1.18;
+    const slot = plotW / Math.max(1, rows.length);
     const barW = Math.min(54, slot * 0.58);
     const baseY = padT + plotH;
+    const todayIso = this._todayIso();
 
     const yKwh = (value) => padT + plotH * (1 - (Number(value) || 0) / headroom);
 
@@ -147,8 +451,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       grid += `<text x="${padL - 8}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="10">${value.toFixed(1)}</text>`;
     }
 
-    const temps = daily
-      .map((row) => (row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null))
+    const temps = rows
+      .flatMap((row) => [row.tempForecast, row.tempActual])
       .filter((value) => value !== null);
     const minT = temps.length ? Math.min(...temps) : 0;
     const maxT = temps.length ? Math.max(...temps) : 1;
@@ -159,27 +463,33 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
     let bars = "";
     let labels = "";
-    daily.forEach((row, index) => {
+    rows.forEach((row, index) => {
       const x = padL + slot * index + (slot - barW) / 2;
+      const isToday = !row.actual && row.date === todayIso;
       let cursor = baseY;
       devices.forEach((device) => {
         const key = String(device && device.key ? device.key : "");
-        const value = Number(row && row.devices ? row.devices[key] : 0) || 0;
+        const value = Number(row.devices[key]) || 0;
         if (value <= 0) return;
         const barHeight = Math.max(0, (value / headroom) * plotH);
         cursor -= barHeight;
-        bars += `<rect x="${x.toFixed(2)}" y="${cursor.toFixed(2)}" width="${barW.toFixed(2)}" height="${barHeight.toFixed(2)}" rx="2" fill="${this._esc(colors[key] || "#5bc0ff")}"><title>${this._esc(device.label || key)}: ${value.toFixed(2)} kWh</title></rect>`;
+        const color = this._esc(colors[key] || "#5bc0ff");
+        const opacity = row.actual ? ' fill-opacity="0.42"' : "";
+        const pulse = isToday ? ` class="fc-bar-today"` : "";
+        bars += `<rect x="${x.toFixed(2)}" y="${cursor.toFixed(2)}" width="${barW.toFixed(2)}" height="${barHeight.toFixed(2)}" rx="2" fill="${color}"${opacity}${pulse}/>`;
       });
-      const total = Number(row && row.total) || 0;
-      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${(yKwh(total) - 7).toFixed(2)}" text-anchor="middle" fill="#eef7ff" font-size="11" font-weight="600">${total.toFixed(1)}</text>`;
-      const weekday = String(row && row.weekday ? row.weekday : "");
-      const stamp = String(row && row.date ? row.date : "").slice(5).replace("-", "/");
-      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" fill="#9eb8c8" font-size="11">${this._esc(weekday)}</text>`;
-      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" fill="#6f8798" font-size="10">${this._esc(stamp)}</text>`;
+      const total = row.total;
+      const valueClass = row.actual ? "fc-value fc-value-actual" : "fc-value";
+      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${(yKwh(total) - 7).toFixed(2)}" text-anchor="middle" class="${valueClass}">${total.toFixed(1)}</text>`;
+      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" class="fc-axis${row.actual ? " fc-axis-actual" : ""}">${this._esc(row.weekday)}</text>`;
+      const stamp = row.date.slice(5).replace("-", "/");
+      labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" class="fc-axis-stamp">${this._esc(stamp)}</text>`;
     });
 
     let tempMarkup = "";
     if (temps.length) {
+      // Forecast mean temperature (amber): solid line over the forecast days,
+      // and a hollow marker on yesterday when a forecast existed for that day.
       let segment = [];
       const flush = () => {
         if (segment.length > 1) {
@@ -187,29 +497,250 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         }
         segment = [];
       };
-      daily.forEach((row, index) => {
-        const value = row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null;
-        if (value === null) {
+      rows.forEach((row, index) => {
+        if (row.tempForecast === null) {
           flush();
           return;
         }
         const cx = padL + slot * index + slot / 2;
-        const cy = yTemp(value);
-        segment.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
-        tempMarkup += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="3.2" fill="#ffd9a0" stroke="#06131c" stroke-width="1.2"><title>${value.toFixed(1)} °C</title></circle>`;
+        const cy = yTemp(row.tempForecast);
+        if (!row.actual) segment.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
+        else flush();
+        const fill = row.actual ? "#06131c" : "#ffd9a0";
+        const stroke = row.actual ? "#ffd9a0" : "#06131c";
+        const sw = row.actual ? 1.6 : 1.2;
+        tempMarkup += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="3.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
       });
       flush();
+
+      // Measured actual mean temperature (cyan): yesterday only, when the probe
+      // recorded a value for that day.
+      rows.forEach((row, index) => {
+        if (row.tempActual === null) return;
+        const cx = padL + slot * index + slot / 2;
+        const cy = yTemp(row.tempActual);
+        tempMarkup += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="3.8" fill="#8fd0ff" stroke="#06131c" stroke-width="1.2"/>`;
+        tempMarkup += `<text x="${(cx + 7).toFixed(2)}" y="${Math.max(padT + 10, cy - 8).toFixed(2)}" fill="#8fd0ff" font-size="9">actual</text>`;
+      });
+
+      const actualOnly = rows.find((row) => row.actual);
+      if (actualOnly && actualOnly.tempActual !== null && actualOnly.tempForecast !== null) {
+        tempMarkup += `<line x1="${padL}" y1="${padT - 8}" x2="${padL + 14}" y2="${padT - 8}" stroke="#8fd0ff" stroke-width="2"/>`;
+        tempMarkup += `<circle cx="${(padL + 7).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#8fd0ff"/>`;
+        tempMarkup += `<text x="${padL + 18}" y="${padT - 4}" fill="#8fd0ff" font-size="9">actual</text>`;
+        tempMarkup += `<line x1="${padL + 58}" y1="${padT - 8}" x2="${padL + 72}" y2="${padT - 8}" stroke="#ffd9a0" stroke-width="2"/>`;
+        tempMarkup += `<circle cx="${(padL + 65).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#06131c" stroke="#ffd9a0" stroke-width="1.2"/>`;
+        tempMarkup += `<text x="${padL + 76}" y="${padT - 4}" fill="#ffd9a0" font-size="9">forecast</text>`;
+      }
+
       tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(maxT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="10">${maxT.toFixed(1)}°</text>`;
       tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(minT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="10">${minT.toFixed(1)}°</text>`;
     }
 
+    this._chartModel = {
+      width,
+      padL,
+      padR,
+      padT,
+      plotH,
+      slot,
+      baseY,
+      loT,
+      hiT,
+      rows: rows.map((row) => ({
+        date: row.date,
+        weekday: row.weekday,
+        total: row.total,
+        tempForecast: row.tempForecast,
+        tempActual: row.tempActual,
+        actual: row.actual,
+        values: devices.map((device) => {
+          const key = String(device && device.key ? device.key : "");
+          const raw = row.devices ? row.devices[key] : null;
+          const value = raw === null || raw === undefined ? null : Number(raw);
+          return {
+            key,
+            label: String((device && device.label) || key),
+            color: colors[key] || "#5bc0ff",
+            value: Number.isFinite(value) ? value : null,
+          };
+        }),
+      })),
+    };
+
     return `
-      <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Seven day power forecast with daily mean temperature" style="width:100%;height:auto;display:block;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));border-radius:12px;border:1px solid rgba(118,166,190,.16);">
-        ${grid}
-        ${bars}
-        ${tempMarkup}
-        ${labels}
-      </svg>`;
+      <div class="fc-chartbox">
+        <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage and the daily mean temperature">
+          ${grid}
+          ${bars}
+          ${tempMarkup}
+          ${labels}
+          <g class="fc-cursor" style="display:none" aria-hidden="true">
+            <rect class="fc-cursor-col" x="${padL}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}"></rect>
+            <line class="fc-cursor-line" x1="0" y1="${padT}" x2="0" y2="${baseY}"></line>
+            <circle class="fc-cursor-dot" cx="0" cy="0" r="4" style="display:none"></circle>
+            <text class="fc-cursor-temp" x="0" y="0" text-anchor="middle" style="display:none"></text>
+          </g>
+        </svg>
+        <div class="fc-tip" aria-hidden="true" style="display:none"></div>
+      </div>`;
+  }
+
+  _wire() {
+    this._wireChart();
+    const pill = this.querySelector ? this.querySelector(".fc-pill-yesterday") : null;
+    const modal = this.querySelector ? this.querySelector(".fc-yesterday-modal") : null;
+    if (!pill || !modal || typeof pill.addEventListener !== "function") return;
+    const closeButtons =
+      typeof modal.querySelectorAll === "function"
+        ? modal.querySelectorAll("[data-fc-close]")
+        : [];
+    const open = () => {
+      modal.removeAttribute("hidden");
+      modal.classList.add("fc-open");
+      pill.setAttribute("aria-expanded", "true");
+      const target =
+        typeof modal.querySelector === "function"
+          ? modal.querySelector(".fc-modal-close")
+          : null;
+      if (target && typeof target.focus === "function") target.focus();
+    };
+    const close = () => {
+      modal.setAttribute("hidden", "");
+      modal.classList.remove("fc-open");
+      pill.setAttribute("aria-expanded", "false");
+      if (typeof pill.focus === "function") pill.focus();
+    };
+    pill.addEventListener("click", open);
+    pill.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
+    Array.from(closeButtons).forEach((button) => {
+      if (button && typeof button.addEventListener === "function") {
+        button.addEventListener("click", close);
+      }
+    });
+    if (typeof modal.addEventListener === "function") {
+      modal.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") close();
+      });
+    }
+  }
+
+  _wireChart() {
+    const box = this.querySelector ? this.querySelector(".fc-chartbox") : null;
+    const svg = box && box.querySelector ? box.querySelector(".fc-svg") : null;
+    const tip = box && box.querySelector ? box.querySelector(".fc-tip") : null;
+    const cursor = svg && svg.querySelector ? svg.querySelector(".fc-cursor") : null;
+    if (!box || !svg || !tip || !cursor || typeof svg.addEventListener !== "function") return;
+    const show = (event) => this._hoverChart(event, box, svg, tip, cursor);
+    const hide = () => this._hideChart(tip, cursor);
+    svg.addEventListener("pointermove", show);
+    svg.addEventListener("pointerdown", show);
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("pointercancel", hide);
+  }
+
+  _hoverChart(event, box, svg, tip, cursor) {
+    const model = this._chartModel;
+    if (!model || !model.rows.length) return;
+    const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+    if (!rect || !rect.width) return;
+    const xView = ((event.clientX - rect.left) / rect.width) * model.width;
+    let index = Math.floor((xView - model.padL) / model.slot);
+    index = Math.max(0, Math.min(model.rows.length - 1, index));
+    const row = model.rows[index];
+    const centre = model.padL + model.slot * index + model.slot / 2;
+
+    const column = cursor.querySelector(".fc-cursor-col");
+    if (column) {
+      column.setAttribute("x", (centre - model.slot / 2).toFixed(2));
+      column.setAttribute("width", model.slot.toFixed(2));
+    }
+    const line = cursor.querySelector(".fc-cursor-line");
+    if (line) {
+      line.setAttribute("x1", centre.toFixed(2));
+      line.setAttribute("x2", centre.toFixed(2));
+    }
+    const dot = cursor.querySelector(".fc-cursor-dot");
+    const tempText = cursor.querySelector(".fc-cursor-temp");
+    const tempValue = row.tempActual !== null ? row.tempActual : row.tempForecast;
+    if (tempValue === null) {
+      if (dot) dot.style.display = "none";
+      if (tempText) tempText.style.display = "none";
+    } else {
+      const cy = model.padT + model.plotH * (1 - (tempValue - model.loT) / (model.hiT - model.loT));
+      if (dot) {
+        dot.setAttribute("cx", centre.toFixed(2));
+        dot.setAttribute("cy", cy.toFixed(2));
+        dot.style.display = "";
+      }
+      if (tempText) {
+        const labelX = Math.max(model.padL + 16, Math.min(centre, model.width - model.padR - 16));
+        tempText.setAttribute("x", labelX.toFixed(2));
+        tempText.setAttribute("y", Math.max(model.padT + 10, cy - 10).toFixed(2));
+        const parts = [];
+        if (row.tempActual !== null) parts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
+        if (row.tempForecast !== null) {
+          parts.push(`${row.tempActual !== null ? "Forecast" : "Mean"} ${row.tempForecast.toFixed(1)} °C`);
+        }
+        tempText.textContent = parts.join(" · ");
+        tempText.style.display = "";
+      }
+    }
+    cursor.style.display = "";
+
+    const items = row.values
+      .map((item) => {
+        const missing = item.value === null;
+        const quiet = missing || item.value === 0;
+        return `<div class="fc-tip-row${quiet ? " fc-tip-row-muted" : ""}">
+            <span class="fc-tip-dot" style="background:${this._esc(item.color)};"></span>
+            <span class="fc-tip-name">${this._esc(item.label)}</span>
+            <span class="fc-tip-val">${missing ? "–" : `${item.value.toFixed(2)} kWh`}</span>
+          </div>`;
+      })
+      .join("");
+    const tempParts = [];
+    if (row.tempActual !== null) tempParts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
+    if (row.tempForecast !== null) {
+      tempParts.push(
+        `${row.tempActual !== null ? "Forecast" : "Mean"} ${row.tempForecast.toFixed(1)} °C`
+      );
+    }
+    const tempRow = tempParts.length
+      ? `<div class="fc-tip-temp">${this._esc(tempParts.join(" · "))}</div>`
+      : "";
+    const note = row.actual ? `<div class="fc-tip-note">Recorded actual</div>` : "";
+    const stamp = row.date.slice(5).replace("-", "/");
+    tip.innerHTML = `
+      <div class="fc-tip-head"><span>${this._esc(row.weekday || "Day")}<span class="fc-tip-date">${this._esc(stamp)}</span></span><span>${row.total.toFixed(2)} kWh</span></div>
+      ${items}
+      ${tempRow}
+      ${note}`;
+
+    tip.style.display = "block";
+    const boxRect = box.getBoundingClientRect();
+    const tipW = tip.offsetWidth || 0;
+    const tipH = tip.offsetHeight || 0;
+    const pointerX = event.clientX - boxRect.left;
+    const pointerY = event.clientY - boxRect.top;
+    let left = pointerX + 16;
+    if (left + tipW > boxRect.width - 4) left = Math.max(4, pointerX - tipW - 16);
+    const top = Math.max(4, Math.min(pointerY - tipH / 2, boxRect.height - tipH - 4));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  _hideChart(tip, cursor) {
+    if (tip) {
+      tip.style.display = "none";
+      tip.innerHTML = "";
+    }
+    if (cursor) cursor.style.display = "none";
   }
 
   _legend(payload) {
@@ -221,6 +752,14 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       .map((device) => {
         const key = String(device && device.key ? device.key : "");
         const total = Number(payload.totals[key]);
+        const actualValue =
+          payload.yesterday && payload.yesterday.devices
+            ? payload.yesterday.devices[key]
+            : null;
+        const actual =
+          actualValue === null || actualValue === undefined
+            ? "Yest. –"
+            : `Yest. ${this._fixed(actualValue, 1)} kWh`;
         let fit = "usage mean";
         if (device && device.weather_dependent === false) {
           fit = "usage mean";
@@ -234,6 +773,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             <span class="fc-swatch" style="background:${this._esc(colors[key] || "#5bc0ff")};"></span>
             <span class="fc-chip-name">${this._esc(device.label || key)}</span>
             <span class="fc-chip-value">${Number.isFinite(total) ? total.toFixed(1) : "–"} kWh</span>
+            <span class="fc-chip-yesterday">${this._esc(actual)}</span>
             <span class="fc-chip-fit">${this._esc(fit)}</span>
           </div>`;
       })
@@ -261,6 +801,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       status: payload ? payload.status : "missing",
       generated: payload ? payload.generated_at : "",
       daily: payload ? payload.daily.map((row) => `${row.date}:${row.total}`).join(",") : "",
+      yesterday:
+        payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
+      today: this._todayIso(),
     });
     if (signature === this._lastSig && this.querySelector(".fc-root")) return;
     this._lastSig = signature;
@@ -294,7 +837,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const errors = payload.errors && payload.errors.length
       ? `<div class="fc-errors">${payload.errors.map((error) => `<div>${this._esc(error)}</div>`).join("")}</div>`
       : "";
-    const todayNote = payload.daily[0] && payload.daily[0].date === new Date().toISOString().slice(0, 10)
+    const todayNote = payload.daily[0] && payload.daily[0].date === this._todayIso()
       ? "today"
       : "first forecast day";
     const tomorrowNote = payload.daily.length > 1 ? payload.daily[1].weekday || "next day" : "next day";
@@ -309,16 +852,81 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-errors { margin-top: 8px; color: #9eb8c8; font-size: 11px; }
           .fc-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
           .fc-pill { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.16); }
+          .fc-pill-actual { background: rgba(126,226,45,.06); border-color: rgba(126,226,45,.28); }
+          .fc-pill-actual .fc-pill-label { color: #9fe3a8; }
           .fc-pill-label { font-size: 11px; color: #9eb8c8; text-transform: uppercase; letter-spacing: .04em; }
           .fc-pill-value { font-size: 22px; font-weight: 700; color: #eef7ff; margin-top: 2px; }
           .fc-pill-unit { font-size: 12px; font-weight: 500; color: #9eb8c8; margin-left: 4px; }
           .fc-pill-note { font-size: 11px; color: #6f8798; margin-top: 2px; }
+          .fc-pill-button { cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+          .fc-pill-button:hover, .fc-pill-button:focus-visible { border-color: rgba(126,226,45,.6); background: rgba(126,226,45,.1); outline: none; box-shadow: 0 0 0 1px rgba(126,226,45,.35); }
+          .fc-pill-delta { font-weight: 600; }
+          .fc-delta-high { color: #ffb74d; }
+          .fc-delta-low { color: #8fd0ff; }
+          .fc-delta-ok { color: #9fe3a8; }
+          .fc-pill-hint { margin-top: 5px; font-size: 10px; color: #9fe3a8; }
           .fc-chart { margin-top: 14px; }
+          .fc-chartbox { position: relative; }
+          .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
+          .fc-value { fill: #eef7ff; font-size: 11px; font-weight: 600; }
+          .fc-value-actual { fill: #9fe3a8; }
+          .fc-axis { fill: #9eb8c8; font-size: 11px; }
+          .fc-axis-actual { fill: #9fe3a8; }
+          .fc-axis-stamp { fill: #6f8798; font-size: 10px; }
+          .fc-bar-today { animation: fc-bar-pulse 3s ease-in-out infinite; }
+          @keyframes fc-bar-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+          .fc-cursor-col { fill: rgba(158,184,200,.07); }
+          .fc-cursor-line { stroke: rgba(158,184,200,.5); stroke-width: 1; stroke-dasharray: 3 3; }
+          .fc-cursor-dot { fill: #ffd9a0; stroke: #06131c; stroke-width: 1.4; }
+          .fc-cursor-temp { fill: #ffd9a0; font-size: 10px; font-weight: 600; }
+          .fc-tip { position: absolute; z-index: 3; pointer-events: none; display: none; min-width: 168px; max-width: 260px; padding: 8px 10px; border-radius: 10px; background: rgba(4,14,22,.96); border: 1px solid rgba(118,166,190,.42); box-shadow: 0 10px 24px rgba(0,0,0,.45); }
+          .fc-tip-head { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; font-weight: 600; color: #9eb8c8; margin-bottom: 6px; }
+          .fc-tip-date { color: #6f8798; font-weight: 500; margin-left: 6px; }
+          .fc-tip-row { display: flex; align-items: center; gap: 6px; line-height: 1.55; font-size: 11px; }
+          .fc-tip-row-muted { opacity: .55; }
+          .fc-tip-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+          .fc-tip-name { flex: 1 1 auto; color: #cfe3f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .fc-tip-val { color: #eef7ff; font-variant-numeric: tabular-nums; }
+          .fc-tip-temp { margin-top: 6px; color: #ffd9a0; font-size: 11px; }
+          .fc-tip-note { margin-top: 4px; color: #9fe3a8; font-size: 11px; }
+          .fc-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; font-family: Roboto,Arial,sans-serif; }
+          .fc-modal[hidden] { display: none; }
+          .fc-modal-backdrop { position: absolute; inset: 0; background: rgba(2,9,19,.74); }
+          .fc-modal-panel { position: relative; width: min(680px, 100%); max-height: min(84vh, 640px); overflow: auto; background: linear-gradient(180deg,#06131c,#040d14); border: 1px solid rgba(118,166,190,.4); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6); color: #eef7ff; }
+          .fc-modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; background: linear-gradient(180deg,#071620,rgba(7,22,32,.92)); border-bottom: 1px solid rgba(118,166,190,.22); }
+          .fc-modal-title { font-size: 16px; font-weight: 700; }
+          .fc-modal-sub { font-size: 11px; color: #9eb8c8; margin-top: 2px; }
+          .fc-modal-close { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(118,166,190,.35); background: rgba(255,255,255,.04); color: #cfe3f0; font-size: 18px; line-height: 1; cursor: pointer; }
+          .fc-modal-close:hover, .fc-modal-close:focus-visible { border-color: rgba(255,183,77,.6); color: #ffd9a0; outline: none; }
+          .fc-modal-body { padding: 4px 16px 0; }
+          .fc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          .fc-table th { padding: 8px 6px; text-align: left; color: #9eb8c8; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid rgba(118,166,190,.22); white-space: nowrap; }
+          .fc-table td { padding: 8px 6px; border-bottom: 1px solid rgba(118,166,190,.12); vertical-align: middle; }
+          .fc-table tfoot td { border-bottom: none; border-top: 1px solid rgba(118,166,190,.28); font-weight: 700; }
+          .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          .fc-table-item { display: flex; align-items: center; gap: 7px; }
+          .fc-table-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+          .fc-row-high td { background: rgba(255,183,77,.07); }
+          .fc-row-low td { background: rgba(91,192,255,.07); }
+          .fc-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; font-size: 10px; font-weight: 600; white-space: nowrap; }
+          .fc-badge-ok { color: #9fe3a8; background: rgba(126,226,45,.12); border-color: rgba(126,226,45,.3); }
+          .fc-badge-high { color: #ffb74d; background: rgba(255,183,77,.12); border-color: rgba(255,183,77,.35); }
+          .fc-badge-low { color: #8fd0ff; background: rgba(91,192,255,.12); border-color: rgba(91,192,255,.35); }
+          .fc-badge-muted { color: #6f8798; background: rgba(255,255,255,.04); border-color: rgba(118,166,190,.2); }
+          .fc-modal-foot { padding: 10px 16px 16px; font-size: 11px; color: #9eb8c8; }
+          .fc-modal-note { padding: 10px 0 2px; font-size: 12px; color: #9eb8c8; }
+          .fc-temp-actual { color: #8fd0ff; font-weight: 600; }
+          .fc-temp-forecast { color: #ffd9a0; font-weight: 600; }
+          .fc-temp-sep { color: #6f8798; }
+          @media (prefers-reduced-motion: reduce) {
+            .fc-bar-today { animation: none; }
+          }
           .fc-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
           .fc-chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.16); font-size: 12px; }
           .fc-swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
           .fc-chip-name { color: #eef7ff; }
           .fc-chip-value { color: #9eb8c8; }
+          .fc-chip-yesterday { color: #9fe3a8; }
           .fc-chip-fit { color: #6f8798; }
           .fc-footer { margin-top: 12px; font-size: 11px; color: #6f8798; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
@@ -337,6 +945,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           </div>
           ${banner}
           <div class="fc-pills">
+            ${this._yesterdayPill(payload)}
             ${this._pill("Today", payload.today_total, todayNote)}
             ${this._pill("Tomorrow", payload.tomorrow_total, tomorrowNote)}
             ${this._pill("Next 7 days", payload.week_total, "sum of daily bars")}
@@ -346,7 +955,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           ${errors}
           ${this._footer(payload)}
         </div>
-      </ha-card>`;
+      </ha-card>
+      ${this._yesterdayModal(payload)}`;
+    this._wire();
   }
 
   _cardStyle() {

@@ -203,6 +203,7 @@ from .const import (
     POWER_FORECAST_FIT_DAYS,
     POWER_FORECAST_LOOKBACK_DAYS,
     POWER_FORECAST_TEMPERATURE_ENTITY,
+    POWER_FORECAST_TEMPERATURE_RETENTION_DAYS,
     PROVIDER_LEWA_REKA,
     PROVIDER_SOLARMAN,
     PROVIDER_SUNSYNK,
@@ -513,6 +514,11 @@ class DeyeEnergyRuntime:
     # payload never reaches Recorder history.
     power_forecast: dict[str, Any] = field(default_factory=dict)
     power_forecast_last_error: str = ""
+    # Daily forecast means already published, keyed by ISO date. Kept so
+    # yesterday can be compared with the temperature that was forecast for it.
+    power_forecast_temperatures: dict[str, float] = field(default_factory=dict)
+    _power_forecast_temperatures_loaded: bool = False
+    _power_forecast_temperature_store: Store | None = None
     _power_forecast_signature: str = ""
     _last_energy_sample_at: datetime | None = None
     last_action: str = "Idle"
@@ -4036,7 +4042,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.2.0", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.2.1", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5226,13 +5232,29 @@ class DeyeEnergyRuntime:
         samples_by_device: dict[str, list[DailySample]],
         weather_days: list[tuple[date, float | None, str | None]],
     ) -> dict[str, Any]:
-        """Fit each Home item and assemble the cached seven-day payload."""
+        """Fit each Home item and assemble the cached seven-day payload.
+
+        Each item is also hindcast for yesterday: the model is refitted without
+        yesterday and evaluated with yesterday's measured mean temperature, so
+        the recorded actual can be compared with what the forecast would have
+        said rather than with an in-sample prediction.
+        """
         today = ha_now().date()
+        yesterday_day = today - timedelta(days=1)
         forecast_days = [(day, mean_temp) for day, mean_temp, _condition in weather_days]
         predicted: dict[str, list[float]] = {}
+        hindsight: dict[str, float | None] = {}
         devices: list[dict[str, Any]] = []
         errors: list[str] = []
         history_start: date | None = None
+        yesterday_temp: float | None = None
+        for samples in samples_by_device.values():
+            for sample in samples:
+                if sample.day == yesterday_day and sample.mean_temp_c is not None:
+                    yesterday_temp = float(sample.mean_temp_c)
+                    break
+            if yesterday_temp is not None:
+                break
 
         for item in items:
             key = str(item.get("key") or "")
@@ -5254,6 +5276,26 @@ class DeyeEnergyRuntime:
                 mean_kwh=fit.mean_kwh,
             )
             predicted[key] = forecast_series(fit, forecast_days, bias=bias)
+            # Hindcast yesterday from earlier days only, sanitised on its own so
+            # neither the sample nor its outlier threshold leaks in.
+            prior_window = [sample for sample in window if sample.day < yesterday_day]
+            prior_clean, _prior_rejected = sanitise_samples(prior_window)
+            prior_fit = fit_daily_model(prior_clean, weather_sensitive=weather_dependent)
+            prior_bias = compute_bias(
+                (
+                    (sample.day, sample.kwh, prior_fit.predict(sample.mean_temp_c))
+                    for sample in prior_clean
+                ),
+                mean_kwh=prior_fit.mean_kwh,
+            )
+            if prior_fit.days_used <= 0:
+                hindsight[key] = None
+            elif prior_fit.weather_sensitive and yesterday_temp is None:
+                hindsight[key] = None
+            else:
+                hindsight[key] = round(
+                    max(0.0, prior_fit.predict(yesterday_temp) + prior_bias), 3
+                )
             if window:
                 first_day = min(sample.day for sample in window)
                 history_start = first_day if history_start is None else min(history_start, first_day)
@@ -5275,6 +5317,59 @@ class DeyeEnergyRuntime:
                 errors.append(f"{label}: ignored {len(rejected)} abnormal day(s)")
 
         keys = [str(item.get("key") or "") for item in items]
+        yesterday_devices: dict[str, float | None] = {}
+        for item in items:
+            key = str(item.get("key") or "")
+            recorded = next(
+                (
+                    round(sample.kwh, 3)
+                    for sample in samples_by_device.get(key, [])
+                    if sample.day == yesterday_day
+                ),
+                None,
+            )
+            yesterday_devices[key] = recorded
+        recorded_values = [
+            value for value in yesterday_devices.values() if value is not None
+        ]
+        yesterday: dict[str, Any] | None = None
+        if recorded_values:
+            compared = [
+                hindsight[key]
+                for key, actual in yesterday_devices.items()
+                if actual is not None and hindsight.get(key) is not None
+            ]
+            complete = all(
+                hindsight.get(key) is not None
+                for key, actual in yesterday_devices.items()
+                if actual is not None
+            )
+            forecast_temp = self.power_forecast_temperatures.get(
+                yesterday_day.isoformat()
+            )
+            yesterday = {
+                "date": yesterday_day.isoformat(),
+                "devices": yesterday_devices,
+                "total": round(sum(recorded_values), 3),
+                # The probe's measured daily mean, and the mean that was
+                # forecast for the same day when it was still ahead.
+                "temperature": (
+                    None if yesterday_temp is None else round(float(yesterday_temp), 1)
+                ),
+                "forecast": {
+                    "devices": {
+                        key: hindsight.get(key) for key in yesterday_devices
+                    },
+                    "total": round(sum(compared), 3) if compared else None,
+                    "complete": complete,
+                    "temperature": (
+                        None
+                        if forecast_temp is None
+                        else round(float(forecast_temp), 1)
+                    ),
+                },
+            }
+
         daily: list[dict[str, Any]] = []
         for index, (day, mean_temp, condition) in enumerate(weather_days):
             device_values = {
@@ -5328,16 +5423,86 @@ class DeyeEnergyRuntime:
             "daily": daily,
             "totals": totals,
             "week_total": week_total,
+            "yesterday": yesterday,
             "today": today_row,
             "tomorrow": tomorrow_row,
             "errors": errors,
         }
+
+    @staticmethod
+    def _forecast_temperature_days(raw: Any) -> dict[str, float]:
+        """Keep only finite numbers from a stored ``{"days": {...}}`` payload."""
+        days: dict[str, float] = {}
+        if not isinstance(raw, dict) or not isinstance(raw.get("days"), dict):
+            return days
+        for key, value in raw["days"].items():
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(number):
+                days[str(key)] = round(number, 2)
+        return days
+
+    async def async_load_power_forecast_temperatures(self) -> None:
+        """Load the published daily forecast means once per runtime."""
+        if self._power_forecast_temperatures_loaded:
+            return
+        self._power_forecast_temperature_store = Store(
+            self.hass, 1, f"{DOMAIN}_{self.entry_id}_forecast_temperatures"
+        )
+        try:
+            raw = await self._power_forecast_temperature_store.async_load()
+        except Exception as err:  # A broken store must not block the forecast.
+            _LOGGER.debug("Could not load forecast temperatures: %s", err)
+            raw = None
+        self.power_forecast_temperatures = self._forecast_temperature_days(raw)
+        self._power_forecast_temperatures_loaded = True
+
+    def remember_power_forecast_temperatures(
+        self, weather_days: list[tuple[date, float | None, str | None]]
+    ) -> bool:
+        """Record each published forecast mean, returning whether it changed."""
+        cutoff = (
+            ha_now().date() - timedelta(days=POWER_FORECAST_TEMPERATURE_RETENTION_DAYS)
+        ).isoformat()
+        days = {
+            key: value
+            for key, value in self.power_forecast_temperatures.items()
+            if key >= cutoff
+        }
+        changed = days != self.power_forecast_temperatures
+        for day, mean_temp, _condition in weather_days:
+            if mean_temp is None:
+                continue
+            key = day.isoformat()
+            if key < cutoff:
+                continue
+            value = round(float(mean_temp), 2)
+            if days.get(key) != value:
+                days[key] = value
+                changed = True
+        if not changed:
+            return False
+        self.power_forecast_temperatures = days
+        return True
+
+    async def async_save_power_forecast_temperatures(self) -> None:
+        if self._power_forecast_temperature_store is None:
+            return
+        try:
+            await self._power_forecast_temperature_store.async_save(
+                {"days": dict(self.power_forecast_temperatures)}
+            )
+        except Exception as err:
+            _LOGGER.debug("Could not save forecast temperatures: %s", err)
 
     async def async_update_power_forecast(self, *, force: bool = False) -> None:
         """Refit the daily models and publish the next seven days."""
         try:
             items = self.power_forecast_items()
             temperature_id = self.power_forecast_temperature_entity()
+            await self.async_load_power_forecast_temperatures()
             weather_days = self.power_forecast_weather_days
             weather_signature = "|".join(
                 f"{day.isoformat()}:{'x' if mean_temp is None else round(mean_temp, 1)}"
@@ -5354,6 +5519,8 @@ class DeyeEnergyRuntime:
                 and (self.power_forecast or {}).get("status") in ("ok", "no_weather")
             ):
                 return
+            if self.remember_power_forecast_temperatures(weather_days):
+                await self.async_save_power_forecast_temperatures()
             samples = await self.async_collect_power_forecast_samples(items, temperature_id)
             self.power_forecast = self.build_power_forecast(items, samples, weather_days)
             self._power_forecast_signature = signature
@@ -5374,6 +5541,7 @@ class DeyeEnergyRuntime:
                     "daily": [],
                     "totals": {},
                     "week_total": 0.0,
+                    "yesterday": None,
                     "today": None,
                     "tomorrow": None,
                     "errors": [self.power_forecast_last_error],

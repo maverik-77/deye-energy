@@ -597,6 +597,11 @@ function testPowerFlowHomeWeatherCheckboxAndTemperaturePicker() {
   card._powerFlowSubTab = "general";
   const general = renderHtml(card);
   assert.match(general, /Forecast temperature/);
+  assert.match(
+    general,
+    /<section class="ic-section pf-group">\s*<h4>Forecast temperature<\/h4>/,
+    "the probe field must use the Power Flow Entity ID styling"
+  );
   assert.match(general, /data-pf-entity="forecast_temperature"/);
   assert.match(general, /value="sensor.probe"/);
 }
