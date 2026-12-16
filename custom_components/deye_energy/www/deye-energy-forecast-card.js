@@ -604,13 +604,20 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const hiT = maxT + spanT * 0.2;
     const yTemp = (value) => padT + plotH * (1 - (Number(value) - loT) / (hiT - loT));
 
+    let defs = "";
+    devices.forEach((device, index) => {
+      const key = String(device && device.key ? device.key : "");
+      const color = this._esc(colors[key] || "#5bc0ff");
+      defs += `<pattern id="fc-dots-${index}" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="${color}" fill-opacity="0.16"/><circle cx="2" cy="2" r="1.1" fill="${color}" fill-opacity="0.95"/></pattern>`;
+    });
+
     let bars = "";
     let labels = "";
     rows.forEach((row, index) => {
       const x = padL + slot * index + (slot - barW) / 2;
       const isToday = !row.actual && row.date === todayIso;
       let cursor = baseY;
-      devices.forEach((device) => {
+      devices.forEach((device, deviceIndex) => {
         const key = String(device && device.key ? device.key : "");
         const value = Number(row.devices[key]) || 0;
         if (value <= 0) return;
