@@ -132,7 +132,7 @@ def tariff_attrs(runtime):
 
 def _power_forecast_day_attrs(runtime, key):
     payload = runtime.power_forecast or {}
-    return {
+    data = {
         "status": payload.get("status"),
         "generated_at": payload.get("generated_at"),
         "weather_entity": payload.get("weather_entity"),
@@ -142,6 +142,9 @@ def _power_forecast_day_attrs(runtime, key):
         "devices": payload.get("devices") or [],
         "errors": payload.get("errors") or [],
     }
+    if key == "today":
+        data["today_detail"] = payload.get("today_detail")
+    return data
 
 
 def power_forecast_today_attrs(runtime):

@@ -476,9 +476,10 @@ The forecast items are exactly the custom rows in the Power Flow **Home** node,
 so adding, renaming, reordering or removing a Home row redefines the forecast.
 Each Home row carries a **Weather dependent** checkbox:
 
-- ticked rows are fitted as `a + b × HDD` with
+- - ticked rows are fitted as `a + b × HDD` with
   `HDD = max(0, 15.5 °C − daily mean temperature)`, using the slope only when
-  it is positive and R² clears 0.25, otherwise falling back to the window mean;
+  the fit is positive and R² clears 0.25, otherwise falling back to the window mean;
+- a global **Weather slope** table (Inverter configuration → Weather slope, stored in `power_flow_display.weather_slope_table`) makes that temperature response nonlinear by band. It computes an effective HDD as `Σ multiplier × degrees_in_band` and predicts `intercept + slope × effective_hdd`, so colder bands can contribute more per degree than milder bands (multiplier 1.0 = linear). The default curve is used when no table is stored.
 - unticked rows are never regressed; they are forecast from their own recent
   usage mean, so a load with no real weather response is not over-fitted.
 

@@ -1,6 +1,6 @@
-# Deye Energy 0.8.2.1 — installation and upgrade
+## Deye Energy 0.8.2.3 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.2.1.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.2.3.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.1
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.3
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.2.1`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.2.3`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,7 +74,10 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.2.1`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.2.2`.
+
+**0.8.2.3 behavior update — Today actual + remaining forecast.**
+The 7-day forecast now uses a configurable global **Weather slope** table (Inverter configuration → Weather slope) so colder temperature bands can add more energy per degree than milder bands, while each item keeps its own fitted baseline/slope.
 
 **0.8.2.1 behavior update — yesterday's actual usage.**
 The forecast card now shows a **Yesterday** pill with the recorded actual total
@@ -90,6 +93,24 @@ yesterday is hindcast by refitting without that day. The forecast mean
 temperature is stored when published so the overlay can compare it with the
 measured mean; no new sensor or option is required, and a day with no recorded
 output shows `–`.
+
+The Forecast card **Today** pill now shows **actual usage so far today + forecast for the remaining hours** (blended). Click **Today** to open the detail overlay (actual so far, remaining forecast, full-day forecast, blended total per device). The full-day `sensor.deye_energy_power_forecast_today` value remains the model's full-day forecast for compatibility.
+
+The forecast uses hourly weather temperatures when available (24-hour profile), with a daily-mean fallback.
+
+### Weather slope table (0.8.2.3)
+The default slope table is calibrated against 60 complete local days (2026-10-17..2026-12-16) using only weather-dependent AC items (`sensor.s3em_ac_usage_power`, `sensor.proem50_right_ac_power`) versus `sensor.apollo_temp_1_95d600_temperature_probe` mean temperature. Observed bands supported a colder-steeper/milder-shallower shape; sub-zero bands remain extrapolated. You can still edit/reset the global table in **Inverter configuration → Weather slope**.
+
+The temperature response is configurable under **Inverter configuration → Weather
+slope**. The table is global (applies to every weather-dependent Home item) and
+defines a **multiplier per degree** for temperature bands below 15.5 °C. Each
+item keeps its own fitted baseline/slope from history; the table scales the
+heating-degree contribution per band (effective HDD = sum of multiplier ×
+degrees in that band). This makes the forecast nonlinear: you can give colder
+bands a higher multiplier so 0 °C → -0.5 °C adds more than 5 °C → 4.5 °C. A
+multiplier of 1.0 is linear. Save writes the shared entity-map override
+(`power_flow_display.weather_slope_table`); the default curve is used when no
+table is stored.
 The Power Flow → General **History temperature sensor** field now matches the
 Entity ID field styling.
 

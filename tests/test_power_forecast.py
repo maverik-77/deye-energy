@@ -704,6 +704,109 @@ def test_weather_forecast_rows_parse_dates_and_means():
     ]
     rows = runtime.power_forecast_weather_days
     assert len(rows) == 2
-    assert rows[0][0] == date(2026, 7, 18)
-    assert rows[0][1] == pytest.approx(15.0)
-    assert rows[1][2] == "rainy"
+    assert rows[0]["date"] == date(2026, 7, 18)
+    assert rows[0]["mean_temp"] == pytest.approx(15.0)
+    assert rows[1]["condition"] == "rainy"
+    assert "hourly_temps_c" in rows[0]
+
+
+def test_daily_effective_hdd_from_hourly_uses_24h_profile() -> None:
+    from custom_components.deye_energy.forecast import daily_effective_hdd_from_hourly, DEFAULT_WEATHER_SLOPE_TABLE, weather_slope_energy
+    # 24 hours at 0C => mean effective HDD should equal table-weighted HDD at 0C.
+    hourly = [0.0] * 24
+    eff = daily_effective_hdd_from_hourly(hourly, DEFAULT_WEATHER_SLOPE_TABLE)
+    assert eff is not None
+    assert eff == pytest.approx(weather_slope_energy(0.0, DEFAULT_WEATHER_SLOPE_TABLE))
+
+
+def test_hourly_usage_profile_sums_to_daily_total() -> None:
+    from custom_components.deye_energy.forecast import FitResult, hourly_usage_profile, DEFAULT_WEATHER_SLOPE_TABLE
+    fit = FitResult(slope=1.0, intercept=2.0, r2=0.8, mae=0.1, days_used=60, mean_kwh=8.0, weather_sensitive=True)
+    hourly = [5.0] * 12 + [10.0] * 12
+    profile = hourly_usage_profile(hourly, fit=fit, daily_kwh=12.0, table=DEFAULT_WEATHER_SLOPE_TABLE)
+    assert len(profile) == 24
+    assert sum(p["kwh"] for p in profile) == pytest.approx(12.0, abs=0.01)
+    # colder hours (5C) should use more than milder hours (10C)
+    assert profile[0]["kwh"] > profile[12]["kwh"]
+
+
+def test_build_power_forecast_includes_hourly_profile_when_available():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items(("left_ac", "Left AC", True))
+    samples = {item["key"]: _daily_samples() for item in items}
+    weather = []
+    for offset in range(7):
+        day = fake_today + timedelta(days=offset)
+        hourly = [4.0 + offset] * 24
+        weather.append({"date": day, "mean_temp": 4.0 + offset, "condition": "cloudy", "hourly_temps_c": hourly})
+    payload = runtime.build_power_forecast(items, samples, weather)
+    assert payload["calc_mode"] == "hourly_24"
+    day0 = payload["daily"][0]
+    assert day0["calc_mode"] == "hourly"
+    assert len(day0["hourly"]) == 24
+    assert len(day0["hourly_temps_c"]) == 24
+    assert sum(h["kwh"] for h in day0["hourly"]) == pytest.approx(day0["total"], abs=0.05)
+
+
+def test_weather_slope_table_makes_cold_band_steeper() -> None:
+    from custom_components.deye_energy.forecast import (
+        DEFAULT_WEATHER_SLOPE_TABLE,
+        fit_daily_model,
+        weather_slope_energy,
+    )
+
+    # synthetic history: linear 2 + 1*HDD
+    samples = []
+    for i in range(60):
+        day = date(2026, 1, 1) + timedelta(days=i)
+        t = 5.0 + (i % 10)
+        kwh = 2.0 + 1.0 * max(0.0, 15.5 - t)
+        samples.append(DailySample(day=day, kwh=kwh, mean_temp_c=t))
+    fit = fit_daily_model(samples)
+    table = list(DEFAULT_WEATHER_SLOPE_TABLE)
+    # cold band should add more per degree than mild band
+    mild = fit.predict(4.5, table) - fit.predict(5.0, table)   # 0.5 degree around 5C
+    cold = fit.predict(-0.5, table) - fit.predict(0.0, table)   # 0.5 degree around 0C
+    assert cold > mild
+    # table gives larger effective HDD at cold temps than linear
+    assert weather_slope_energy(-5.0, table) > max(0.0, 15.5 - (-5.0))
+    # no table falls back to linear
+    assert fit.predict(0.0, None) == fit.predict(0.0, [])
+
+def test_build_power_forecast_today_detail_blends_actual_and_remaining_hourly():
+    fake_today = date(2026, 6, 11)
+    from datetime import timezone, datetime as dt
+    fake_now = dt(2026, 6, 11, 12, 0, 0, tzinfo=timezone.utc)
+
+    runtime = make_runtime()
+    items = [
+        {"key": "left_ac", "label": "Left AC", "entity_id": "sensor.left_ac", "weather_dependent": True},
+    ]
+    samples = {
+        "left_ac": [
+            DailySample(fake_today - timedelta(days=10 - i), 10.0 + i, 10.0)
+            for i in range(10)
+        ]
+    }
+    hourly = [10.0] * 24
+    weather_days = [{"date": fake_today, "mean_temp": 10.0, "condition": "cloudy", "hourly_temps_c": hourly}]
+    with mock.patch.object(manager_module, "ha_now", return_value=fake_now):
+        payload = runtime.build_power_forecast(
+            items,
+            samples,
+            weather_days,
+            today_actual_devices={"left_ac": 2.0},
+            today_actual_temp=10.0,
+        )
+    detail = payload["today_detail"]
+    assert detail["date"] == fake_today.isoformat()
+    assert detail["actual_so_far"]["devices"]["left_ac"] == pytest.approx(2.0)
+    assert detail["actual_so_far"]["total"] == pytest.approx(2.0)
+    full = detail["forecast_full_day"]["devices"]["left_ac"]
+    rem = detail["forecast_remaining"]["devices"]["left_ac"]
+    blended = detail["blended"]["devices"]["left_ac"]
+    assert full > 0
+    assert rem == pytest.approx(full / 2.0, abs=0.2)
+    assert blended == pytest.approx(2.0 + rem, abs=0.01)
+    assert detail["calc_mode"] == "hourly"

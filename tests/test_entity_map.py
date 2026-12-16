@@ -354,6 +354,9 @@ class EntityMapCatalogueTests(unittest.TestCase):
                 entity_map.power_flow_display()["artwork_mode"], "theme"
             )
 
+
+
+
     def test_save_power_flow_display_preserves_other_sections_and_fails_closed(self):
         with tempfile.TemporaryDirectory(
             prefix="deye_power_flow_save_"
@@ -529,3 +532,31 @@ class EntityMapCatalogueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WeatherSlopeTableTests(unittest.TestCase):
+    def test_validate_weather_slope_table_normalizes_and_rejects_bad(self):
+        payload = {
+            "schema_version": 1,
+            "layout": "cross",
+            "artwork_mode": "theme",
+            "entities": {},
+            "node_details": {},
+            "node_detail_layout": {},
+            "chip_rows": {"summary": []},
+            "weather_slope_table": [
+                {"max_temp_c": 5, "multiplier": 1.2},
+                {"max_temp_c": -5, "multiplier": 1.6},
+                {"max_temp_c": 5, "multiplier": 1.1},
+            ],
+        }
+        normalized = entity_map.validate_power_flow_payload(payload)
+        self.assertEqual(normalized["weather_slope_table"], [
+            {"max_temp_c": -5.0, "multiplier": 1.6},
+            {"max_temp_c": 5.0, "multiplier": 1.1},
+        ])
+
+        bad = dict(payload)
+        bad["weather_slope_table"] = [{"max_temp_c": 5, "multiplier": 99}]
+        with self.assertRaises(ValueError):
+            entity_map.validate_power_flow_payload(bad)

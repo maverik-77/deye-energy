@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.2.1-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.2.3-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.2.1:** the **Deye Energy Forecast** card now also shows **yesterday's recorded actual usage** — a Yesterday pill with the actual total, what was forecast for the same day and whether the real use came in higher, lower or in line with it, each Home item's actual kWh in the legend, and a dimmed yesterday column in the chart — so the forecast can be compared with what was really used. Clicking the pill opens a per-item forecast-versus-actual table naming the items that missed and compares the actual vs forecast mean temperature. Hovering a day lists every item's value and the temperature; today's bars pulse gently. The Power Flow → General history temperature probe now uses the same field styling as the Entity ID inputs. It sits alongside the 0.8.2.0 **Deye Energy Forecast** card and three forecast sensors showing the next seven days of appliance power use for the items in the Power Flow **Home** node. Each item has a **Weather dependent** checkbox: ticked items are fitted to the last 60 complete days of Recorder statistics against heating degree days and projected with the OpenMeteo daily forecast, while unticked items use their own recent usage mean. The history temperature probe is configurable under Power Flow → General. The 0.8.1.15 graphs 5min range/24h default, Inverter tabs labels and mobile Power Flow improvements remain included.
+> **Release 0.8.2.3:** the forecast card's **Today** pill now shows **actual usage so far + forecast for the remaining hours** (blended), and clicking Today opens an overlay with per-device actual-so-far, remaining forecast, full-day forecast and blended total. The 24-hour hourly-temperature forecast/profile remains in place (hover/click a day for hourly usage). The global **Weather slope** table (Inverter configuration → Weather slope) remains editable and is now calibrated by default against 60-day Left/Right AC actuals vs temperature (sub-zero bands extrapolated). The 0.8.2.1 yesterday actual-vs-forecast overlay and earlier 0.8.2.0/0.8.1.15 improvements remain included.
 
 ## Key features
 
@@ -58,16 +58,19 @@ tariff.
   falls back to its window mean. The history temperature probe is configurable
   under Power Flow → General, a Home row may be a power sensor (daily `mean`
   integrated over 24 h) or an energy meter (daily `change`), and abnormal days
-  are dropped before fitting. The card draws yesterday's recorded actual as a
-  dimmed column ahead of the seven forecast days, lists each item's yesterday
-  kWh in the legend, pulses today's bars, and shows a hover/tap tooltip with
-  every item's value plus actual/forecast temperature markers, alongside the
-  stacked daily bars, mean-temperature overlay, today/tomorrow/7-day pills and
-  per-item totals with fit quality. The Yesterday pill also reports what was
-  forecast for that day and whether the actual came in higher, lower or in line
-  with it; clicking it opens a per-item forecast-versus-actual table that names
-  the items that missed the forecast and compares the measured vs forecast mean
-  temperature.
+  are dropped before fitting. A global **Weather slope** table (Inverter
+  configuration → Weather slope) makes the temperature response nonlinear by
+  band: each degree below 15.5 °C is multiplied per band (colder bands can use
+  more per degree), while each item's own fitted baseline/slope stays calibrated
+  from history. The card draws yesterday's recorded actual as a dimmed column
+  ahead of the seven forecast days, lists each item's yesterday kWh in the
+  legend, pulses today's bars, and shows a hover/tap tooltip with every item's
+  value plus actual/forecast temperature markers, alongside the stacked daily
+  bars, mean-temperature overlay, today/tomorrow/7-day pills and per-item totals
+  with fit quality. The Yesterday pill also reports what was forecast for that
+  day and whether the actual came in higher, lower or in line with it; clicking
+  it opens a per-item forecast-versus-actual table that names the items that
+  missed the forecast and compares the measured vs forecast mean temperature.
 - **Transaction-safe control writes:** TOU and manual-schedule writes are
   diff-only, confirmed and rolled back on failure; inverter-configuration writes
   are confirmed but sequential and stop at the first failure (no rollback).
@@ -262,7 +265,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.1
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.3
       type: module
 ```
 

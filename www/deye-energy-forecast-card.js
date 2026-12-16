@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.1
+// Resource revision: v=0.8.2.3
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -20,6 +20,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     this._hass = null;
     this._config = {};
     this._lastSig = "";
+    this._selectedDayIndex = null;
+    this._hoverDayIndex = null;
   }
 
   static getStubConfig() {
@@ -83,6 +85,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       devices,
       totals: attrs.totals || {},
       yesterday,
+      today_detail:
+        attrs.today_detail && typeof attrs.today_detail === "object" ? attrs.today_detail : null,
       week_total:
         this._number(ids.week) !== null
           ? this._number(ids.week)
@@ -117,12 +121,40 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return Number.isFinite(number) ? number.toFixed(digits) : "–";
   }
 
-  _pill(label, value, note, actual = false) {
+  _pill(label, value, note, actual = false, extra = "") {
     return `
       <div class="fc-pill${actual ? " fc-pill-actual" : ""}">
         <div class="fc-pill-label">${this._esc(label)}</div>
         <div class="fc-pill-value">${value === null ? "–" : this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span></div>
         <div class="fc-pill-note">${this._esc(note || "")}</div>
+        ${extra}
+      </div>`;
+  }
+
+  _todayPill(payload) {
+    const detail = payload.today_detail;
+    const full = payload.today_total;
+    if (!detail) {
+      return this._pill("Today", full, "today");
+    }
+    const actual = detail.actual_so_far && detail.actual_so_far.total;
+    const remaining = detail.forecast_remaining && detail.forecast_remaining.total;
+    const blended = detail.blended && detail.blended.total;
+    const actualNum = actual === null || actual === undefined ? null : Number(actual);
+    const remNum = remaining === null || remaining === undefined ? null : Number(remaining);
+    const blendedNum = blended === null || blended === undefined ? (full === null ? null : Number(full)) : Number(blended);
+    const value = Number.isFinite(blendedNum) ? blendedNum : (full === null ? null : Number(full));
+    const noteParts = [];
+    if (Number.isFinite(actualNum)) noteParts.push(`${this._fixed(actualNum, 2)} kWh so far`);
+    if (Number.isFinite(remNum)) noteParts.push(`${this._fixed(remNum, 2)} kWh remaining`);
+    const note = noteParts.length ? noteParts.join(" · ") : "today";
+    const hint = `<div class="fc-pill-hint">View actual/forecast detail →</div>`;
+    return `
+      <div class="fc-pill fc-pill-today fc-pill-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="fc-today-modal">
+        <div class="fc-pill-label">Today</div>
+        <div class="fc-pill-value">${value === null || !Number.isFinite(value) ? "–" : this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span></div>
+        <div class="fc-pill-note">${this._esc(note)}</div>
+        ${hint}
       </div>`;
   }
 
@@ -296,6 +328,111 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     });
   }
 
+  _todayRows(payload) {
+    const detail = payload.today_detail;
+    if (!detail) return [];
+    const actuals = (detail.actual_so_far && detail.actual_so_far.devices) || {};
+    const remaining = (detail.forecast_remaining && detail.forecast_remaining.devices) || {};
+    const full = (detail.forecast_full_day && detail.forecast_full_day.devices) || {};
+    const blended = (detail.blended && detail.blended.devices) || {};
+    const colors = this._colors(payload.devices || []);
+    const seen = new Set();
+    const entries = [];
+    (payload.devices || []).forEach((device) => {
+      const key = String(device && device.key ? device.key : "");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      entries.push({ key, label: String((device && device.label) || key) });
+    });
+    Object.keys(full).forEach((key) => { if (!seen.has(key)) { seen.add(key); entries.push({ key, label: key }); } });
+    return entries.map((entry) => {
+      const a = actuals[entry.key]; const r = remaining[entry.key]; const f = full[entry.key]; const b = blended[entry.key];
+      const actual = a === null || a === undefined ? null : Number(a);
+      const rem = r === null || r === undefined ? null : Number(r);
+      const fullv = f === null || f === undefined ? null : Number(f);
+      const blend = b === null || b === undefined ? null : Number(b);
+      return {
+        key: entry.key,
+        label: entry.label,
+        color: colors[entry.key] || "#5bc0ff",
+        actual: Number.isFinite(actual) ? actual : null,
+        remaining: Number.isFinite(rem) ? rem : null,
+        full: Number.isFinite(fullv) ? fullv : null,
+        blended: Number.isFinite(blend) ? blend : null,
+      };
+    });
+  }
+
+  _todayModal(payload) {
+    const detail = payload.today_detail;
+    if (!detail) return "";
+    const rows = this._todayRows(payload);
+    const actualTemp = Number(detail.actual_temperature);
+    const forecastTemp = Number(detail.temperature);
+    const actualTempText = Number.isFinite(actualTemp) ? `actual ${this._fixed(actualTemp, 1)} °C` : "";
+    const forecastTempText = Number.isFinite(forecastTemp) ? `forecast mean ${this._fixed(forecastTemp, 1)} °C` : "";
+    const subtitle = [
+      this._formatDay(detail.date),
+      [actualTempText, forecastTempText].filter(Boolean).join(" · "),
+      detail.calc_mode === "hourly" ? "24-hour hourly forecast" : "daily-mean estimate",
+    ].filter(Boolean).join(" · ");
+    const tempCompare = (actualTempText || forecastTempText)
+      ? `<div class="fc-modal-note">Temperature: <span class="fc-temp-actual">${this._esc(actualTempText || "actual –")}</span><span class="fc-temp-sep"> · </span><span class="fc-temp-forecast">${this._esc(forecastTempText || "forecast –")}</span></div>`
+      : "";
+    const body = rows.map((row) => `
+            <tr class="fc-row">
+              <td><span class="fc-table-item"><span class="fc-table-dot" style="background:${this._esc(row.color)};"></span>${this._esc(row.label)}</span></td>
+              <td class="fc-num">${row.actual === null ? "–" : row.actual.toFixed(2)}</td>
+              <td class="fc-num">${row.remaining === null ? "–" : row.remaining.toFixed(2)}</td>
+              <td class="fc-num">${row.full === null ? "–" : row.full.toFixed(2)}</td>
+              <td class="fc-num"><strong>${row.blended === null ? "–" : row.blended.toFixed(2)}</strong></td>
+            </tr>`).join("");
+    const totals = {
+      actual: detail.actual_so_far ? detail.actual_so_far.total : null,
+      remaining: detail.forecast_remaining ? detail.forecast_remaining.total : null,
+      full: detail.forecast_full_day ? detail.forecast_full_day.total : null,
+      blended: detail.blended ? detail.blended.total : null,
+    };
+    const footerRow = `
+            <tr class="fc-row">
+              <td><strong>All items</strong></td>
+              <td class="fc-num">${totals.actual === null || totals.actual === undefined ? "–" : Number(totals.actual).toFixed(2)}</td>
+              <td class="fc-num">${totals.remaining === null || totals.remaining === undefined ? "–" : Number(totals.remaining).toFixed(2)}</td>
+              <td class="fc-num">${totals.full === null || totals.full === undefined ? "–" : Number(totals.full).toFixed(2)}</td>
+              <td class="fc-num"><strong>${totals.blended === null || totals.blended === undefined ? "–" : Number(totals.blended).toFixed(2)}</strong></td>
+            </tr>`;
+    return `
+      <div class="fc-modal fc-today-modal" id="fc-today-modal" role="dialog" aria-modal="true" aria-labelledby="fc-today-title" hidden>
+        <div class="fc-modal-backdrop" data-fc-today-close="1"></div>
+        <div class="fc-modal-panel" role="document">
+          <div class="fc-modal-head">
+            <div>
+              <div class="fc-modal-title" id="fc-today-title">Today: actual so far + remaining forecast</div>
+              <div class="fc-modal-sub">${this._esc(subtitle)}</div>
+            </div>
+            <button type="button" class="fc-modal-close" data-fc-today-close="1" aria-label="Close today detail">×</button>
+          </div>
+          <div class="fc-modal-body">
+            ${tempCompare}
+            <table class="fc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col" class="fc-num">Actual so far</th>
+                  <th scope="col" class="fc-num">Remaining</th>
+                  <th scope="col" class="fc-num">Full-day forecast</th>
+                  <th scope="col" class="fc-num">Blended</th>
+                </tr>
+              </thead>
+              <tbody>${body}</tbody>
+              <tfoot>${footerRow}</tfoot>
+            </table>
+          </div>
+          <div class="fc-modal-foot">Blended = actual usage recorded so far today + forecast for the remaining hours (hourly temperature profile when available). Full-day forecast is the model's whole-day estimate.</div>
+        </div>
+      </div>`;
+  }
+
   _yesterdayModal(payload) {
     if (!payload.yesterday) return "";
     const rows = this._yesterdayRows(payload);
@@ -403,6 +540,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null,
       tempActual: null,
       devices: (row && row.devices) || {},
+      hourly: Array.isArray(row && row.hourly) ? row.hourly : [],
+      hourlyTemps: Array.isArray(row && row.hourly_temps_c) ? row.hourly_temps_c : [],
+      calcMode: String(row && row.calc_mode ? row.calc_mode : ""),
       actual: false,
     }));
     const actual = payload.yesterday && payload.yesterday.date ? payload.yesterday : null;
@@ -417,6 +557,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         tempActual:
           Number.isFinite(Number(actual.temperature)) ? Number(actual.temperature) : null,
         devices: actual.devices && typeof actual.devices === "object" ? actual.devices : {},
+        hourly: [],
+        hourlyTemps: [],
+        calcMode: "actual",
         actual: true,
       });
     }
@@ -484,6 +627,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" class="fc-axis${row.actual ? " fc-axis-actual" : ""}">${this._esc(row.weekday)}</text>`;
       const stamp = row.date.slice(5).replace("-", "/");
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" class="fc-axis-stamp">${this._esc(stamp)}</text>`;
+      // Clickable hit area for 24h profile (forecast days only).
+      if (!row.actual) {
+        labels += `<rect data-fc-day-index="${index}" x="${(padL + slot * index).toFixed(2)}" y="${padT.toFixed(2)}" width="${slot.toFixed(2)}" height="${(plotH + padB).toFixed(2)}" fill="transparent" style="cursor:pointer"/>`;
+      }
     });
 
     let tempMarkup = "";
@@ -588,21 +735,20 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
   _wire() {
     this._wireChart();
-    const pill = this.querySelector ? this.querySelector(".fc-pill-yesterday") : null;
-    const modal = this.querySelector ? this.querySelector(".fc-yesterday-modal") : null;
+    this._wireYesterdayModal();
+    this._wireTodayModal();
+  }
+
+  _wireTodayModal() {
+    const pill = this.querySelector ? this.querySelector(".fc-pill-today") : null;
+    const modal = this.querySelector ? this.querySelector(".fc-today-modal") : null;
     if (!pill || !modal || typeof pill.addEventListener !== "function") return;
-    const closeButtons =
-      typeof modal.querySelectorAll === "function"
-        ? modal.querySelectorAll("[data-fc-close]")
-        : [];
+    const closeButtons = typeof modal.querySelectorAll === "function" ? modal.querySelectorAll("[data-fc-today-close]") : [];
     const open = () => {
       modal.removeAttribute("hidden");
       modal.classList.add("fc-open");
       pill.setAttribute("aria-expanded", "true");
-      const target =
-        typeof modal.querySelector === "function"
-          ? modal.querySelector(".fc-modal-close")
-          : null;
+      const target = typeof modal.querySelector === "function" ? modal.querySelector(".fc-modal-close") : null;
       if (target && typeof target.focus === "function") target.focus();
     };
     const close = () => {
@@ -613,20 +759,39 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     };
     pill.addEventListener("click", open);
     pill.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        open();
-      }
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
     });
-    Array.from(closeButtons).forEach((button) => {
-      if (button && typeof button.addEventListener === "function") {
-        button.addEventListener("click", close);
-      }
-    });
+    Array.from(closeButtons).forEach((button) => { if (button && typeof button.addEventListener === "function") button.addEventListener("click", close); });
     if (typeof modal.addEventListener === "function") {
-      modal.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") close();
-      });
+      modal.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+    }
+  }
+
+  _wireYesterdayModal() {
+    const pill = this.querySelector ? this.querySelector(".fc-pill-yesterday") : null;
+    const modal = this.querySelector ? this.querySelector(".fc-yesterday-modal") : null;
+    if (!pill || !modal || typeof pill.addEventListener !== "function") return;
+    const closeButtons = typeof modal.querySelectorAll === "function" ? modal.querySelectorAll("[data-fc-close]") : [];
+    const open = () => {
+      modal.removeAttribute("hidden");
+      modal.classList.add("fc-open");
+      pill.setAttribute("aria-expanded", "true");
+      const target = typeof modal.querySelector === "function" ? modal.querySelector(".fc-modal-close") : null;
+      if (target && typeof target.focus === "function") target.focus();
+    };
+    const close = () => {
+      modal.setAttribute("hidden", "");
+      modal.classList.remove("fc-open");
+      pill.setAttribute("aria-expanded", "false");
+      if (typeof pill.focus === "function") pill.focus();
+    };
+    pill.addEventListener("click", open);
+    pill.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+    });
+    Array.from(closeButtons).forEach((button) => { if (button && typeof button.addEventListener === "function") button.addEventListener("click", close); });
+    if (typeof modal.addEventListener === "function") {
+      modal.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
     }
   }
 
@@ -637,11 +802,25 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const cursor = svg && svg.querySelector ? svg.querySelector(".fc-cursor") : null;
     if (!box || !svg || !tip || !cursor || typeof svg.addEventListener !== "function") return;
     const show = (event) => this._hoverChart(event, box, svg, tip, cursor);
-    const hide = () => this._hideChart(tip, cursor);
+    const hide = () => { this._hideChart(tip, cursor); this._hoverDayIndex = null; this._renderDayProfile(); };
+    const click = (event) => {
+      const model = this._chartModel;
+      if (!model || !model.rows.length) return;
+      const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+      if (!rect || !rect.width) return;
+      const xView = ((event.clientX - rect.left) / rect.width) * model.width;
+      let index = Math.floor((xView - model.padL) / model.slot);
+      index = Math.max(0, Math.min(model.rows.length - 1, index));
+      const row = model.rows[index];
+      if (!row || row.actual) return;
+      this._selectedDayIndex = (this._selectedDayIndex === index) ? null : index;
+      this._renderDayProfile();
+    };
     svg.addEventListener("pointermove", show);
     svg.addEventListener("pointerdown", show);
     svg.addEventListener("pointerleave", hide);
     svg.addEventListener("pointercancel", hide);
+    svg.addEventListener("click", click);
   }
 
   _hoverChart(event, box, svg, tip, cursor) {
@@ -654,6 +833,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     index = Math.max(0, Math.min(model.rows.length - 1, index));
     const row = model.rows[index];
     const centre = model.padL + model.slot * index + model.slot / 2;
+    this._hoverDayIndex = index;
+    this._renderDayProfile();
 
     const column = cursor.querySelector(".fc-cursor-col");
     if (column) {
@@ -793,6 +974,130 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return `<div class="fc-footer">${this._esc(parts.join(" · "))}</div>`;
   }
 
+
+  _dayProfileRows() {
+    const model = this._chartModel;
+    if (!model || !model.rows) return [];
+    return model.rows;
+  }
+
+  _selectedOrHoverDay() {
+    const rows = this._dayProfileRows();
+    if (!rows.length) return null;
+    let idx = this._selectedDayIndex;
+    if (!Number.isFinite(idx)) idx = this._hoverDayIndex;
+    if (!Number.isFinite(idx)) {
+      // default to today or first forecast day
+      idx = rows.findIndex((r) => !r.actual && r.date === this._todayIso());
+      if (idx < 0) idx = rows.findIndex((r) => !r.actual);
+    }
+    if (!Number.isFinite(idx) || idx < 0 || idx >= rows.length) return null;
+    const row = rows[idx];
+    if (!row || row.actual) return null;
+    return { row, index: idx, pinned: this._selectedDayIndex === idx };
+  }
+
+  _renderDayProfile() {
+    const container = this.querySelector ? this.querySelector("#fc-day-profile") : null;
+    if (!container) return;
+    const sel = this._selectedOrHoverDay();
+    if (!sel) {
+      container.innerHTML = `<div class="fc-day-profile-empty">Hover a day to see 24-hour forecast. Click a day to pin its hourly profile.</div>`;
+      return;
+    }
+    const { row, pinned } = sel;
+    const hourly = Array.isArray(row.hourly) ? row.hourly : [];
+    const temps = Array.isArray(row.hourlyTemps) ? row.hourlyTemps : [];
+    const hasHourly = hourly.length > 0;
+    const titleDate = row.date ? row.date.slice(5).replace("-", "/") : "";
+    const modeLabel = row.calcMode === "hourly" ? "24-hour temperature-based" : "daily-mean estimate";
+    const pinLabel = pinned ? " (pinned — click day again to unpin)" : " (hover preview — click day to pin)";
+
+    if (!hasHourly) {
+      container.innerHTML = `
+        <div class="fc-day-profile-card">
+          <div class="fc-day-profile-head">
+            <div><span class="fc-day-profile-title">${this._esc(row.weekday)} ${this._esc(titleDate)}</span><span class="fc-day-profile-sub"> · ${this._esc(modeLabel)}${this._esc(pinLabel)}</span></div>
+            <div class="fc-day-profile-total">${this._fixed(row.total, 2)} kWh</div>
+          </div>
+          <div class="fc-day-profile-empty">No hourly temperature profile available for this day (daily mean used).</div>
+        </div>`;
+      return;
+    }
+
+    const width = 720;
+    const height = 180;
+    const padL = 42;
+    const padR = 42;
+    const padT = 18;
+    const padB = 30;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const maxKwh = Math.max(0.001, ...hourly.map((h) => Number(h.kwh) || 0)) * 1.2;
+    const tempVals = hourly.map((h) => (h.temp_c === null || h.temp_c === undefined ? null : Number(h.temp_c))).filter((v) => v !== null && Number.isFinite(v));
+    const tMin = tempVals.length ? Math.min(...tempVals) : 0;
+    const tMax = tempVals.length ? Math.max(...tempVals) : 1;
+    const tSpan = Math.max(1, tMax - tMin);
+    const tLo = tMin - tSpan * 0.2;
+    const tHi = tMax + tSpan * 0.2;
+    const n = hourly.length;
+    const slot = plotW / Math.max(1, n);
+    const barW = Math.max(2, slot * 0.72);
+    const yKwh = (v) => padT + plotH * (1 - (Number(v) || 0) / maxKwh);
+    const yTemp = (v) => padT + plotH * (1 - (Number(v) - tLo) / (tHi - tLo));
+
+    let grid = "";
+    for (let i = 0; i <= 3; i += 1) {
+      const v = (maxKwh * i) / 3;
+      const y = yKwh(v);
+      grid += `<line x1="${padL}" y1="${y.toFixed(2)}" x2="${width - padR}" y2="${y.toFixed(2)}" stroke="rgba(158,184,200,.12)" stroke-dasharray="3 4"/>`;
+      grid += `<text x="${padL - 6}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="9">${v.toFixed(2)}</text>`;
+    }
+
+    let bars = "";
+    let tempPoints = [];
+    let xLabels = "";
+    hourly.forEach((h, i) => {
+      const kwh = Number(h.kwh) || 0;
+      const x = padL + slot * i + (slot - barW) / 2;
+      const y = yKwh(kwh);
+      const bh = Math.max(0, padT + plotH - y);
+      bars += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${bh.toFixed(2)}" rx="1.5" fill="#5bc0ff" fill-opacity="0.72"><title>${String(i).padStart(2,"0")}:00  ${kwh.toFixed(3)} kWh${h.temp_c!==null&&h.temp_c!==undefined?`  ${Number(h.temp_c).toFixed(1)}°C`:''}</title></rect>`;
+      if (h.temp_c !== null && h.temp_c !== undefined && Number.isFinite(Number(h.temp_c))) {
+        const cx = padL + slot * i + slot / 2;
+        tempPoints.push(`${cx.toFixed(2)},${yTemp(Number(h.temp_c)).toFixed(2)}`);
+      }
+      if (i % 3 === 0 || i === n - 1) {
+        xLabels += `<text x="${(padL + slot * i + slot / 2).toFixed(2)}" y="${(height - 6).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="9">${String(i).padStart(2,"0")}:00</text>`;
+      }
+    });
+
+    const tempLine = tempPoints.length > 1 ? `<polyline points="${tempPoints.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` : "";
+    const tempDots = hourly.map((h, i) => {
+      if (h.temp_c === null || h.temp_c === undefined || !Number.isFinite(Number(h.temp_c))) return "";
+      const cx = padL + slot * i + slot / 2;
+      const cy = yTemp(Number(h.temp_c));
+      return `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="2.2" fill="#ffd9a0" stroke="#06131c" stroke-width="0.8"><title>${String(i).padStart(2,"0")}:00 ${Number(h.temp_c).toFixed(1)}°C</title></circle>`;
+    }).join("");
+
+    container.innerHTML = `
+      <div class="fc-day-profile-card">
+        <div class="fc-day-profile-head">
+          <div><span class="fc-day-profile-title">${this._esc(row.weekday)} ${this._esc(titleDate)}</span><span class="fc-day-profile-sub"> · 24-hour forecast (${this._esc(modeLabel)})${this._esc(pinLabel)}</span></div>
+          <div class="fc-day-profile-total">${this._fixed(row.total, 2)} kWh</div>
+        </div>
+        <div class="fc-day-profile-legend"><span class="fc-leg"><span class="fc-swatch" style="background:#5bc0ff"></span>Hourly usage (kWh)</span><span class="fc-leg"><span class="fc-swatch" style="background:#ffd9a0"></span>Temperature (°C)</span></div>
+        <svg class="fc-day-profile-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hourly forecast for ${this._esc(row.weekday)}">
+          ${grid}
+          ${bars}
+          ${tempLine}
+          ${tempDots}
+          ${xLabels}
+          <text x="${padL}" y="12" fill="#9eb8c8" font-size="9">kWh/h</text>
+          <text x="${width - padR}" y="12" text-anchor="end" fill="#ffd9a0" font-size="9">°C</text>
+        </svg>
+      </div>`;
+  }
   _render() {
     if (!this._hass) return;
     const payload = this._payload();
@@ -928,6 +1233,16 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-chip-value { color: #9eb8c8; }
           .fc-chip-yesterday { color: #9fe3a8; }
           .fc-chip-fit { color: #6f8798; }
+          .fc-day-profile { margin-top: 12px; }
+          .fc-day-profile-card { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.18); }
+          .fc-day-profile-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; flex-wrap:wrap; margin-bottom:8px; }
+          .fc-day-profile-title { font-size: 13px; font-weight: 700; color: #eef7ff; }
+          .fc-day-profile-sub { font-size: 11px; color: #9eb8c8; }
+          .fc-day-profile-total { font-size: 14px; font-weight: 700; color: #ffd9a0; }
+          .fc-day-profile-empty { font-size: 11px; color: #9eb8c8; padding: 8px 2px; }
+          .fc-day-profile-legend { display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:#9eb8c8; margin-bottom:6px; }
+          .fc-leg { display:flex; align-items:center; gap:6px; }
+          .fc-day-profile-svg { width:100%; height:auto; display:block; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 10px; border: 1px solid rgba(118,166,190,.12); }
           .fc-footer { margin-top: 12px; font-size: 11px; color: #6f8798; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
@@ -940,22 +1255,24 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
               <div class="fc-title">${this._esc((this._config && this._config.title) || "Deye Energy Forecast")}</div>
-              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · weather from ${this._esc(payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}</div>
+              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover/click a day for hourly usage.</div>
             </div>
           </div>
           ${banner}
           <div class="fc-pills">
             ${this._yesterdayPill(payload)}
-            ${this._pill("Today", payload.today_total, todayNote)}
+            ${this._todayPill(payload)}
             ${this._pill("Tomorrow", payload.tomorrow_total, tomorrowNote)}
             ${this._pill("Next 7 days", payload.week_total, "sum of daily bars")}
           </div>
           <div class="fc-chart">${this._chart(payload)}</div>
+          <div class="fc-day-profile" id="fc-day-profile"></div>
           <div class="fc-legend">${this._legend(payload)}</div>
           ${errors}
           ${this._footer(payload)}
         </div>
       </ha-card>
+      ${this._todayModal(payload)}
       ${this._yesterdayModal(payload)}`;
     this._wire();
   }

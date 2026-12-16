@@ -16,6 +16,7 @@ a config entry always take precedence over anything in this catalogue.
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -138,7 +139,7 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     kinds = set(defaults.get("chip_kinds", _POWER_FLOW_CHIP_KINDS))
     allowed_groups = set(defaults.get("node_detail_keys", ()))
     unknown = set(payload) - {
-        "schema_version", "layout", "artwork_mode", "entities", "node_details", "node_detail_layout", "chip_rows"
+        "schema_version", "layout", "artwork_mode", "entities", "node_details", "node_detail_layout", "chip_rows", "weather_slope_table"
     }
     if unknown:
         raise ValueError(f"unsupported Power Flow display fields: {sorted(unknown)}")
@@ -186,7 +187,41 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     for chip in summary_chips:
         _validate_power_flow_row(chip, source, formats, kinds, summary=True)
     normalized_chips: dict[str, list[dict[str, Any]]] = {"summary": summary_chips}
-    return {
+    # Optional global weather slope table used by the 7-day forecast.
+    slope_table = payload.get("weather_slope_table")
+    normalized_slope: list[dict[str, Any]] = []
+    if slope_table is not None:
+        if not isinstance(slope_table, list) or len(slope_table) > 20:
+            raise ValueError("weather_slope_table must be a list of at most 20 rows")
+        for row in slope_table:
+            if not isinstance(row, dict):
+                raise ValueError("weather_slope_table row must be an object")
+            unknown_row = set(row) - {"max_temp_c", "multiplier", "kwh_per_degree_day"}
+            if unknown_row:
+                raise ValueError(f"unsupported weather_slope_table fields: {sorted(unknown_row)}")
+            try:
+                max_temp = float(row.get("max_temp_c"))
+                raw_rate = row.get("multiplier", row.get("kwh_per_degree_day"))
+                rate = float(raw_rate)
+            except (TypeError, ValueError) as err:
+                raise ValueError("weather_slope_table values must be numbers") from err
+            if not math.isfinite(max_temp) or not math.isfinite(rate):
+                raise ValueError("weather_slope_table values must be finite numbers")
+            if rate < 0 or rate > 10:
+                raise ValueError("multiplier must be between 0 and 10")
+            if max_temp < -40 or max_temp > 30:
+                raise ValueError("max_temp_c must be between -40 and 30")
+            normalized_slope.append({"max_temp_c": round(max_temp, 1), "multiplier": round(rate, 4)})
+        normalized_slope.sort(key=lambda r: r["max_temp_c"])
+        deduped = []
+        for row in normalized_slope:
+            if deduped and deduped[-1]["max_temp_c"] == row["max_temp_c"]:
+                deduped[-1] = row
+            else:
+                deduped.append(row)
+        normalized_slope = deduped
+
+    out = {
         "schema_version": 1,
         "layout": layout_name,
         "artwork_mode": artwork_mode,
@@ -195,6 +230,12 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
         "node_detail_layout": normalized_layout,
         "chip_rows": normalized_chips,
     }
+    if normalized_slope:
+        out["weather_slope_table"] = normalized_slope
+    elif slope_table is not None:
+        # Explicit empty list means "use default/none" -> omit to keep file clean.
+        out["weather_slope_table"] = []
+    return out
 
 
 def _clean_label(value: Any, fallback: str, max_len: int = 80) -> str:

@@ -4,6 +4,24 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.3] - 2026-12-16
+
+### Added
+- **Deye Energy Forecast (0.8.2.3): Today actual-so-far + remaining forecast.** The Today pill now shows a blended value: **actual usage recorded so far today + forecast for the remaining hours** (uses the 24-hour hourly temperature profile when available; falls back to a day-fraction estimate). The pill shows “X kWh so far · Y kWh remaining”.
+- **Today detail overlay.** Clicking Today opens an overlay (same style as Yesterday) showing per-device Actual so far, Remaining forecast, Full-day forecast, and Blended total, plus temperature context.
+- **`today_detail` forecast payload/attributes.** Includes actual_so_far, forecast_remaining, forecast_full_day, blended, elapsed/remaining hours, calc mode, and temperatures.
+
+### Changed
+- **Weather slope defaults calibrated (Left/Right AC evidence).** Default slope table was sanity-checked against 60 complete local days (2026-10-17..2026-12-16) using only weather-dependent AC items (`sensor.s3em_ac_usage_power`, `sensor.proem50_right_ac_power`) vs `sensor.apollo_temp_1_95d600_temperature_probe` mean temperature. Observed bands (0,5], (5,10], (10,15.5] showed combined actuals 21.85/14.85/10.25 kWh/day and support a colder-steeper/milder-shallower shape; defaults adjusted to align with that evidence. Sub-zero bands remain extrapolated (no sub-zero days observed). The table remains global and editable in Inverter configuration → Weather slope.
+- Bumped the Deye Energy integration/card resource version to **0.8.2.3**.
+
+## [0.8.2.2] - 2026-12-14
+
+### Added
+
+- **Weather slope table (nonlinear temperature forecast)**: the 7-day forecast no longer treats every degree below 15.5 °C the same. A new global **Weather slope** tab under **Inverter configuration** (editable, saved in the shared Deye Energy config) defines per-degree multipliers by temperature band (e.g. colder bands can carry a higher multiplier). The model keeps each weather-dependent item's own fitted baseline/slope from history, but applies an *effective* heating-degree-day value integrated from the table, so colder drops (for example 0 °C to -0.5 °C) can add more energy per degree than milder drops (5 °C to 4.5 °C). The configured table is stored in `power_flow_display.weather_slope_table` and included in the forecast payload (`weather_slope_table` / `weather_slope_table_default`); an empty/missing table falls back to the default curve.
+- **Docs**: README/INSTALL/FUNCTIONALITY updated to document the weather slope table and the nonlinear temperature calculation.
+
 ## [0.8.2.1] - 2026-12-13
 
 ### Added
