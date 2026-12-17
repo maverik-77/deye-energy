@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.2.4-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.2.5-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.2.4:** the forecast card's **Today** pill now shows **actual usage so far + forecast for the remaining hours** (blended), and clicking Today opens an overlay with per-device actual-so-far, remaining forecast, full-day forecast and blended total. The 24-hour hourly-temperature forecast/profile remains in place (hover/click a day for hourly usage). The global **Weather slope** table (Inverter configuration → Weather slope) remains editable and is now calibrated by default against 60-day Left/Right AC actuals vs temperature (sub-zero bands extrapolated). The 0.8.2.1 yesterday actual-vs-forecast overlay and earlier 0.8.2.0/0.8.1.15 improvements remain included.
+> **Release 0.8.2.5:** the Weather slope editor is now a top-level Inverter configuration tab (same level as Inverter configuration / Power flow / Graph config). The forecast temperature sensor setting moved there from Power flow → General. The slope table is now per-degree (-15°C to 20°C) with a visual graph (hover crosshairs/values), and saved per-degree multipliers are used by the forecast calculation. The 0.8.2.4 Today actual-so-far (local-midnight mean-power fix) and earlier forecast improvements remain included.
 
 ## Key features
 
@@ -265,7 +265,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.4
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.5
       type: module
 ```
 

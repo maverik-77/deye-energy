@@ -87,13 +87,46 @@ MAX_BIAS_FRACTION = 0.25
 # Defaults were sanity-checked against 60 days of actual Left/Right AC usage
 # (the only weather-dependent items) vs mean outdoor temperature; sub-zero
 # bands are extrapolated (no sub-zero days in that window).
+# Per-degree global multipliers (max_temp_c is the upper bound °C for that degree band).
+# Range covers -15..20C (36 rows) as used by the Weather slope editor; values above 15.5C
+# have no HDD effect but are kept for a complete visual table.
 DEFAULT_WEATHER_SLOPE_TABLE: tuple[dict[str, float], ...] = (
+    {"max_temp_c": -15.0, "multiplier": 1.90},
+    {"max_temp_c": -14.0, "multiplier": 1.88},
+    {"max_temp_c": -13.0, "multiplier": 1.86},
+    {"max_temp_c": -12.0, "multiplier": 1.84},
+    {"max_temp_c": -11.0, "multiplier": 1.82},
     {"max_temp_c": -10.0, "multiplier": 1.80},
+    {"max_temp_c": -9.0, "multiplier": 1.75},
+    {"max_temp_c": -8.0, "multiplier": 1.70},
+    {"max_temp_c": -7.0, "multiplier": 1.65},
+    {"max_temp_c": -6.0, "multiplier": 1.60},
     {"max_temp_c": -5.0, "multiplier": 1.55},
+    {"max_temp_c": -4.0, "multiplier": 1.50},
+    {"max_temp_c": -3.0, "multiplier": 1.45},
+    {"max_temp_c": -2.0, "multiplier": 1.40},
+    {"max_temp_c": -1.0, "multiplier": 1.35},
     {"max_temp_c": 0.0, "multiplier": 1.30},
+    {"max_temp_c": 1.0, "multiplier": 1.27},
+    {"max_temp_c": 2.0, "multiplier": 1.24},
+    {"max_temp_c": 3.0, "multiplier": 1.21},
+    {"max_temp_c": 4.0, "multiplier": 1.18},
     {"max_temp_c": 5.0, "multiplier": 1.15},
+    {"max_temp_c": 6.0, "multiplier": 1.12},
+    {"max_temp_c": 7.0, "multiplier": 1.10},
+    {"max_temp_c": 8.0, "multiplier": 1.07},
+    {"max_temp_c": 9.0, "multiplier": 1.04},
     {"max_temp_c": 10.0, "multiplier": 1.02},
-    {"max_temp_c": 15.5, "multiplier": 0.98},
+    {"max_temp_c": 11.0, "multiplier": 1.01},
+    {"max_temp_c": 12.0, "multiplier": 1.00},
+    {"max_temp_c": 13.0, "multiplier": 0.99},
+    {"max_temp_c": 14.0, "multiplier": 0.98},
+    {"max_temp_c": 15.0, "multiplier": 0.98},
+    {"max_temp_c": 16.0, "multiplier": 0.98},
+    {"max_temp_c": 17.0, "multiplier": 0.98},
+    {"max_temp_c": 18.0, "multiplier": 0.98},
+    {"max_temp_c": 19.0, "multiplier": 0.98},
+    {"max_temp_c": 20.0, "multiplier": 0.98},
 )
 
 

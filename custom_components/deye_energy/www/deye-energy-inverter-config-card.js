@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.4
+// Resource revision: v=0.8.2.5
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -398,6 +398,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     return [
       { key: "inverter_config", label: "Inverter configuration" },
       { key: "power_flow", label: "Power flow" },
+      { key: "weather_slope", label: "Weather slope" },
       { key: "graph_config", label: "Graph config" },
     ];
   }
@@ -409,7 +410,6 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       { key: "battery_inverter", label: "Battery settings in inverter" },
       { key: "battery_settings", label: "Battery settings" },
       { key: "mode_control", label: "Mode & control" },
-      { key: "weather_slope", label: "Weather slope" },
       { key: "specification", label: "Specification" },
       { key: "voltages", label: "Voltages" },
       { key: "power", label: "Power" },
@@ -530,14 +530,18 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
   }
 
   defaultWeatherSlopeTable() {
-    return [
-      { max_temp_c: -10, multiplier: 1.8 },
-      { max_temp_c: -5, multiplier: 1.55 },
-      { max_temp_c: 0, multiplier: 1.3 },
-      { max_temp_c: 5, multiplier: 1.15 },
-      { max_temp_c: 10, multiplier: 1.02 },
-      { max_temp_c: 15.5, multiplier: 0.98 },
-    ];
+    // Per-degree table from -15C to +20C (36 rows). Multiplier applies to that 1C band.
+    const fixed = {
+      "-15":1.90,"-14":1.88,"-13":1.86,"-12":1.84,"-11":1.82,"-10":1.80,"-9":1.75,"-8":1.70,
+      "-7":1.65,"-6":1.60,"-5":1.55,"-4":1.50,"-3":1.45,"-2":1.40,"-1":1.35,"0":1.30,
+      "1":1.27,"2":1.24,"3":1.21,"4":1.18,"5":1.15,"6":1.12,"7":1.10,"8":1.07,"9":1.04,"10":1.02,
+      "11":1.01,"12":1.00,"13":0.99,"14":0.98,"15":0.98,"16":0.98,"17":0.98,"18":0.98,"19":0.98,"20":0.98
+    };
+    const rows = [];
+    for (let t = -15; t <= 20; t += 1) {
+      rows.push({ max_temp_c: t, multiplier: fixed[String(t)] ?? 0.98 });
+    }
+    return rows;
   }
 
   normalizeWeatherSlopeTable(rows) {
@@ -549,24 +553,49 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       const mult = Number(row.multiplier ?? row.kwh_per_degree_day);
       if (!Number.isFinite(maxTemp) || !Number.isFinite(mult)) return;
       out.push({
-        max_temp_c: Math.round(Math.max(-40, Math.min(30, maxTemp)) * 10) / 10,
+        max_temp_c: Math.round(Math.max(-40, Math.min(40, maxTemp))),
         multiplier: Math.round(Math.max(0, Math.min(10, mult)) * 1000) / 1000,
       });
     });
     out.sort((a, b) => a.max_temp_c - b.max_temp_c);
     const deduped = [];
     out.forEach((row) => {
-      if (deduped.length && deduped[deduped.length - 1].max_temp_c === row.max_temp_c) deduped[deduped.length - 1] = row;
+      const prev = deduped[deduped.length - 1];
+      if (prev && prev.max_temp_c === row.max_temp_c) deduped[deduped.length - 1] = row;
       else deduped.push(row);
     });
     return deduped;
+  }
+
+  _weatherSlopeRange() {
+    return { min: -15, max: 20 };
+  }
+
+  _expandWeatherSlopeToPerDegree(rows) {
+    const { min, max } = this._weatherSlopeRange();
+    const source = this.normalizeWeatherSlopeTable(rows);
+    const defaults = this.defaultWeatherSlopeTable();
+    const lookup = (temp) => {
+      if (!source.length) return defaults.find((r) => r.max_temp_c === temp)?.multiplier ?? 1.0;
+      const match = source.find((r) => temp <= r.max_temp_c);
+      const row = match || source[source.length - 1];
+      const value = Number(row.multiplier);
+      return Number.isFinite(value) ? value : 1.0;
+    };
+    const out = [];
+    for (let t = min; t <= max; t += 1) {
+      const m = lookup(t);
+      out.push({ max_temp_c: t, multiplier: Math.round(Math.max(0, Math.min(10, m)) * 1000) / 1000 });
+    }
+    return out;
   }
 
   powerFlowDraft() {
     const display = this.powerFlowDisplay();
     const key = JSON.stringify(display);
     if (!this._powerFlowDraft || (this._pfDraftSource !== key && !this._powerFlowDraftDirty)) {
-      const table = this.normalizeWeatherSlopeTable(display.weather_slope_table);
+      const sourceTable = this.normalizeWeatherSlopeTable(display.weather_slope_table);
+      const table = this._expandWeatherSlopeToPerDegree(sourceTable.length ? sourceTable : this.defaultWeatherSlopeTable());
       this._powerFlowDraft = {
         schema_version: 1,
         layout: String(display.layout || "cross") === "left_right" ? "left_right" : "cross",
@@ -579,7 +608,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             ? this._pfCopy(display.chip_rows.summary)
             : [],
         },
-        weather_slope_table: table.length ? table : this.defaultWeatherSlopeTable(),
+        weather_slope_table: table,
       };
       this._pfDraftSource = key;
       this._powerFlowDraftDirty = false;
@@ -869,8 +898,6 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
     let body = "";
     if (active === "general") {
-      const temperatureEntity = String(draft.entities?.forecast_temperature ?? "");
-      const temperatureLive = this.powerFlowLive(temperatureEntity);
       body = `<section class="ic-section">
         <h4>Power flow layout</h4>
         <p class="ic-hint">Choose how nodes are arranged in the Power Flow card. "Left and right" places PV/Grid on the left, Inverter in the middle, and Battery/Home on the right, with curved connection lines.</p>
@@ -889,16 +916,9 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         <p class="ic-hint">Sun mode falls back to the theme while <code>sun.sun</code> is unavailable.</p>
       </section>
       <section class="ic-section pf-group">
-        <h4>Forecast temperature</h4>
-        <p class="ic-hint">The 7-day forecast fits each weather-dependent Home item against this probe's recorded daily mean temperature. The future days themselves use the daily weather forecast. Leave it empty to use the bundled default.</p>
-        <div class="ic-table-wrap"><table class="ic-table"><tbody><tr><td><strong>History temperature sensor</strong></td><td><input type="text" class="pf-entity-input" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor"></td><td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td></tr></tbody></table></div>
-      </section>
-      <section class="ic-section pf-group">
         <h4>Top chips — summary row</h4>
         ${this.renderPowerFlowSummaryChips()}
       </section>`;
-    } else if (active === "weather_slope") {
-      body = this.renderWeatherSlopeTable();
     } else {
       body = this.renderPowerFlowNodeGroup(active);
     }
@@ -916,41 +936,58 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
   renderWeatherSlopeTable() {
     const draft = this.powerFlowDraft();
-    const rows = this.normalizeWeatherSlopeTable(draft.weather_slope_table);
-    if (!draft.weather_slope_table || !draft.weather_slope_table.length) {
-      draft.weather_slope_table = rows.length ? rows : this.defaultWeatherSlopeTable();
-    }
-    const table = Array.isArray(draft.weather_slope_table) && draft.weather_slope_table.length
-      ? draft.weather_slope_table : this.defaultWeatherSlopeTable();
-    const body = table.map((row, index) => `
-      <tr>
-        <td><input type="number" class="pf-detail-label-input" step="0.5" min="-40" max="30" value="${this.escapeHtml(String(row.max_temp_c ?? ""))}" data-ws-row="${index}:max_temp_c" aria-label="Band max temperature ${index + 1}"></td>
-        <td><input type="number" class="pf-detail-label-input" step="0.05" min="0" max="10" value="${this.escapeHtml(String(row.multiplier ?? ""))}" data-ws-row="${index}:multiplier" aria-label="Slope multiplier ${index + 1}"></td>
-        <td class="pf-row-actions">
-          <button class="ic-btn ic-btn-secondary" data-ws-move="${index}:up" ${index === 0 ? "disabled" : ""} aria-label="Move row ${index + 1} up">↑</button>
-          <button class="ic-btn ic-btn-secondary" data-ws-move="${index}:down" ${index === table.length - 1 ? "disabled" : ""} aria-label="Move row ${index + 1} down">↓</button>
-          <button class="ic-btn ic-btn-secondary" data-ws-remove="${index}">Remove</button>
-        </td>
-      </tr>`).join("");
-
+    const table = this._expandWeatherSlopeToPerDegree(draft.weather_slope_table);
+    draft.weather_slope_table = table;
     const previewTemp = Number(this._weatherSlopePreviewTemp ?? 0);
     const preview = this._weatherSlopePreview(previewTemp, table);
-    return `<section class="ic-section pf-group">
-      <h4>Weather slope table (global)</h4>
-      <p class="ic-hint">This table makes the 7-day forecast <strong>nonlinear</strong> with temperature. For weather-dependent Home items, the model keeps each item's own fitted baseline/slope from history, but multiplies the heating effect per degree band below 15.5&nbsp;°C. A multiplier of <strong>1.0</strong> equals the normal linear model; values above 1.0 make colder bands use more energy per degree (e.g. 0&nbsp;°C to -0.5&nbsp;°C can add more than 5&nbsp;°C to 4.5&nbsp;°C). The last row's multiplier extends to 15.5&nbsp;°C.</p>
-      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Up to temp (°C)</th><th>Multiplier (per °C)</th><th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="3" class="ic-muted">No rows. The default linear model will be used.</td></tr>`}</tbody></table></div>
+    const graph = this._renderWeatherSlopeGraph(table, previewTemp);
+    const temperatureEntity = String(draft.entities?.forecast_temperature ?? "");
+    const temperatureLive = this.powerFlowLive(temperatureEntity);
+
+    const body = table.map((row, index) => `
+      <tr>
+        <td class="ic-mono">${this.escapeHtml(String(row.max_temp_c))}°C</td>
+        <td>
+          <input type="number" class="ic-input" step="0.01" min="0" max="10" value="${this.escapeHtml(String(row.multiplier ?? ""))}" data-ws-row="${index}:multiplier" aria-label="Multiplier for ${row.max_temp_c}°C">
+        </td>
+        <td class="ic-muted">Applies to ${this.escapeHtml(String(row.max_temp_c - 1))}°C → ${this.escapeHtml(String(row.max_temp_c))}°C</td>
+      </tr>`).join("");
+
+    return `<section class="ic-section">
+      <h4>Weather slope (global, per-degree)</h4>
+      <p class="ic-hint">This table is used by the 7-day forecast for weather-dependent Home items. Each row is a <strong>1°C band</strong> multiplier (per degree). It makes the forecast nonlinear: colder degrees can use more energy than milder degrees. <strong>1.00</strong> = normal linear HDD effect. Above 15.5°C there is no heating-degree effect, but rows are kept for a complete visual range.</p>
+      ${graph}
+      <div class="ic-hint" style="margin-top:10px;">
+        <strong>Effect preview</strong>: at daily mean
+        <input type="number" class="ic-input" style="width:96px; display:inline-block; margin:0 6px;" step="0.5" min="-30" max="30" value="${this.escapeHtml(String(previewTemp))}" data-ws-preview-temp="1" aria-label="Preview mean temperature">
+        °C, effective heating degrees = <strong>${this.escapeHtml(preview.effectiveHdd.toFixed(2))}</strong> (linear ${this.escapeHtml(preview.linearHdd.toFixed(2))}). ${this.escapeHtml(preview.note)}
+      </div>
+    </section>
+
+    <section class="ic-section">
+      <h4>Forecast temperature source</h4>
+      <p class="ic-hint">The forecast fits weather-dependent Home items against this probe's recorded daily mean temperature history. Future days use the weather forecast temperatures. Leave empty to use the bundled default.</p>
+      <div class="ic-table-wrap"><table class="ic-table"><tbody>
+        <tr>
+          <td><strong>History temperature sensor</strong></td>
+          <td><input type="text" class="ic-input ic-mono" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor" placeholder="sensor.outdoor_temperature"></td>
+          <td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td>
+        </tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="ic-section">
+      <h4>Per-degree multipliers (-15°C to 20°C)</h4>
+      <div class="ic-table-wrap"><table class="ic-table">
+        <thead><tr><th>Temperature (°C)</th><th>Multiplier (per °C)</th><th>Band</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
       <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <button class="ic-btn ic-btn-secondary" data-ws-add="1">Add band</button>
         <button class="ic-btn ic-btn-secondary" data-ws-reset="1">Reset to defaults</button>
       </div>
-      <div class="ic-hint" style="margin-top:10px;">
-        <strong>Effect preview</strong> (example): at a daily mean of
-        <input type="number" class="pf-detail-label-input" style="width:90px; display:inline-block; margin:0 6px;" step="0.5" min="-30" max="20" value="${this.escapeHtml(String(previewTemp))}" data-ws-preview-temp="1" aria-label="Preview mean temperature">
-        °C, effective heating degrees = <strong>${this.escapeHtml(preview.effectiveHdd.toFixed(2))}</strong> (linear would be ${this.escapeHtml(preview.linearHdd.toFixed(2))}). ${preview.note}
-      </div>
-      <div style="margin-top:12px;">
-        <button class="ic-action" data-pf-save="1" ${this._powerFlowSaving ? "disabled" : ""}>${this._powerFlowSaving ? "Saving…" : "Save weather slope table"}</button>
-        ${this._powerFlowMessage ? `<div class="ic-hint ${/failed|unavailable/i.test(this._powerFlowMessage) ? "ic-bad" : "ic-ok"}">${this.escapeHtml(this._powerFlowMessage)}</div>` : ""}
+      <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="ic-action" data-pf-save="1" ${this._powerFlowSaving ? "disabled" : ""}>${this._powerFlowSaving ? "Saving…" : "Save weather slope settings"}</button>
+        ${this._powerFlowMessage ? `<div class="ic-hint ${/failed|unavailable/i.test(this._powerFlowMessage) ? "ic-bad" : "ic-ok"}" style="margin:0;">${this.escapeHtml(this._powerFlowMessage)}</div>` : ""}
       </div>
     </section>`;
   }
@@ -982,6 +1019,81 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     const ratio = linearHdd > 0 ? (effective / linearHdd) : 1;
     const note = ratio > 1.01 ? `Colder weighting is ${((ratio - 1) * 100).toFixed(0)}% higher than linear.` : (ratio < 0.99 ? `Weighting is ${((1 - ratio) * 100).toFixed(0)}% lower than linear.` : "Matches linear.");
     return { effectiveHdd: effective, linearHdd, note };
+  }
+
+  _renderWeatherSlopeGraph(table, previewTemp) {
+    const rows = this._expandWeatherSlopeToPerDegree(table);
+    const width = 860;
+    const height = 280;
+    const pad = { l: 52, r: 18, t: 18, b: 38 };
+    const innerW = width - pad.l - pad.r;
+    const innerH = height - pad.t - pad.b;
+    const minT = -15;
+    const maxT = 20;
+    const maxM = Math.max(2.0, ...rows.map((r) => Number(r.multiplier) || 0)) + 0.15;
+    const x = (temp) => pad.l + ((temp - minT) / (maxT - minT)) * innerW;
+    const y = (mult) => pad.t + innerH - ((Math.max(0, mult)) / maxM) * innerH;
+    const line = rows.map((r, i) => `${i === 0 ? "M" : "L"} ${x(r.max_temp_c).toFixed(2)} ${y(Number(r.multiplier) || 0).toFixed(2)}`).join(" ");
+    const area = `${line} L ${x(maxT).toFixed(2)} ${y(0).toFixed(2)} L ${x(minT).toFixed(2)} ${y(0).toFixed(2)} Z`;
+    const grid = [];
+    for (let t = minT; t <= maxT; t += 5) {
+      const xx = x(t);
+      grid.push(`<line x1="${xx.toFixed(2)}" y1="${pad.t}" x2="${xx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(158,184,200,0.12)" stroke-dasharray="4 4"/>`);
+      grid.push(`<text x="${xx.toFixed(2)}" y="${(height - 10).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="11">${t}°</text>`);
+    }
+    for (let m = 0; m <= maxM; m += 0.5) {
+      const yy = y(m);
+      grid.push(`<line x1="${pad.l}" y1="${yy.toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${yy.toFixed(2)}" stroke="rgba(158,184,200,0.10)" stroke-dasharray="4 4"/>`);
+      grid.push(`<text x="${(pad.l - 8).toFixed(2)}" y="${(yy + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="11">${m.toFixed(1)}</text>`);
+    }
+    const selectedTemp = Math.max(minT, Math.min(maxT, Math.round(Number(previewTemp))));
+    const selected = rows.find((r) => r.max_temp_c === selectedTemp) || rows[0];
+    const sx = x(selected.max_temp_c);
+    const sy = y(Number(selected.multiplier) || 0);
+    const hover = this._wsHover;
+    let hoverMarkup = "";
+    if (hover && Number.isFinite(hover.temp)) {
+      const hTemp = Math.max(minT, Math.min(maxT, Math.round(Number(hover.temp))));
+      const hRow = rows.find((r) => r.max_temp_c === hTemp);
+      if (hRow) {
+        const hx = x(hRow.max_temp_c);
+        const hy = y(Number(hRow.multiplier) || 0);
+        const label = `${hRow.max_temp_c}°C: x${Number(hRow.multiplier).toFixed(3)} / °C`;
+        const boxW = Math.max(118, label.length * 6.2);
+        const boxX = Math.min(pad.l + innerW - boxW - 6, Math.max(pad.l + 6, hx + 8));
+        const boxY = Math.max(pad.t + 6, hy - 34);
+        hoverMarkup = `
+          <line x1="${hx.toFixed(2)}" y1="${pad.t}" x2="${hx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(255,183,77,0.55)" stroke-dasharray="5 4"/>
+          <line x1="${pad.l}" y1="${hy.toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${hy.toFixed(2)}" stroke="rgba(255,183,77,0.35)" stroke-dasharray="5 4"/>
+          <circle cx="${hx.toFixed(2)}" cy="${hy.toFixed(2)}" r="4.5" fill="#ffb74d" stroke="#0b1f2d" stroke-width="1.5"/>
+          <g>
+            <rect x="${boxX.toFixed(2)}" y="${boxY.toFixed(2)}" rx="6" ry="6" width="${boxW.toFixed(2)}" height="24" fill="rgba(9,24,35,0.96)" stroke="rgba(255,183,77,0.5)"/>
+            <text x="${(boxX + 8).toFixed(2)}" y="${(boxY + 16).toFixed(2)}" fill="#ffe3b0" font-size="11">${this.escapeHtml(label)}</text>
+          </g>`;
+      }
+    }
+    return `<div class="ic-ws-graph-wrap" style="position:relative;">
+      <svg class="ic-ws-graph" data-ws-graph="1" viewBox="0 0 ${width} ${height}" style="width:100%; height:auto; display:block; background:rgba(0,0,0,0.12); border:1px solid rgba(118,166,190,0.18); border-radius:10px;">
+        <defs>
+          <linearGradient id="wsFill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="#4da3ff" stop-opacity="0.35"/>
+            <stop offset="100%" stop-color="#4da3ff" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${grid.join("")}
+        <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(158,184,200,0.35)"/>
+        <line x1="${pad.l}" y1="${(pad.t + innerH).toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(158,184,200,0.35)"/>
+        <path d="${area}" fill="url(#wsFill)" stroke="none"></path>
+        <path d="${line}" fill="none" stroke="#4da3ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+        ${rows.map((r) => `<circle cx="${x(r.max_temp_c).toFixed(2)}" cy="${y(Number(r.multiplier)||0).toFixed(2)}" r="2.5" fill="#7fc3ff"></circle>`).join("")}
+        <line x1="${sx.toFixed(2)}" y1="${pad.t}" x2="${sx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(77,163,255,0.35)" stroke-dasharray="5 4"/>
+        <circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="4" fill="#4da3ff" stroke="#d7efff" stroke-width="1.5"></circle>
+        ${hoverMarkup}
+        <text x="${(pad.l + innerW / 2).toFixed(2)}" y="${(height - 2).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="11">Outside temperature (°C)</text>
+        <text transform="translate(14 ${(pad.t + innerH / 2).toFixed(2)}) rotate(-90)" text-anchor="middle" fill="#9eb8c8" font-size="11">Multiplier (× per °C HDD)</text>
+      </svg>
+      <div class="ic-hint" style="margin-top:8px;">Graph shows the per-degree multiplier used by the forecast. Hover for value/crosshairs, click to set preview temperature.</div>
+    </div>`;
   }
 
   async savePowerFlowDisplay() {
@@ -1028,13 +1140,19 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         "save_power_flow_display",
         { data: JSON.stringify(payload) }
       );
-      this._powerFlowMessage = "Power flow mapping saved.";
+      this._powerFlowMessage = this._topTab === "weather_slope"
+        ? "Weather slope settings saved."
+        : "Power flow mapping saved.";
       this._powerFlowDraftDirty = false;
       if (response && typeof response === "object") {
         this._pfDisplayKey = JSON.stringify(response);
         this._pfDisplayCache = response;
         this._pfDisplaySource = response;
         this._pfDraftSource = this._pfDisplayKey;
+        const responseSlope = this.normalizeWeatherSlopeTable(response.weather_slope_table);
+        const slopeTable = this._expandWeatherSlopeToPerDegree(
+          responseSlope.length ? responseSlope : this.defaultWeatherSlopeTable()
+        );
         this._powerFlowDraft = {
           schema_version: 1,
           layout: String(response.layout || "cross") === "left_right" ? "left_right" : "cross",
@@ -1047,6 +1165,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
               ? this._pfCopy(response.chip_rows.summary)
               : [],
           },
+          weather_slope_table: slopeTable,
         };
       }
     } catch (error) {
@@ -1295,8 +1414,6 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         body = this.renderInverterConfigEditableGroup("battery_config");
       } else if (subActive === "mode_control") {
         body = this.renderInverterConfigEditableGroup("system_control");
-      } else if (subActive === "weather_slope") {
-        body = this.renderWeatherSlopeTable();
       } else if (subActive === "specification") {
         body = this.renderInverterConfigEditableGroup("specification");
       } else if (subActive === "voltages") {
@@ -1387,6 +1504,8 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       subAttr = "data-power-flow-subtab";
       subAria = "Power flow sections";
       body = this.renderPowerFlowConfigTab();
+    } else if (topActive === "weather_slope") {
+      body = this.renderWeatherSlopeTable();
     } else if (topActive === "graph_config") {
       subTabs = this.graphConfigSubTabDefs();
       subActive = subTabs.some((tab) => tab.key === this._graphConfigSubTab) ? this._graphConfigSubTab : (subTabs[0]?.key || "");
@@ -1540,47 +1659,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         if (field === "max_temp_c") rows[idx].max_temp_c = Number.isFinite(num) ? num : rows[idx].max_temp_c;
         if (field === "multiplier") rows[idx].multiplier = Number.isFinite(num) ? num : rows[idx].multiplier;
         this._powerFlowDraftDirty = true;
+        // Re-render on change to refresh graph; keep input fluid.
         if (e.type === "change") this._render();
       };
       el.addEventListener("input", handler);
       el.addEventListener("change", handler);
     });
-    this.querySelectorAll("[data-ws-move]").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        const [idxStr, dir] = String(e.currentTarget.dataset.wsMove || ":").split(":");
-        const idx = Number(idxStr);
-        const draft = this.powerFlowDraft();
-        const rows = Array.isArray(draft.weather_slope_table) ? draft.weather_slope_table : [];
-        const to = dir === "up" ? idx - 1 : idx + 1;
-        if (idx < 0 || to < 0 || idx >= rows.length || to >= rows.length) return;
-        const [row] = rows.splice(idx, 1);
-        rows.splice(to, 0, row);
-        this._powerFlowDraftDirty = true;
-        this._render();
-      });
-    });
-    this.querySelectorAll("[data-ws-remove]").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        const idx = Number(e.currentTarget.dataset.wsRemove);
-        const draft = this.powerFlowDraft();
-        const rows = Array.isArray(draft.weather_slope_table) ? draft.weather_slope_table : [];
-        if (idx < 0 || idx >= rows.length) return;
-        rows.splice(idx, 1);
-        this._powerFlowDraftDirty = true;
-        this._render();
-      });
-    });
-    this.querySelectorAll("[data-ws-add]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const draft = this.powerFlowDraft();
-        if (!Array.isArray(draft.weather_slope_table)) draft.weather_slope_table = [];
-        const last = draft.weather_slope_table[draft.weather_slope_table.length - 1];
-        const maxTemp = last ? Number(last.max_temp_c) - 5 : 0;
-        draft.weather_slope_table.push({ max_temp_c: Math.round(maxTemp * 10) / 10, multiplier: 1.0 });
-        this._powerFlowDraftDirty = true;
-        this._render();
-      });
-    });
+
     this.querySelectorAll("[data-ws-reset]").forEach((el) => {
       el.addEventListener("click", () => {
         const draft = this.powerFlowDraft();
@@ -1597,6 +1682,37 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       };
       el.addEventListener("input", handler);
       el.addEventListener("change", handler);
+    });
+    this.querySelectorAll("[data-ws-graph]").forEach((el) => {
+      const resolveTemp = (event) => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width) return null;
+        const x = event.clientX - rect.left;
+        const ratio = Math.max(0, Math.min(1, x / rect.width));
+        // graph plotting area matches _renderWeatherSlopeGraph (min -15 max 20)
+        return -15 + ratio * (20 - (-15));
+      };
+      el.addEventListener("mousemove", (event) => {
+        const temp = resolveTemp(event);
+        if (temp === null) return;
+        const rounded = Math.max(-15, Math.min(20, Math.round(temp)));
+        if (this._wsHover && this._wsHover.temp === rounded) return;
+        this._wsHover = { temp: rounded };
+        this._render();
+      });
+      el.addEventListener("mouseleave", () => {
+        if (!this._wsHover) return;
+        this._wsHover = null;
+        this._render();
+      });
+      el.addEventListener("click", (event) => {
+        const temp = resolveTemp(event);
+        if (temp === null) return;
+        this._weatherSlopePreviewTemp = Math.max(-15, Math.min(20, Math.round(temp)));
+        this._wsHover = { temp: this._weatherSlopePreviewTemp };
+        this._powerFlowDraftDirty = true;
+        this._render();
+      });
     });
     this.querySelectorAll("[data-ic-top-tab]").forEach((el) => el.addEventListener("click", () => {
       this._topTab = el.dataset.icTopTab || "inverter_config";

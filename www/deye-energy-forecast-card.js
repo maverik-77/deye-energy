@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.4
+// Resource revision: v=0.8.2.5
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a

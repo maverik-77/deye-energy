@@ -4,15 +4,30 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.5] - 2026-12-17
+
+### Changed
+- **Weather slope moved to top-level tab.** The Weather slope editor is now a top-level section (same level as Inverter configuration / Power flow / Graph config) instead of a subtab under Inverter configuration.
+- **Forecast temperature moved to Weather slope tab.** The forecast history temperature sensor setting was removed from Power flow → General and added to the Weather slope tab (same saved mapping).
+- **Per-degree weather slope table (-15°C to 20°C).** The slope table is now displayed/edited as one row per degree (36 rows) with multiplier per °C band. Existing saved band tables are expanded to per-degree rows for editing/display.
+- **Weather slope graph added.** Added a visual graph above the table (multiplier vs outside temperature) with hover crosshairs/value tooltip and click-to-set preview temperature.
+- **Slope-table limit increased for per-degree editing.** Backend `power_flow_display.weather_slope_table` validation now allows up to 80 rows (was 20) so per-degree tables can be saved.
+
+### Notes
+- Forecast calculations already consume the configured `weather_slope_table` from Power flow display settings; saving the Weather slope tab updates that same payload used by the forecast.
+- Bumped the Deye Energy integration/card resource version to **0.8.2.5**.
+
 ## [0.8.2.4] - 2026-12-17
 
 ### Fixed
-- **Forecast today actual-so-far (partial day, mean-power stats).** For mean-power recorder statistics (e.g. AC power sensors), the partial-day “actual so far” calculation now uses local midnight elapsed hours (local timezone) instead of UTC-midnight elapsed time, preventing understated/incorrect Today actual-so-far values in non-UTC timezones.
-- **Forecast card DOM safety/cleanup.** Forecast card escaping now escapes single quotes as well, and `disconnectedCallback` clears cached chart/selection state to avoid stale DOM/model references after card removal/reconnect.
-- **Manager unload cleanup.** `async_unload()` now cancels/clears a pending input debounce handle if present (defensive cleanup for tracked background work).
+- **Forecast “Today” actual-so-far (non-UTC timezones, mean-power stats):** Partial-day actual calculation for recorder mean-power sensors now uses elapsed hours since **local midnight** (instead of UTC-midnight-based elapsed time). This prevents understated/incorrect “actual so far” values in the Today pill/detail when Home Assistant/local timezone is not UTC.
+- **Forecast card DOM safety/cleanup:** Forecast card HTML escaping now escapes single quotes (`'`) as well, and the card clears cached chart/selection state on disconnect to avoid stale model/DOM references after card removal/reconnect.
+- **Manager unload defensive cleanup:** `async_unload()` now cancels/clears a pending input-debounce handle if present (defensive background-task cleanup).
 
 ### Added / Tests
-- Added forecast regression tests for partial-day mean-power local-midnight handling and cumulative-meter change preference; kept existing today-detail blend test passing.
+- Added forecast regression coverage for:
+  - partial-day mean-power local-midnight elapsed-hour handling
+  - cumulative-meter partial-day values preferring recorder `change` (when present)
 
 ### Changed
 - Bumped the Deye Energy integration/card resource version to **0.8.2.4**.

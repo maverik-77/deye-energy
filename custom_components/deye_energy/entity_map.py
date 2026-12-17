@@ -191,8 +191,8 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     slope_table = payload.get("weather_slope_table")
     normalized_slope: list[dict[str, Any]] = []
     if slope_table is not None:
-        if not isinstance(slope_table, list) or len(slope_table) > 20:
-            raise ValueError("weather_slope_table must be a list of at most 20 rows")
+        if not isinstance(slope_table, list) or len(slope_table) > 80:
+            raise ValueError("weather_slope_table must be a list of at most 80 rows")
         for row in slope_table:
             if not isinstance(row, dict):
                 raise ValueError("weather_slope_table row must be an object")

@@ -594,16 +594,12 @@ function testPowerFlowHomeWeatherCheckboxAndTemperaturePicker() {
   assert.match(html, /Weather dependent/);
   assert.match(html, /regresses only ticked items/);
 
-  card._powerFlowSubTab = "general";
-  const general = renderHtml(card);
-  assert.match(general, /Forecast temperature/);
-  assert.match(
-    general,
-    /<section class="ic-section pf-group">\s*<h4>Forecast temperature<\/h4>/,
-    "the probe field must use the Power Flow Entity ID styling"
-  );
-  assert.match(general, /data-pf-entity="forecast_temperature"/);
-  assert.match(general, /value="sensor.probe"/);
+  // Forecast temperature moved to top-level Weather slope tab.
+  card._topTab = "weather_slope";
+  const slope = renderHtml(card);
+  assert.match(slope, /Forecast temperature source/);
+  assert.match(slope, /data-pf-entity="forecast_temperature"/);
+  assert.match(slope, /value="sensor.probe"/);
 }
 
 async function testPowerFlowSavePreservesWeatherFlagAndProbe() {
