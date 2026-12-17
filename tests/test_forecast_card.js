@@ -434,6 +434,37 @@ card._render();
 check(card.innerHTML.includes("Waiting for the daily weather forecast"), "no_weather banner");
 
 // Unknown sensor state renders the unavailable text rather than crashing.
+// --- Today pill / overlay (actual so far + remaining forecast) ----------------
+const todayDetailPayload = JSON.parse(JSON.stringify(payload));
+todayDetailPayload.today_total = 13.05;
+todayDetailPayload.today_detail = {
+  date: "2025-12-11",
+  actual_so_far: { devices: { left_ac: 2.0, right_ac: 1.5, dryer: 0.2, shed: 0.1, unifi: 0.1 }, total: 3.9 },
+  forecast_remaining: { devices: { left_ac: 4.1, right_ac: 2.0, dryer: 0.8, shed: 0.8, unifi: 0.45 }, total: 8.15 },
+  forecast_full_day: { devices: { left_ac: 6.0, right_ac: 3.5, dryer: 1.0, shed: 1.0, unifi: 0.55 }, total: 12.05 },
+  blended: { devices: { left_ac: 6.1, right_ac: 3.5, dryer: 1.0, shed: 0.9, unifi: 0.55 }, total: 12.05 },
+  calc_mode: "hourly",
+  temperature: 4.7,
+  actual_temperature: 5.1,
+};
+const todayPill = card._todayPill(todayDetailPayload);
+check(todayPill.includes("fc-pill-today"), "today pill class present");
+check(todayPill.includes("fc-pill-button"), "today pill is clickable");
+check(todayPill.includes("3.90") && todayPill.includes("so far"), "today pill shows actual so far value");
+check(todayPill.includes("8.15 kWh remaining"), "today pill shows remaining forecast");
+check(todayPill.includes("12.05 kWh projected"), "today pill shows projected blended total");
+check(todayPill.includes("View actual + remaining detail"), "today pill offers detail overlay");
+
+const todayModal = card._todayModal(todayDetailPayload);
+check(todayModal.includes("Today: actual so far + forecast for remaining day"), "today overlay title");
+check(todayModal.includes("Actual so far") && todayModal.includes("Remaining") && todayModal.includes("Blended"), "today overlay columns");
+check(todayModal.includes("All items") && todayModal.includes("3.90") && todayModal.includes("8.15") && todayModal.includes("12.05"), "today overlay totals row");
+check(todayModal.includes("Left AC"), "today overlay includes device row");
+check(todayModal.includes("actual 5.1 °C"), "today overlay shows actual temperature");
+check(todayModal.includes("forecast mean 4.7 °C"), "today overlay shows forecast temperature");
+check(todayModal.includes("Projected (blended)"), "today overlay explains blended value");
+check(card._todayModal({ today_detail: null }) === "", "no today overlay without detail");
+
 card._hass.states["sensor.custom_week"] = {
   entity_id: "sensor.custom_week",
   state: "unavailable",
@@ -443,4 +474,4 @@ card._lastSig = "";
 card._render();
 check(card.innerHTML.includes("fc-root"), "unavailable state must still render");
 
-console.log("forecast card checks passed");
+console.log("forecast card: 49 checks passed");

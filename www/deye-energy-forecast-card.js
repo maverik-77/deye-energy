@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.5
+// Resource revision: v=0.8.2.6
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -147,17 +147,17 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const actualNum = actual === null || actual === undefined ? null : Number(actual);
     const remNum = remaining === null || remaining === undefined ? null : Number(remaining);
     const blendedNum = blended === null || blended === undefined ? (full === null ? null : Number(full)) : Number(blended);
-    const value = Number.isFinite(blendedNum) ? blendedNum : (full === null ? null : Number(full));
-    const noteParts = [];
-    if (Number.isFinite(actualNum)) noteParts.push(`${this._fixed(actualNum, 2)} kWh so far`);
-    if (Number.isFinite(remNum)) noteParts.push(`${this._fixed(remNum, 2)} kWh remaining`);
-    const note = noteParts.length ? noteParts.join(" · ") : "today";
-    const hint = `<div class="fc-pill-hint">View actual/forecast detail →</div>`;
+    const projectedNum = Number.isFinite(blendedNum) ? blendedNum : (full === null ? null : Number(full));
+    const actualText = Number.isFinite(actualNum) ? `${this._fixed(actualNum, 2)} kWh` : "–";
+    const remainingText = Number.isFinite(remNum) ? `${this._fixed(remNum, 2)} kWh remaining` : "remaining forecast unavailable";
+    const projectedText = Number.isFinite(projectedNum) ? `${this._fixed(projectedNum, 2)} kWh projected` : "projection unavailable";
+    const hint = `<div class="fc-pill-hint">View actual + remaining detail →</div>`;
     return `
       <div class="fc-pill fc-pill-today fc-pill-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="fc-today-modal">
         <div class="fc-pill-label">Today</div>
-        <div class="fc-pill-value">${value === null || !Number.isFinite(value) ? "–" : this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span></div>
-        <div class="fc-pill-note">${this._esc(note)}</div>
+        <div class="fc-pill-value">${this._esc(actualText)}<span class="fc-pill-unit">${Number.isFinite(actualNum) ? " so far" : ""}</span></div>
+        <div class="fc-pill-note">+ ${this._esc(remainingText)}</div>
+        <div class="fc-pill-note">${this._esc(projectedText)}</div>
         ${hint}
       </div>`;
   }
@@ -411,7 +411,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         <div class="fc-modal-panel" role="document">
           <div class="fc-modal-head">
             <div>
-              <div class="fc-modal-title" id="fc-today-title">Today: actual so far + remaining forecast</div>
+              <div class="fc-modal-title" id="fc-today-title">Today: actual so far + forecast for remaining day</div>
               <div class="fc-modal-sub">${this._esc(subtitle)}</div>
             </div>
             <button type="button" class="fc-modal-close" data-fc-today-close="1" aria-label="Close today detail">×</button>
@@ -432,7 +432,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
               <tfoot>${footerRow}</tfoot>
             </table>
           </div>
-          <div class="fc-modal-foot">Blended = actual usage recorded so far today + forecast for the remaining hours (hourly temperature profile when available). Full-day forecast is the model's whole-day estimate.</div>
+          <div class="fc-modal-foot">Projected (blended) = actual usage recorded so far today + forecast for the remaining hours of today (hourly temperature profile when available; daily-mean fallback otherwise). Full-day forecast is the model's whole-day estimate.</div>
         </div>
       </div>`;
   }

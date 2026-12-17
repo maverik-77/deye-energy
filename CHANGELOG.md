@@ -4,9 +4,11 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
-## [0.8.2.5] - 2026-12-17
+## [0.8.2.6] - 2026-12-17
 
 ### Changed
+- **Today forecast pill clarity (actual + remaining).** The Forecast card Today pill now shows **actual usage so far** as the primary value, plus **remaining-day forecast** and **projected (blended) total**. Clicking/tapping opens the Today detail overlay.
+- **Today detail overlay wording/coverage.** The Today overlay (same modal pattern as Yesterday) shows per-item actual-so-far, remaining forecast, full-day forecast and blended/projected totals for the rest of today; docs/tests updated for this behavior.
 - **Weather slope moved to top-level tab.** The Weather slope editor is now a top-level section (same level as Inverter configuration / Power flow / Graph config) instead of a subtab under Inverter configuration.
 - **Forecast temperature moved to Weather slope tab.** The forecast history temperature sensor setting was removed from Power flow → General and added to the Weather slope tab (same saved mapping).
 - **Per-degree weather slope table (-15°C to 20°C).** The slope table is now displayed/edited as one row per degree (36 rows) with multiplier per °C band. Existing saved band tables are expanded to per-degree rows for editing/display.
@@ -15,7 +17,7 @@ recorded at the bottom of README.md.
 
 ### Notes
 - Forecast calculations already consume the configured `weather_slope_table` from Power flow display settings; saving the Weather slope tab updates that same payload used by the forecast.
-- Bumped the Deye Energy integration/card resource version to **0.8.2.5**.
+- Bumped the Deye Energy integration/card resource version to **0.8.2.6**.
 
 ## [0.8.2.4] - 2026-12-17
 

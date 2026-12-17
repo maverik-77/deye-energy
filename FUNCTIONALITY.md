@@ -992,7 +992,8 @@ Features:
   table of each Home item's forecast, actual and signed difference with a
   status badge, a totals row and a summary naming every item that missed the
   forecast;
-- today, tomorrow and next-7-day headline pills;
+- a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode.
+- tomorrow and next-7-day headline pills;
 - per-item 7-day totals with fit quality (`R²` for weather-fitted items,
   `usage mean` for items not marked weather dependent, `flat mean` otherwise);
 - the configured weather entity and history temperature probe in the subtitle;
