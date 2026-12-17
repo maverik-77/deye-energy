@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.3
+// Resource revision: v=0.8.2.4
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -40,6 +40,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
   disconnectedCallback() {
     this._lastSig = "";
+    this._chartModel = null;
+    this._selectedDayIndex = null;
+    this._hoverDayIndex = null;
   }
 
   set hass(hass) {
@@ -113,7 +116,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   _fixed(value, digits = 1) {

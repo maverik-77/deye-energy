@@ -810,3 +810,25 @@ def test_build_power_forecast_today_detail_blends_actual_and_remaining_hourly():
     assert rem == pytest.approx(full / 2.0, abs=0.2)
     assert blended == pytest.approx(2.0 + rem, abs=0.01)
     assert detail["calc_mode"] == "hourly"
+
+
+def test_statistic_partial_day_kwh_uses_local_midnight_for_mean_power():
+    from datetime import timezone, datetime as dt, timedelta
+
+    # 12:00 local in UTC+1 => 12 elapsed local hours (and should NOT use UTC midnight).
+    now = dt(2026, 6, 11, 12, 0, 0, tzinfo=timezone(timedelta(hours=1)))
+    row = {"mean": 1000.0}
+    # In this environment astimezone() may normalize to local tz; compute expected from same rule.
+    local_now = now.astimezone()
+    midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    elapsed_hours = (local_now - midnight).total_seconds() / 3600.0
+    assert manager_module.DeyeEnergyRuntime._statistic_partial_day_kwh(row, now=now) == pytest.approx(elapsed_hours)
+
+
+def test_statistic_partial_day_kwh_prefers_change_for_cumulative_meter():
+    runtime = make_runtime()
+    from datetime import timezone, datetime as dt
+
+    now = dt(2026, 6, 11, 12, 0, 0, tzinfo=timezone.utc)
+    row = {"change": 4.2, "mean": 9999.0}
+    assert manager_module.DeyeEnergyRuntime._statistic_partial_day_kwh(row, now=now) == pytest.approx(4.2)

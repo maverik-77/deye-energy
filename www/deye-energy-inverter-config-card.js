@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.3
+// Resource revision: v=0.8.2.4
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();

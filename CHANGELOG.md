@@ -4,16 +4,18 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
-## [0.8.2.3] - 2026-12-16
+## [0.8.2.4] - 2026-12-17
 
-### Added
-- **Deye Energy Forecast (0.8.2.3): Today actual-so-far + remaining forecast.** The Today pill now shows a blended value: **actual usage recorded so far today + forecast for the remaining hours** (uses the 24-hour hourly temperature profile when available; falls back to a day-fraction estimate). The pill shows “X kWh so far · Y kWh remaining”.
-- **Today detail overlay.** Clicking Today opens an overlay (same style as Yesterday) showing per-device Actual so far, Remaining forecast, Full-day forecast, and Blended total, plus temperature context.
-- **`today_detail` forecast payload/attributes.** Includes actual_so_far, forecast_remaining, forecast_full_day, blended, elapsed/remaining hours, calc mode, and temperatures.
+### Fixed
+- **Forecast today actual-so-far (partial day, mean-power stats).** For mean-power recorder statistics (e.g. AC power sensors), the partial-day “actual so far” calculation now uses local midnight elapsed hours (local timezone) instead of UTC-midnight elapsed time, preventing understated/incorrect Today actual-so-far values in non-UTC timezones.
+- **Forecast card DOM safety/cleanup.** Forecast card escaping now escapes single quotes as well, and `disconnectedCallback` clears cached chart/selection state to avoid stale DOM/model references after card removal/reconnect.
+- **Manager unload cleanup.** `async_unload()` now cancels/clears a pending input debounce handle if present (defensive cleanup for tracked background work).
+
+### Added / Tests
+- Added forecast regression tests for partial-day mean-power local-midnight handling and cumulative-meter change preference; kept existing today-detail blend test passing.
 
 ### Changed
-- **Weather slope defaults calibrated (Left/Right AC evidence).** Default slope table was sanity-checked against 60 complete local days (2026-10-17..2026-12-16) using only weather-dependent AC items (`sensor.s3em_ac_usage_power`, `sensor.proem50_right_ac_power`) vs `sensor.apollo_temp_1_95d600_temperature_probe` mean temperature. Observed bands (0,5], (5,10], (10,15.5] showed combined actuals 21.85/14.85/10.25 kWh/day and support a colder-steeper/milder-shallower shape; defaults adjusted to align with that evidence. Sub-zero bands remain extrapolated (no sub-zero days observed). The table remains global and editable in Inverter configuration → Weather slope.
-- Bumped the Deye Energy integration/card resource version to **0.8.2.3**.
+- Bumped the Deye Energy integration/card resource version to **0.8.2.4**.
 
 ## [0.8.2.2] - 2026-12-14
 

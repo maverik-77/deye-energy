@@ -11,12 +11,13 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function loadCardClass() {
+function loadCardSource(src) {
   const sandbox = {
     console,
     HTMLElement: class {
       constructor() {
         this._inner = "";
+        this._listeners = [];
       }
       set innerHTML(value) {
         this._inner = value;
@@ -28,8 +29,11 @@ function loadCardClass() {
         if (selector === ".fc-root") {
           return this._inner.includes("fc-root") ? {} : null;
         }
+        if (selector === "#fc-day-profile") return { innerHTML: "" };
         return null;
       }
+      addEventListener(type, fn) { this._listeners.push({ type, fn }); }
+      removeEventListener(type, fn) { this._listeners = this._listeners.filter((l) => !(l.type === type && l.fn === fn)); }
     },
     customElements: { define() {} },
     setTimeout: () => 1,
@@ -37,14 +41,14 @@ function loadCardClass() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  const body = source
+  const body = src
     .replace(/^\/\/ Resource revision:.*\n/, "")
     .replace(/^export class /m, "class ");
   vm.runInContext(`${body}\nthis.ForecastCard = DeyeEnergyForecastCard;`, sandbox);
   return sandbox.ForecastCard;
 }
 
-const ForecastCard = loadCardClass();
+const ForecastCard = loadCardSource(source);
 
 // --- Stub config -----------------------------------------------------------
 const stub = ForecastCard.getStubConfig();

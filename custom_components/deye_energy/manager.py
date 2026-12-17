@@ -4048,7 +4048,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.2.3", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.2.4", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5213,7 +5213,7 @@ class DeyeEnergyRuntime:
 
     @staticmethod
     def _statistic_partial_day_kwh(row: dict[str, Any], *, now=None) -> float | None:
-        """Return kWh accumulated so far for a running (partial) day.
+        """Return kWh accumulated so far for a running (partial) local day.
 
         For cumulative meters, recorder ``change`` is already the accumulated
         value so far. For power-mean sensors, integrate the observed mean over
@@ -5237,8 +5237,9 @@ class DeyeEnergyRuntime:
         if not math.isfinite(power):
             return None
         now = now or ha_now()
-        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        elapsed_hours = max(0.0, (now - midnight).total_seconds() / 3600.0)
+        local_now = now.astimezone() if hasattr(now, "astimezone") else now
+        midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        elapsed_hours = max(0.0, (local_now - midnight).total_seconds() / 3600.0)
         # Cap at 24h; a full day should use the full-day helper instead.
         elapsed_hours = min(24.0, elapsed_hours)
         return power * elapsed_hours / 1000.0
@@ -10513,6 +10514,9 @@ class DeyeEnergyRuntime:
         if self.unsub_input_listener:
             self.unsub_input_listener()
             self.unsub_input_listener = None
+        if self.unsub_input_debounce:
+            self.unsub_input_debounce()
+            self.unsub_input_debounce = None
         if self.unsub_timer:
             self.unsub_timer()
             self.unsub_timer = None

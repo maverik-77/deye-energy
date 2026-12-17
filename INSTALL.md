@@ -1,6 +1,6 @@
-## Deye Energy 0.8.2.3 — installation and upgrade
+## Deye Energy 0.8.2.4 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.2.3.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.2.4.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.3
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.4
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.2.3`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.2.4`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -76,7 +76,7 @@ cache) so that the new card revision is loaded.
 3. Hard-refresh the browser. The resource revision is updated automatically in
    UI/storage mode; in YAML mode change `v=` to `0.8.2.2`.
 
-**0.8.2.3 behavior update — Today actual + remaining forecast.**
+**0.8.2.4 behavior update — Today actual + remaining forecast.**
 The 7-day forecast now uses a configurable global **Weather slope** table (Inverter configuration → Weather slope) so colder temperature bands can add more energy per degree than milder bands, while each item keeps its own fitted baseline/slope.
 
 **0.8.2.1 behavior update — yesterday's actual usage.**
@@ -98,7 +98,7 @@ The Forecast card **Today** pill now shows **actual usage so far today + forecas
 
 The forecast uses hourly weather temperatures when available (24-hour profile), with a daily-mean fallback.
 
-### Weather slope table (0.8.2.3)
+### Weather slope table (0.8.2.4)
 The default slope table is calibrated against 60 complete local days (2026-10-17..2026-12-16) using only weather-dependent AC items (`sensor.s3em_ac_usage_power`, `sensor.proem50_right_ac_power`) versus `sensor.apollo_temp_1_95d600_temperature_probe` mean temperature. Observed bands supported a colder-steeper/milder-shallower shape; sub-zero bands remain extrapolated. You can still edit/reset the global table in **Inverter configuration → Weather slope**.
 
 The temperature response is configurable under **Inverter configuration → Weather
