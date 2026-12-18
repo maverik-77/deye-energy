@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.7
+// Resource revision: v=0.8.2.8
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -398,8 +398,8 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     return [
       { key: "inverter_config", label: "Inverter configuration" },
       { key: "power_flow", label: "Power flow" },
-      { key: "weather_slope", label: "Weather slope" },
       { key: "graph_config", label: "Graph config" },
+      { key: "weather_slope", label: "Weather slope" },
     ];
   }
 
@@ -970,7 +970,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       <div class="ic-table-wrap"><table class="ic-table"><tbody>
         <tr>
           <td><strong>History temperature sensor</strong></td>
-          <td><input type="text" class="ic-input ic-mono" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor" placeholder="sensor.outdoor_temperature"></td>
+          <td><input type="text" class="ic-input ic-mono" style="width:min(640px,100%); min-width:min(560px,100%);" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor" placeholder="sensor.outdoor_temperature"></td>
           <td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td>
         </tr>
       </tbody></table></div>
@@ -1039,41 +1039,20 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     for (let t = minT; t <= maxT; t += 5) {
       const xx = x(t);
       grid.push(`<line x1="${xx.toFixed(2)}" y1="${pad.t}" x2="${xx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(158,184,200,0.12)" stroke-dasharray="4 4"/>`);
-      grid.push(`<text x="${xx.toFixed(2)}" y="${(height - 10).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="11">${t}°</text>`);
+      grid.push(`<text x="${xx.toFixed(2)}" y="${(height - 10).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="9">${t}°</text>`);
     }
     for (let m = 0; m <= maxM; m += 0.5) {
       const yy = y(m);
       grid.push(`<line x1="${pad.l}" y1="${yy.toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${yy.toFixed(2)}" stroke="rgba(158,184,200,0.10)" stroke-dasharray="4 4"/>`);
-      grid.push(`<text x="${(pad.l - 8).toFixed(2)}" y="${(yy + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="11">${m.toFixed(1)}</text>`);
+      grid.push(`<text x="${(pad.l - 8).toFixed(2)}" y="${(yy + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="9">${m.toFixed(1)}</text>`);
     }
     const selectedTemp = Math.max(minT, Math.min(maxT, Math.round(Number(previewTemp))));
     const selected = rows.find((r) => r.max_temp_c === selectedTemp) || rows[0];
     const sx = x(selected.max_temp_c);
     const sy = y(Number(selected.multiplier) || 0);
-    const hover = this._wsHover;
-    let hoverMarkup = "";
-    if (hover && Number.isFinite(hover.temp)) {
-      const hTemp = Math.max(minT, Math.min(maxT, Math.round(Number(hover.temp))));
-      const hRow = rows.find((r) => r.max_temp_c === hTemp);
-      if (hRow) {
-        const hx = x(hRow.max_temp_c);
-        const hy = y(Number(hRow.multiplier) || 0);
-        const label = `${hRow.max_temp_c}°C: x${Number(hRow.multiplier).toFixed(3)} / °C`;
-        const boxW = Math.max(118, label.length * 6.2);
-        const boxX = Math.min(pad.l + innerW - boxW - 6, Math.max(pad.l + 6, hx + 8));
-        const boxY = Math.max(pad.t + 6, hy - 34);
-        hoverMarkup = `
-          <line x1="${hx.toFixed(2)}" y1="${pad.t}" x2="${hx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(255,183,77,0.55)" stroke-dasharray="5 4"/>
-          <line x1="${pad.l}" y1="${hy.toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${hy.toFixed(2)}" stroke="rgba(255,183,77,0.35)" stroke-dasharray="5 4"/>
-          <circle cx="${hx.toFixed(2)}" cy="${hy.toFixed(2)}" r="4.5" fill="#ffb74d" stroke="#0b1f2d" stroke-width="1.5"/>
-          <g>
-            <rect x="${boxX.toFixed(2)}" y="${boxY.toFixed(2)}" rx="6" ry="6" width="${boxW.toFixed(2)}" height="24" fill="rgba(9,24,35,0.96)" stroke="rgba(255,183,77,0.5)"/>
-            <text x="${(boxX + 8).toFixed(2)}" y="${(boxY + 16).toFixed(2)}" fill="#ffe3b0" font-size="11">${this.escapeHtml(label)}</text>
-          </g>`;
-      }
-    }
+
     return `<div class="ic-ws-graph-wrap" style="position:relative;">
-      <svg class="ic-ws-graph" data-ws-graph="1" viewBox="0 0 ${width} ${height}" style="width:100%; height:auto; display:block; background:rgba(0,0,0,0.12); border:1px solid rgba(118,166,190,0.18); border-radius:10px;">
+      <svg class="ic-ws-graph" data-ws-graph="1" viewBox="0 0 ${width} ${height}" style="width:100%; height:auto; display:block; background:rgba(0,0,0,0.12); border:1px solid rgba(118,166,190,0.18); border-radius:10px; cursor:crosshair;">
         <defs>
           <linearGradient id="wsFill" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stop-color="#4da3ff" stop-opacity="0.35"/>
@@ -1088,9 +1067,9 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         ${rows.map((r) => `<circle cx="${x(r.max_temp_c).toFixed(2)}" cy="${y(Number(r.multiplier)||0).toFixed(2)}" r="2.5" fill="#7fc3ff"></circle>`).join("")}
         <line x1="${sx.toFixed(2)}" y1="${pad.t}" x2="${sx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(77,163,255,0.35)" stroke-dasharray="5 4"/>
         <circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="4" fill="#4da3ff" stroke="#d7efff" stroke-width="1.5"></circle>
-        ${hoverMarkup}
-        <text x="${(pad.l + innerW / 2).toFixed(2)}" y="${(height - 2).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="11">Outside temperature (°C)</text>
-        <text transform="translate(14 ${(pad.t + innerH / 2).toFixed(2)}) rotate(-90)" text-anchor="middle" fill="#9eb8c8" font-size="11">Multiplier (× per °C HDD)</text>
+        <g data-ws-hover-overlay="1"></g>
+        <text x="${(pad.l + innerW / 2).toFixed(2)}" y="${(height - 2).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="9">Outside temperature (°C)</text>
+        <text transform="translate(14 ${(pad.t + innerH / 2).toFixed(2)}) rotate(-90)" text-anchor="middle" fill="#9eb8c8" font-size="9">Multiplier (× per °C HDD)</text>
       </svg>
       <div class="ic-hint" style="margin-top:8px;">Graph shows the per-degree multiplier used by the forecast. Hover for value/crosshairs, click to set preview temperature.</div>
     </div>`;
@@ -1692,18 +1671,53 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         // graph plotting area matches _renderWeatherSlopeGraph (min -15 max 20)
         return -15 + ratio * (20 - (-15));
       };
+      const drawHover = (temp) => {
+        const overlay = this.querySelector("[data-ws-hover-overlay]");
+        if (!overlay) return;
+        if (temp === null || !Number.isFinite(temp)) {
+          overlay.innerHTML = "";
+          return;
+        }
+        const rounded = Math.max(-15, Math.min(20, Math.round(temp)));
+        const draft = this.powerFlowDraft();
+        const rows = this._expandWeatherSlopeToPerDegree(draft.weather_slope_table);
+        const row = rows.find((r) => r.max_temp_c === rounded);
+        if (!row) { overlay.innerHTML = ""; return; }
+        const width = 860, height = 280, pad = { l: 52, r: 18, t: 18, b: 38 };
+        const innerW = width - pad.l - pad.r;
+        const innerH = height - pad.t - pad.b;
+        const minT = -15, maxT = 20;
+        const maxM = Math.max(2.0, ...rows.map((r) => Number(r.multiplier) || 0)) + 0.15;
+        const x = (v) => pad.l + ((v - minT) / (maxT - minT)) * innerW;
+        const y = (m) => pad.t + innerH - ((Math.max(0, m)) / maxM) * innerH;
+        const hx = x(row.max_temp_c);
+        const hy = y(Number(row.multiplier) || 0);
+        const label = `${row.max_temp_c}°C: x${Number(row.multiplier).toFixed(3)} / °C`;
+        const boxW = Math.max(118, label.length * 6.2);
+        const boxX = Math.min(pad.l + innerW - boxW - 6, Math.max(pad.l + 6, hx + 8));
+        const boxY = Math.max(pad.t + 6, hy - 34);
+        overlay.innerHTML = `
+          <line x1="${hx.toFixed(2)}" y1="${pad.t}" x2="${hx.toFixed(2)}" y2="${(pad.t + innerH).toFixed(2)}" stroke="rgba(255,183,77,0.55)" stroke-dasharray="5 4"/>
+          <line x1="${pad.l}" y1="${hy.toFixed(2)}" x2="${(pad.l + innerW).toFixed(2)}" y2="${hy.toFixed(2)}" stroke="rgba(255,183,77,0.35)" stroke-dasharray="5 4"/>
+          <circle cx="${hx.toFixed(2)}" cy="${hy.toFixed(2)}" r="4.5" fill="#ffb74d" stroke="#0b1f2d" stroke-width="1.5"/>
+          <g>
+            <rect x="${boxX.toFixed(2)}" y="${boxY.toFixed(2)}" rx="6" ry="6" width="${boxW.toFixed(2)}" height="24" fill="rgba(9,24,35,0.96)" stroke="rgba(255,183,77,0.5)"/>
+            <text x="${(boxX + 8).toFixed(2)}" y="${(boxY + 16).toFixed(2)}" fill="#ffe3b0" font-size="10">${this.escapeHtml(label)}</text>
+          </g>`;
+      };
       el.addEventListener("mousemove", (event) => {
         const temp = resolveTemp(event);
         if (temp === null) return;
         const rounded = Math.max(-15, Math.min(20, Math.round(temp)));
         if (this._wsHover && this._wsHover.temp === rounded) return;
         this._wsHover = { temp: rounded };
-        this._render();
+        drawHover(rounded);
       });
       el.addEventListener("mouseleave", () => {
         if (!this._wsHover) return;
         this._wsHover = null;
-        this._render();
+        const overlay = this.querySelector("[data-ws-hover-overlay]");
+        if (overlay) overlay.innerHTML = "";
       });
       el.addEventListener("click", (event) => {
         const temp = resolveTemp(event);

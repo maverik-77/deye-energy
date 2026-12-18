@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.7
+// Resource revision: v=0.8.2.8
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -584,7 +584,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const plotH = height - padT - padB;
     const headroom = Math.max(1, ...rows.map((row) => row.total)) * 1.18;
     const slot = plotW / Math.max(1, rows.length);
-    const barW = Math.min(54, slot * 0.58);
+    const barW = Math.min(56, slot * 0.62);
     const baseY = padT + plotH;
     const todayIso = this._todayIso();
 
@@ -595,7 +595,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const value = (headroom * index) / 4;
       const y = yKwh(value);
       grid += `<line x1="${padL}" y1="${y.toFixed(2)}" x2="${width - padR}" y2="${y.toFixed(2)}" stroke="rgba(158,184,200,.14)" stroke-dasharray="4 4"/>`;
-      grid += `<text x="${padL - 8}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="10">${value.toFixed(1)}</text>`;
+      grid += `<text x="${padL - 8}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="8">${value.toFixed(1)}</text>`;
     }
 
     const temps = rows
@@ -616,11 +616,18 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     });
 
     let bars = "";
+    let barDefs = "";
     let labels = "";
+    const clipSeq = this._chartClipSeq = (this._chartClipSeq || 0) + 1;
     rows.forEach((row, index) => {
       const x = padL + slot * index + (slot - barW) / 2;
       const isToday = !row.actual && row.date === todayIso;
+      const totalHeight = Math.max(0, (Number(row.total) || 0) / headroom * plotH);
+      const barTop = baseY - totalHeight;
+      const clipId = `fc-barclip-${clipSeq}-${index}`;
+      barDefs += `<clipPath id="${clipId}"><rect x="${x.toFixed(2)}" y="${barTop.toFixed(2)}" width="${barW.toFixed(2)}" height="${totalHeight.toFixed(2)}" rx="4" ry="4"/></clipPath>`;
       let cursor = baseY;
+      let segments = "";
       devices.forEach((device, deviceIndex) => {
         const key = String(device && device.key ? device.key : "");
         const value = Number(row.devices[key]) || 0;
@@ -629,9 +636,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         cursor -= barHeight;
         const color = this._esc(colors[key] || "#5bc0ff");
         const opacity = row.actual ? ' fill-opacity="0.42"' : "";
-        const pulse = isToday ? ` class="fc-bar-today"` : "";
-        bars += `<rect x="${x.toFixed(2)}" y="${cursor.toFixed(2)}" width="${barW.toFixed(2)}" height="${barHeight.toFixed(2)}" rx="2" fill="${color}"${opacity}${pulse}/>`;
+        // Flush segments with a tiny top inset give a clean separator instead of
+        // independently rounded "pill" slices.
+        const segInset = barHeight > 1.2 ? 0.6 : 0;
+        segments += `<rect x="${x.toFixed(2)}" y="${(cursor + segInset).toFixed(2)}" width="${barW.toFixed(2)}" height="${Math.max(0, barHeight - segInset).toFixed(2)}" fill="${color}"${opacity}/>`;
       });
+      const pulse = isToday ? ` class="fc-bar-today"` : "";
+      bars += `<g clip-path="url(#${clipId})"${pulse}>${segments}<rect x="${x.toFixed(2)}" y="${barTop.toFixed(2)}" width="${barW.toFixed(2)}" height="2" fill="#ffffff" fill-opacity="0.08"/></g>`;
       const total = row.total;
       const valueClass = row.actual ? "fc-value fc-value-actual" : "fc-value";
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${(yKwh(total) - 7).toFixed(2)}" text-anchor="middle" class="${valueClass}">${total.toFixed(1)}</text>`;
@@ -651,7 +662,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       let segment = [];
       const flush = () => {
         if (segment.length > 1) {
-          tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+          tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
         }
         segment = [];
       };
@@ -683,16 +694,16 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
       const actualOnly = rows.find((row) => row.actual);
       if (actualOnly && actualOnly.tempActual !== null && actualOnly.tempForecast !== null) {
-        tempMarkup += `<line x1="${padL}" y1="${padT - 8}" x2="${padL + 14}" y2="${padT - 8}" stroke="#8fd0ff" stroke-width="2"/>`;
+        tempMarkup += `<line x1="${padL}" y1="${padT - 8}" x2="${padL + 14}" y2="${padT - 8}" stroke="#8fd0ff" stroke-width="1.4"/>`;
         tempMarkup += `<circle cx="${(padL + 7).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#8fd0ff"/>`;
         tempMarkup += `<text x="${padL + 18}" y="${padT - 4}" fill="#8fd0ff" font-size="9">actual</text>`;
-        tempMarkup += `<line x1="${padL + 58}" y1="${padT - 8}" x2="${padL + 72}" y2="${padT - 8}" stroke="#ffd9a0" stroke-width="2"/>`;
+        tempMarkup += `<line x1="${padL + 58}" y1="${padT - 8}" x2="${padL + 72}" y2="${padT - 8}" stroke="#ffd9a0" stroke-width="1.4"/>`;
         tempMarkup += `<circle cx="${(padL + 65).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#06131c" stroke="#ffd9a0" stroke-width="1.2"/>`;
         tempMarkup += `<text x="${padL + 76}" y="${padT - 4}" fill="#ffd9a0" font-size="9">forecast</text>`;
       }
 
-      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(maxT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="10">${maxT.toFixed(1)}°</text>`;
-      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(minT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="10">${minT.toFixed(1)}°</text>`;
+      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(maxT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="8">${maxT.toFixed(1)}°</text>`;
+      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(minT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="8">${minT.toFixed(1)}°</text>`;
     }
 
     this._chartModel = {
@@ -729,6 +740,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return `
       <div class="fc-chartbox">
         <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage and the daily mean temperature">
+          <defs>${barDefs}</defs>
           ${grid}
           ${bars}
           ${tempMarkup}
@@ -844,8 +856,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     index = Math.max(0, Math.min(model.rows.length - 1, index));
     const row = model.rows[index];
     const centre = model.padL + model.slot * index + model.slot / 2;
-    this._hoverDayIndex = index;
-    this._renderDayProfile();
+    if (this._hoverDayIndex !== index) {
+      this._hoverDayIndex = index;
+      // The day profile is a 24-hour SVG: rebuild it only when the hovered
+      // day changes, and never while a day is pinned (the pin always wins).
+      if (!Number.isFinite(this._selectedDayIndex)) this._renderDayProfile();
+    }
 
     const column = cursor.querySelector(".fc-cursor-col");
     if (column) {
@@ -1186,9 +1202,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
           .fc-value { fill: #eef7ff; font-size: 11px; font-weight: 600; }
           .fc-value-actual { fill: #9fe3a8; }
-          .fc-axis { fill: #9eb8c8; font-size: 11px; }
+          .fc-axis { fill: #9eb8c8; font-size: 9px; }
           .fc-axis-actual { fill: #9fe3a8; }
-          .fc-axis-stamp { fill: #6f8798; font-size: 10px; }
+          .fc-axis-stamp { fill: #6f8798; font-size: 8px; }
           .fc-bar-today { animation: fc-bar-pulse 3s ease-in-out infinite; }
           @keyframes fc-bar-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
           .fc-cursor-col { fill: rgba(158,184,200,.07); }
@@ -1219,7 +1235,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-table th { padding: 8px 6px; text-align: left; color: #9eb8c8; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid rgba(118,166,190,.22); white-space: nowrap; }
           .fc-table td { padding: 8px 6px; border-bottom: 1px solid rgba(118,166,190,.12); vertical-align: middle; }
           .fc-table tfoot td { border-bottom: none; border-top: 1px solid rgba(118,166,190,.28); font-weight: 700; }
-          .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          .fc-table .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
           .fc-table-item { display: flex; align-items: center; gap: 7px; }
           .fc-table-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
           .fc-row-high td { background: rgba(255,183,77,.07); }

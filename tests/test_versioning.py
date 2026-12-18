@@ -51,10 +51,8 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_docs_reference_canonical_resource_path(self):
         readme = _read(ROOT / "README.md")
         install = _read(ROOT / "INSTALL.md")
-        release_notes = _read(ROOT / "RELEASE_NOTES_0.8.0.md")
         self.assertIn("/deye_energy/deye-energy-card.js", readme)
         self.assertIn("/deye_energy/deye-energy-card.js", install)
-        self.assertIn("Deye Energy 0.8.0", release_notes)
 
     def test_no_stale_resource_versions_in_docs(self):
         combined = "\n".join(
@@ -73,6 +71,15 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertIn(f"url: /deye_energy/deye-energy-card.js?v={version}", readme)
         self.assertIn(f"# Deye Energy {version} — installation and upgrade", install)
         self.assertIn(f"## [{version}] - ", changelog)
+
+    def test_release_notes_track_only_the_active_release(self):
+        version = self._manifest_version()
+        notes = _read(ROOT / "RELEASE_NOTES.md")
+        self.assertEqual(notes.count("# Deye Energy "), 1)
+        self.assertIn(f"# Deye Energy {version}", notes)
+        self.assertIn(f"v={version}", notes)
+        self.assertNotIn("0.8.0", notes)
+        self.assertNotIn("## Historical release notes", notes)
 
 
 if __name__ == "__main__":

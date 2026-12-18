@@ -243,6 +243,12 @@ check(svg.includes("<circle"), "chart must draw the temperature markers");
 check(svg.includes("<polyline"), "chart must connect temperature markers");
 check(svg.includes('<g class="fc-cursor"'), "chart must provide a hover crosshair");
 check(svg.includes('class="fc-tip"'), "chart must provide a hover tooltip");
+check(
+  svg.includes("<defs>") && svg.includes("<clipPath id="),
+  "bar segments must share a rounded clip so each day reads as one column"
+);
+check(svg.includes('stroke-width="1.3"'), "temperature line must use the reduced stroke width");
+check(svg.includes('font-size="8"'), "chart axis labels must use the reduced font size");
 check(!svg.includes("fc-dots-"), "yesterday must not use polka dots");
 check(svg.includes('fill-opacity="0.42"'), "yesterday bars must be a dimmed version of the actual colours");
 check(svg.includes("fc-value-actual"), "yesterday's total must use the actual styling");
@@ -289,6 +295,41 @@ check(
 
 // Missing temperature breaks the line instead of inventing a value.
 check(svg.includes("polyline"), "temperature polyline must still render around the gap");
+
+// --- Hover performance -----------------------------------------------------
+// The 24-hour day profile is an SVG with a bar/dot per hour. Rebuilding it on
+// every pointer move is wasteful; it only changes when the hovered day changes.
+card._chart(payload);
+const hoverRect = () => ({ left: 0, top: 0, width: 720, height: 300 });
+const hoverBox = { getBoundingClientRect: hoverRect };
+const hoverSvg = { getBoundingClientRect: hoverRect, querySelector: () => null };
+const hoverTip = { style: {}, innerHTML: "", offsetWidth: 0, offsetHeight: 0 };
+const hoverNode = () => ({ style: {}, setAttribute() {}, textContent: "" });
+const hoverCursor = { style: {}, querySelector: () => hoverNode() };
+let profileRenders = 0;
+const baseQuerySelector = card.querySelector.bind(card);
+card.querySelector = (selector) => {
+  if (selector === "#fc-day-profile") {
+    profileRenders += 1;
+    return { innerHTML: "" };
+  }
+  return baseQuerySelector(selector);
+};
+const dayX = (index) => card._chartModel.padL + card._chartModel.slot * index + card._chartModel.slot / 2;
+const hoverAt = (index, y) => card._hoverChart(
+  { clientX: dayX(index) + 1, clientY: y }, hoverBox, hoverSvg, hoverTip, hoverCursor
+);
+hoverAt(1, 100);
+check(profileRenders === 1, "first hover renders the day profile once");
+hoverAt(1, 110);
+check(profileRenders === 1, "pointer moves within a day must not rebuild the 24-hour profile");
+hoverAt(2, 100);
+check(profileRenders === 2, "moving to another day rebuilds the profile once");
+card._selectedDayIndex = 2;
+hoverAt(3, 100);
+check(profileRenders === 2, "hovering while a day is pinned must not rebuild the profile");
+card._selectedDayIndex = null;
+card.querySelector = baseQuerySelector;
 
 // --- Legend ---------------------------------------------------------------
 const legend = card._legend(payload);
@@ -479,4 +520,4 @@ card._lastSig = "";
 card._render();
 check(card.innerHTML.includes("fc-root"), "unavailable state must still render");
 
-console.log("forecast card: 49 checks passed");
+console.log("forecast card: 137 checks passed");

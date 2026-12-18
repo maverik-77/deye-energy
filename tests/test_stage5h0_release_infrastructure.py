@@ -438,7 +438,7 @@ def test_active_repository_metadata_uses_canonical_slug_only():
     active_files = [
         ROOT / "README.md",
         ROOT / "INSTALL.md",
-        ROOT / "RELEASE_NOTES_0.8.0.md",
+        ROOT / "RELEASE_NOTES.md",
         PACKAGE / "manifest.json",
         PACKAGE / "const.py",
         PACKAGE / "tariff_catalog.py",

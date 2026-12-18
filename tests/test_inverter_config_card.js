@@ -794,6 +794,18 @@ async function testLiveLoadKeepsDraftWhileEditing() {
   }
 }
 
+function testTopTabOrderAndSlopeHoverOverlay() {
+  const card = makeCard();
+  assert.deepEqual(
+    card.topTabDefs().map((tab) => tab.key),
+    ["inverter_config", "power_flow", "graph_config", "weather_slope"],
+    "Weather slope must be the last top-level tab"
+  );
+  assert.match(CARD, /data-ws-hover-overlay="1"/, "slope graph must reserve an in-place hover overlay");
+  assert.match(CARD, /drawHover\(rounded\);/, "slope hover must update the overlay, not rerender the card");
+  assert.doesNotMatch(CARD, /this\._wsHover = \{ temp: rounded \};\s*this\._render\(\);/, "slope hover must not rerender the whole card");
+}
+
 function testTabPaletteUsesBlueTopAndAmberLevelTwo() {
   assert.ok(CARD.includes("--ic-accent: #4da3ff; --ic-sub-accent: #ffb74d;"), "top/sub accent variables missing");
   assert.match(CARD, /\.ic-tabs-top \.ic-tab\.active::after \{[^}]*background: var\(--ic-accent\);/);
@@ -825,8 +837,9 @@ module.exports = async function run() {
   await testLiveLoadKeepsDraftWhileEditing();
   testGraphConfigTabRendersAndSaves();
   await testGraphConfigSaveSendsPayload();
+  testTopTabOrderAndSlopeHoverOverlay();
   testTabPaletteUsesBlueTopAndAmberLevelTwo();
-  console.log("inverter config card: 24 checks passed");
+  console.log("inverter config card: 25 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

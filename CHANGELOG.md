@@ -4,6 +4,23 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.8] - 2026-12-18
+
+### Changed
+- **Forecast chart polish.** Each day's stacked device segments now share one rounded clip with a subtle top highlight instead of independently rounded slices, the bar is slightly wider, the temperature line is thinner (`stroke-width` 1.3), and the X/Y axis labels are smaller. Numeric forecast-table headers are right-aligned.
+- **Weather slope tab order and graph hover.** Weather slope is now the last top-level Inverter configuration tab (after Graph config). Hovering its graph updates an in-place overlay instead of rerendering the whole card; the graph axis labels are smaller and the history temperature sensor input is wider.
+
+### Performance
+- **Forecast day-profile hover.** The 24-hour day-profile SVG is rebuilt only when the hovered day changes, and not at all while a day is pinned, instead of being regenerated on every pointer move. Crosshair, tooltip and cursor updates still track the pointer.
+
+### Added / Tests
+- Forecast card tests cover the rounded bar clip, reduced line width/axis fonts, and that pointer moves within a day do not rebuild the day profile.
+- Inverter configuration tests cover the top-level tab order and the in-place slope hover overlay.
+- Release notes now contain only the current release; the obsolete 0.8.0 release notes and their dedicated tests were removed.
+
+### Notes
+- Bumped the Deye Energy integration/card resource version to **0.8.2.8**.
+
 ## [0.8.2.7] - 2026-12-17
 
 ### Fixed

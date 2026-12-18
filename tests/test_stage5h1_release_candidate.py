@@ -36,31 +36,6 @@ def test_runtime_static_route_uses_only_packaged_component_www():
     assert 'CARD_STATIC_ROOT = f"/{DOMAIN}"' in frontend
 
 
-def test_release_notes_cover_final_rc_contract_without_overclaiming():
-    notes = (ROOT / "RELEASE_NOTES_0.8.0.md").read_text(encoding="utf-8")
-    required = (
-        "automatically",
-        "PriceSourceContract",
-        "Octopus Energy",
-        "Octopus Energy",
-        "seller",
-        "DSO",
-        "FuturePlan",
-        "JIT",
-        "0 A",
-        "Solcast",
-        "issues #1, #2, #3, #5, #6, #7 and #9",
-        "Issue #8",
-        "deterministic",
-        "advisory only",
-        "does not replace hardware protection",
-    )
-    for phrase in required:
-        assert phrase in notes
-    for forbidden in ("error-free", "100% safe", "AI controls the inverter"):
-        assert forbidden not in notes
-
-
 def test_storage_and_yaml_installation_paths_are_explicitly_separated():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
@@ -79,7 +54,7 @@ def test_active_release_files_use_only_canonical_repository_slug():
     active_files = (
         ROOT / "README.md",
         ROOT / "INSTALL.md",
-        ROOT / "RELEASE_NOTES_0.8.0.md",
+        ROOT / "RELEASE_NOTES.md",
         PACKAGE / "manifest.json",
         PACKAGE / "const.py",
         PACKAGE / "tariff_catalog.py",

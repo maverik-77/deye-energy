@@ -479,14 +479,14 @@ Each Home row carries a **Weather dependent** checkbox:
 - - ticked rows are fitted as `a + b × HDD` with
   `HDD = max(0, 15.5 °C − daily mean temperature)`, using the slope only when
   the fit is positive and R² clears 0.25, otherwise falling back to the window mean;
-- a global **Weather slope** table (Inverter configuration → Weather slope, stored in `power_flow_display.weather_slope_table`) makes that temperature response nonlinear by band. It computes an effective HDD as `Σ multiplier × degrees_in_band` and predicts `intercept + slope × effective_hdd`, so colder bands can contribute more per degree than milder bands (multiplier 1.0 = linear). The default curve is used when no table is stored.
+- a global **Weather slope** table (Inverter configuration → Weather slope, stored in `power_flow_display.weather_slope_table`) makes that temperature response nonlinear by band. It computes an effective HDD as `Σ multiplier × degrees_in_band` and predicts `intercept + slope × effective_hdd`, so colder bands can contribute more per degree than milder bands (multiplier 1.0 = linear). The default curve is used when no table is stored. The editor is the last top-level Inverter configuration tab; its graph previews the per-degree multiplier with a crosshair/value overlay that updates in place without rerendering the card.
 - unticked rows are never regressed; they are forecast from their own recent
   usage mean, so a load with no real weather response is not over-fitted.
 
 The model fits the last 60 complete days of daily Recorder statistics. A
 capped, recency-weighted residual correction absorbs drift, and predictions are
-clamped at zero. The history temperature probe is configured under Power Flow →
-General (default `sensor.apollo_temp_1_95d600_temperature_probe`); future days
+clamped at zero. The history temperature probe is configured under Inverter configuration →
+Weather slope (default `sensor.apollo_temp_1_95d600_temperature_probe`); future days
 use the daily `weather.home` forecast.
 
 A Home row may point at a power sensor or an energy meter. A daily energy value
@@ -834,6 +834,7 @@ Top-level tabs:
 - **Inverter configuration**
 - **Power flow**
 - **Graph config**
+- **Weather slope**
 
 Inverter configuration sub-tabs:
 
@@ -973,6 +974,8 @@ See section 14.
 Features:
 
 - one stacked daily bar segment per Power Flow Home item, with a colour per item;
+  the segments of a day share one rounded clip and a subtle top highlight, so
+  the day reads as a single bar rather than a stack of rounded pills;
 - an **actual yesterday column** ahead of the seven forecast days, drawn as
   dimmed versions of the same item colours (not a separate pattern) with its own
   total so it reads as recorded rather than forecast and shares the forecast kWh
@@ -980,6 +983,10 @@ Features:
 - a gentle pulse on today's bars (suppressed under `prefers-reduced-motion`);
 - a hover (or tap) tooltip listing every Home item's value for the hovered day,
   the day total and the temperature (actual vs forecast for yesterday);
+- compact X/Y axis labels and a thin temperature line; the crosshair, tooltip
+  and 24-hour day profile update in place, and the profile is rebuilt only when
+  the hovered day changes (not on every pointer move, and not while a day is
+  pinned);
 - temperature markers: forecast mean line for forecast days, and on yesterday
   the measured actual mean alongside the mean that was forecast for that day;
 - daily mean-temperature overlay derived from the weather forecast high/low;
@@ -1099,8 +1106,10 @@ Test areas include:
   tone, the device detail overlay rows (forecast, actual, signed difference and
   status badges), the totals row and the off-forecast summary;
 - the chart's actual-usage column (dimmed item colours), its separate total,
-  today's pulse class, the hover crosshair and tooltip model (per-item values,
-  day total, actual-vs-forecast temperature), and the reduced-motion rule;
+  today's pulse class, the rounded bar clip, reduced line width and axis font
+  sizes, the hover crosshair and tooltip model (per-item values, day total,
+  actual-vs-forecast temperature), the reduced-motion rule, and that pointer
+  moves within a day do not rebuild the 24-hour day profile;
 - the stored forecast mean temperature (persistence, pruning, rounding) and the
   `yesterday.temperature` / `yesterday.forecast.temperature` split;
 - the forecast cache signature, including no refit for an unchanged
