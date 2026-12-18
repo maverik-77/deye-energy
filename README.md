@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.2.6-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.2.7-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.2.6:** the Forecast card Today pill now shows actual usage so far plus remaining-day forecast and projected total, with a Today detail overlay (actual so far / remaining / full-day / blended per device). The Weather slope editor is a top-level Inverter configuration tab with per-degree (-15°C to 20°C) multipliers and a graph; saved multipliers are used by forecast calculations.
+> **Release 0.8.2.7:** fixes missing Today detail in the 7-day forecast sensor attributes so the Forecast card can show actual usage so far + remaining-day forecast + projected total, with the Today detail overlay (actual so far / remaining / full-day / blended per device). Weather slope remains a top-level per-degree table/graph used by forecast calculations.
 
 ## Key features
 
@@ -265,7 +265,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.6
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.7
       type: module
 ```
 

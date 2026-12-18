@@ -277,8 +277,13 @@ const todayPayload = {
 };
 const todaySvg = card._chart(todayPayload);
 check(todaySvg.includes('class="fc-bar-today"'), "today's bars must pulse");
+const todayOnlyPayload = {
+  ...payload,
+  yesterday: null,
+  daily: [{ ...payload.daily[0], date: card._todayIso() }, ...payload.daily.slice(1)],
+};
 check(
-  card._chart({ ...payload, yesterday: null }).includes("fc-bar-today"),
+  card._chart(todayOnlyPayload).includes("fc-bar-today"),
   "the pulse must follow the forecast day, not the yesterday column"
 );
 

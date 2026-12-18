@@ -1,6 +1,6 @@
-## Deye Energy 0.8.2.6 — installation and upgrade
+## Deye Energy 0.8.2.7 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.2.6.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.2.7.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.6
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.7
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.2.6`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.2.7`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,12 +74,12 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.2.6`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.2.7`.
 
-**0.8.2.6 behavior update — Today actual + remaining forecast UI.**
-The Forecast card **Today** pill shows actual usage so far (primary), plus remaining-day forecast and projected/blended total. Click Today for the detail overlay (actual so far, remaining, full-day forecast, blended per device).
+**0.8.2.7 behavior update — Today actual + remaining forecast UI (fix).**
+The 7-day forecast sensor now publishes `today_detail` attributes used by the Forecast card. The Today pill shows actual usage so far (primary), plus remaining-day forecast and projected/blended total. Click Today for the detail overlay (actual so far, remaining, full-day forecast, blended per device). After upgrading, restart Home Assistant and hard-refresh the browser.
 
-**0.8.2.6 behavior update — Weather slope UI.**
+**0.8.2.7 behavior update — Weather slope UI.**
 The Weather slope editor is now a top-level Inverter configuration tab. Forecast temperature moved there from Power flow → General. The slope table is per-degree (-15°C to 20°C) with a graph/crosshairs preview, and saved per-degree multipliers are used by forecast calculations.
 
 **0.8.2.4 behavior note.**
@@ -104,7 +104,7 @@ The Forecast card **Today** pill now shows **actual usage so far today + forecas
 
 The forecast uses hourly weather temperatures when available (24-hour profile), with a daily-mean fallback.
 
-### Weather slope table (0.8.2.6)
+### Weather slope table (0.8.2.7)
 The default slope table is calibrated against 60 complete local days (2026-10-17..2026-12-16) using only weather-dependent AC items (`sensor.s3em_ac_usage_power`, `sensor.proem50_right_ac_power`) versus `sensor.apollo_temp_1_95d600_temperature_probe` mean temperature. Observed bands supported a colder-steeper/milder-shallower shape; sub-zero bands remain extrapolated. You can still edit/reset the global table in **Inverter configuration → Weather slope**.
 
 The temperature response is configurable under **Inverter configuration → Weather

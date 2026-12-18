@@ -4,6 +4,17 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.7] - 2026-12-17
+
+### Fixed
+- **Today detail published to forecast card.** The 7-day forecast sensor now exposes `today_detail` (and `today`/`tomorrow`/`calc_mode`) attributes so the Forecast card can show actual-so-far + remaining-day forecast in the Today pill and open the Today detail overlay.
+
+### Added / Tests
+- Added regression coverage asserting `power_forecast_week_attrs()` exposes `today_detail`/`today`/`tomorrow`/`calc_mode` for the card.
+
+### Changed
+- Bumped the Deye Energy integration/card resource version to **0.8.2.7**.
+
 ## [0.8.2.6] - 2026-12-17
 
 ### Changed

@@ -774,6 +774,46 @@ def test_weather_slope_table_makes_cold_band_steeper() -> None:
     # no table falls back to linear
     assert fit.predict(0.0, None) == fit.predict(0.0, [])
 
+
+def test_power_forecast_week_attrs_exposes_today_detail():
+    """The 7-day sensor must expose today_detail/today for the forecast card UI."""
+    # Load only the attr function from source to avoid importing HA sensor deps.
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "custom_components" / "deye_energy" / "sensor.py").read_text()
+    start = src.find("def power_forecast_week_attrs")
+    end = src.find("def weather_attrs", start)
+    ns = {}
+    exec(src[start:end], ns)
+    power_forecast_week_attrs = ns["power_forecast_week_attrs"]
+
+    runtime = make_runtime()
+    runtime.power_forecast = {
+        "status": "ok",
+        "generated_at": "2026-12-17T10:00:00+00:00",
+        "daily": [],
+        "totals": {},
+        "week_total": 1.0,
+        "yesterday": {"date": "2026-12-16"},
+        "today": {"date": "2026-12-17", "total": 10.0},
+        "tomorrow": {"date": "2026-12-18", "total": 11.0},
+        "today_detail": {
+            "actual_so_far": {"devices": {"left_ac": 2.0}, "total": 2.0},
+            "forecast_remaining": {"devices": {"left_ac": 8.0}, "total": 8.0},
+            "forecast_full_day": {"devices": {"left_ac": 10.0}, "total": 10.0},
+            "blended": {"devices": {"left_ac": 10.0}, "total": 10.0},
+        },
+        "calc_mode": "hourly_24",
+        "devices": [],
+        "errors": [],
+    }
+
+    attrs = power_forecast_week_attrs(runtime)
+    assert attrs["today_detail"]["actual_so_far"]["total"] == 2.0
+    assert attrs["today"]["date"] == "2026-12-17"
+    assert attrs["tomorrow"]["date"] == "2026-12-18"
+    assert attrs["calc_mode"] == "hourly_24"
+
 def test_build_power_forecast_today_detail_blends_actual_and_remaining_hourly():
     fake_today = date(2026, 6, 11)
     from datetime import timezone, datetime as dt
