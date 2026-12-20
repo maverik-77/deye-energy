@@ -42,6 +42,9 @@ __all__ = [
     "normalise_weather_slope_table",
     "sanitise_samples",
     "select_fit_window",
+    "select_model_by_walk_forward",
+    "time_of_use_weights",
+    "walk_forward_residuals",
     "weather_slope_energy",
 ]
 
@@ -132,11 +135,14 @@ DEFAULT_WEATHER_SLOPE_TABLE: tuple[dict[str, float], ...] = (
 
 @dataclass(frozen=True)
 class DailySample:
-    """One complete day of measured energy use and its mean temperature."""
+    """One complete day of measured energy use and its temperature context."""
 
     day: date
     kwh: float
     mean_temp_c: float | None = None
+    min_temp_c: float | None = None
+    max_temp_c: float | None = None
+    condition: str | None = None
 
 
 def _coerce_float(value: Any) -> float | None:
@@ -272,12 +278,19 @@ def hourly_usage_profile(
     daily_kwh: float,
     table: Sequence[dict[str, Any]] | None,
     base: float = HDD_BASE_C,
+    time_of_use: Sequence[float] | None = None,
 ) -> list[dict[str, Any]]:
     """Build a 24-point hourly usage profile for a forecast day.
 
     Each point contains the hour index, temperature (when known) and the
     predicted kWh share for that hour.  The shares sum to ``daily_kwh``.  When
     hourly temperatures are missing the daily total is spread evenly.
+
+    ``time_of_use`` is an optional 24-value learned hourly shape (normalised
+    weights).  It is multiplied by the weather-driven factor for each hour and
+    renormalised, so a washer or dryer follows its observed time of use while
+    a weather-dependent item keeps its colder-hours ramp.  Without it the
+    previous weather-only behaviour is unchanged.
     """
     temps: list[float | None] = []
     for raw in (hourly_temps_c or []):
@@ -302,6 +315,13 @@ def hourly_usage_profile(
             raw_kwh = fit.intercept
         # weight by modelled demand (clamped small positive so distribution exists)
         weights.append(max(0.05, float(raw_kwh)))
+
+    if time_of_use is not None and len(time_of_use) >= len(weights):
+        mean_weight = sum(weights) / len(weights) or 1.0
+        weights = [
+            max(1e-6, (weight / mean_weight) * max(0.0, float(time_of_use[index])))
+            for index, weight in enumerate(weights)
+        ]
 
     weight_sum = sum(weights) or 1.0
     profile: list[dict[str, Any]] = []
@@ -391,6 +411,8 @@ def sanitise_samples(
     *,
     modified_z: float = 3.5,
     ratio_guard: float = 6.0,
+    expected: Sequence[float | None] | None = None,
+    min_abs_deviation: float = 0.0,
 ) -> tuple[list[DailySample], list[dict[str, Any]]]:
     """Drop meter resets and absurd daily changes before fitting.
 
@@ -399,10 +421,16 @@ def sanitise_samples(
     with an extra ratio guard so a single huge value can never dominate a short
     window.  Missing values are left for :func:`fit_daily_model`, which ignores
     samples without a temperature.
+
+    When ``expected`` is supplied (one modelled kWh value per input sample),
+    outliers are judged against that day's modelled value instead of a flat
+    global median.  This keeps a genuinely high-use cold day that a raw-kWh
+    filter would mistake for an outlier.  In that mode both tails are checked,
+    but only deviations above ``min_abs_deviation`` can be rejected.
     """
     rejected: list[dict[str, Any]] = []
-    candidates: list[tuple[DailySample, float]] = []
-    for sample in samples:
+    candidates: list[tuple[DailySample, float, float | None]] = []
+    for index, sample in enumerate(samples):
         day = getattr(sample, "day", None)
         try:
             kwh = float(sample.kwh)
@@ -415,35 +443,211 @@ def sanitise_samples(
         if kwh < 0:
             rejected.append({"date": _iso(day), "value": round(kwh, 3), "reason": "negative"})
             continue
-        candidates.append((sample, kwh))
+        baseline = _coerce_float(expected[index]) if expected is not None and index < len(expected) else None
+        candidates.append((sample, kwh if baseline is None else kwh - baseline, baseline))
 
     if not candidates:
         return [], rejected
 
-    median = _median([kwh for _, kwh in candidates])
-    mad = _median([abs(kwh - median) for _, kwh in candidates])
-    if mad > 0:
-        scale = 1.4826 * mad
-    else:
-        mean_abs = sum(abs(kwh - median) for _, kwh in candidates) / len(candidates)
-        scale = 1.2533 * mean_abs
+    def classify(candidates: list[tuple[DailySample, float, float | None]]) -> list[bool]:
+        deviations = [value for _, value, _ in candidates]
+        median = _median(deviations)
+        mad = _median([abs(value - median) for value in deviations])
+        if mad > 0:
+            scale = 1.4826 * mad
+        else:
+            mean_abs = sum(abs(value - median) for value in deviations) / len(deviations)
+            scale = 1.2533 * mean_abs
+        flags: list[bool] = []
+        for _, deviation, baseline in candidates:
+            outlier = False
+            if scale > 0:
+                z_score = 0.6745 * (deviation - median) / scale
+                if baseline is None:
+                    outlier = z_score > modified_z
+                else:
+                    outlier = (
+                        abs(z_score) > modified_z
+                        and abs(deviation - median) >= max(0.0, float(min_abs_deviation))
+                    )
+            if (
+                not outlier
+                and baseline is None
+                and median > 0
+                and deviation > median * ratio_guard
+                and deviation - median > 3.0 * (scale or median)
+            ):
+                outlier = True
+            flags.append(outlier)
+        return flags
+
+    flags = classify(candidates)
+    if expected is not None and any(flags):
+        # A few large outliers can pull the first baseline toward themselves and
+        # hide in its MAD.  Refit once on a trimmed subset using a robust median
+        # baseline, then re-check; a genuine cold-day spike keeps a small
+        # deviation and survives, while an implausible 40 kWh day does not.
+        trimmed = [
+            sample
+            for flag, (sample, _, _) in zip(flags, candidates)
+            if not flag and _coerce_float(sample.kwh) is not None and float(sample.kwh) >= 0.0
+        ]
+        if len(trimmed) >= max(1, len(candidates) // 2):
+            robust = _median([float(sample.kwh) for sample in trimmed])
+            robust_devs = [float(sample.kwh) - robust for sample in trimmed]
+            robust_mad = _median([abs(value) for value in robust_devs])
+            robust_scale = 1.4826 * robust_mad if robust_mad > 0 else 0.0
+            if robust_scale > 0:
+                robust_flags = [
+                    (
+                        flag
+                        or (
+                            (sample_kwh - robust) / robust_scale > modified_z
+                            and sample_kwh - robust >= max(0.0, float(min_abs_deviation))
+                            # A high-use day is only an outlier if it is also
+                            # far from what the model expected for that day's
+                            # temperature; a genuinely cold day survives.
+                            and (
+                                baseline is None
+                                or abs(sample_kwh - baseline) >= max(0.0, float(min_abs_deviation))
+                            )
+                        )
+                    )
+                    for flag, (sample, _, baseline) in zip(flags, candidates)
+                    for sample_kwh in [float(sample.kwh)]
+                ]
+                if sum(robust_flags) >= sum(flags):
+                    flags = robust_flags
 
     kept: list[DailySample] = []
-    for sample, kwh in candidates:
-        outlier = False
-        if scale > 0 and 0.6745 * (kwh - median) / scale > modified_z:
-            outlier = True
-        elif (
-            median > 0
-            and kwh > median * ratio_guard
-            and kwh - median > 3.0 * (scale or median)
-        ):
-            outlier = True
+    for (sample, _, _), outlier in zip(candidates, flags):
         if outlier:
-            rejected.append({"date": _iso(sample.day), "value": round(kwh, 3), "reason": "outlier"})
+            rejected.append({"date": _iso(sample.day), "value": round(float(sample.kwh), 3), "reason": "outlier"})
             continue
         kept.append(sample)
     return kept, rejected
+
+
+def time_of_use_weights(
+    daily_hourly_kwh: Sequence[Sequence[Any]],
+    *,
+    min_days: int = 3,
+    prior_days: float = 3.0,
+) -> list[float] | None:
+    """Learn normalised 24-hour weights from observed hourly energy.
+
+    ``daily_hourly_kwh`` is a sequence of days, each holding up to 24 hourly kWh
+    values (``None`` where the recorder has no reading).  Per-hour means are
+    smoothed toward a flat profile with a prior whose total mass is
+    ``prior_days`` average hours of use, so a short or sparse history cannot
+    produce a spiky, overfitted shape.  Returns ``None`` when there are too few
+    observed days to learn anything.
+    """
+    totals = [0.0] * 24
+    counts = [0] * 24
+    observed_days = 0
+    for day in daily_hourly_kwh:
+        day_seen = False
+        for hour, raw in enumerate(day[:24]):
+            value = _coerce_float(raw)
+            if value is None or value < 0.0:
+                continue
+            totals[hour] += value
+            counts[hour] += 1
+            day_seen = True
+        if day_seen:
+            observed_days += 1
+    if observed_days < max(1, int(min_days)):
+        return None
+    means = [totals[hour] / counts[hour] if counts[hour] else 0.0 for hour in range(24)]
+    daily_mean = sum(means) / 24.0
+    if not math.isfinite(daily_mean) or daily_mean <= 0.0:
+        return None
+    smoothing = max(daily_mean / 24.0, 1e-6) * max(0.0, float(prior_days))
+    denominator = sum(means) + 24.0 * smoothing
+    if denominator <= 0.0:
+        return None
+    return [max(1e-6, (means[hour] + smoothing) / denominator) for hour in range(24)]
+
+
+def walk_forward_residuals(
+    samples: Sequence[DailySample],
+    *,
+    weather_sensitive: bool = False,
+    weather_slope_table: Sequence[dict[str, Any]] | None = None,
+    folds: int = 10,
+    min_train_days: int = MIN_WEATHER_DAYS,
+) -> list[tuple[date, float, float]]:
+    """Predict the last days from earlier days only, returning out-of-sample errors.
+
+    Each fold refits the requested model type without the held-out day, so a
+    day's own kWh can never influence its own prediction.  These residuals are
+    the honest basis for drift correction and for comparing model candidates.
+    """
+    ordered = sorted(
+        (sample for sample in samples if _coerce_float(sample.kwh) is not None and float(sample.kwh) >= 0.0),
+        key=lambda sample: sample.day,
+    )
+    minimum = max(1, int(min_train_days))
+    if len(ordered) <= minimum:
+        return []
+    start = max(minimum, len(ordered) - max(1, int(folds)))
+    residuals: list[tuple[date, float, float]] = []
+    for index in range(start, len(ordered)):
+        target = ordered[index]
+        if weather_sensitive and target.mean_temp_c is None:
+            continue
+        fit = fit_daily_model(ordered[:index], weather_sensitive=weather_sensitive)
+        if fit.days_used <= 0:
+            continue
+        predicted = fit.predict(target.mean_temp_c, weather_slope_table)
+        residuals.append((target.day, float(target.kwh), float(predicted)))
+    return residuals
+
+
+def select_model_by_walk_forward(
+    samples: Sequence[DailySample],
+    *,
+    weather_slope_table: Sequence[dict[str, Any]] | None = None,
+    folds: int = 10,
+    min_train_days: int = MIN_WEATHER_DAYS,
+    margin: float = 0.05,
+) -> tuple["FitResult", list[tuple[date, float, float]]]:
+    """Pick the flat mean or the weather model by held-out error.
+
+    The weather model must also pass the usual R²/day-count gate inside
+    :func:`fit_daily_model`, and must beat the flat model by ``margin`` on the
+    walk-forward MAE.  That keeps a noisy 60-day history from switching to a
+    weather model on chance correlations.
+    """
+    flat_fit = fit_daily_model(samples, weather_sensitive=False)
+    weather_fit = fit_daily_model(samples, weather_sensitive=True)
+    flat_residuals = walk_forward_residuals(
+        samples, weather_sensitive=False, folds=folds, min_train_days=min_train_days
+    )
+    weather_residuals = walk_forward_residuals(
+        samples,
+        weather_sensitive=True,
+        weather_slope_table=weather_slope_table,
+        folds=folds,
+        min_train_days=min_train_days,
+    )
+
+    def mae(residuals: Sequence[tuple[date, float, float]]) -> float | None:
+        if not residuals:
+            return None
+        return sum(abs(actual - predicted) for _, actual, predicted in residuals) / len(residuals)
+
+    flat_mae = mae(flat_residuals)
+    weather_mae = mae(weather_residuals)
+    use_weather = (
+        weather_fit.weather_sensitive
+        and bool(weather_residuals)
+        and (flat_mae is None or weather_mae is not None and weather_mae < flat_mae * (1.0 - max(0.0, float(margin))))
+    )
+    if use_weather:
+        return weather_fit, weather_residuals
+    return flat_fit, flat_residuals
 
 
 def select_fit_window(

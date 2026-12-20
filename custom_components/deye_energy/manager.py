@@ -50,6 +50,7 @@ from homeassistant.util.dt import now as ha_now
 
 from . import entity_map
 from . import forecast
+from . import forecast_ai
 from .forecast import (
     DEFAULT_WEATHER_SLOPE_TABLE,
     DailySample,
@@ -61,6 +62,9 @@ from .forecast import (
     normalise_weather_slope_table,
     sanitise_samples,
     select_fit_window,
+    select_model_by_walk_forward,
+    time_of_use_weights,
+    walk_forward_residuals,
 )
 from .const import (
     CONF_BATTERY_BMS_VOLTAGE_SENSOR,
@@ -217,6 +221,8 @@ from .const import (
     POWER_FORECAST_LOOKBACK_DAYS,
     POWER_FORECAST_TEMPERATURE_ENTITY,
     POWER_FORECAST_TEMPERATURE_RETENTION_DAYS,
+    POWER_FORECAST_TOU_DAYS,
+    POWER_FORECAST_VALIDATION_FOLDS,
     PROVIDER_LEWA_REKA,
     PROVIDER_SOLARMAN,
     PROVIDER_SUNSYNK,
@@ -513,6 +519,8 @@ class DeyeEnergyRuntime:
     data_quality: dict[str, Any] = field(default_factory=dict)
     weather_forecast: list[dict[str, Any]] = field(default_factory=list)
     weather_daily_forecast: list[dict[str, Any]] = field(default_factory=list)
+    weather_provider_forecasts: dict[str, dict[str, float]] = field(default_factory=dict)
+    weather_provider_weights: dict[str, float] = field(default_factory=dict)
     weather_last_updated: str = ""
     weather_last_error: str = ""
     weather_forecast_timeout: float = 5.0
@@ -523,6 +531,8 @@ class DeyeEnergyRuntime:
     # Daily forecast means already published, keyed by ISO date. Kept so
     # yesterday can be compared with the temperature that was forecast for it.
     power_forecast_temperatures: dict[str, float] = field(default_factory=dict)
+    power_forecast_provider_temperatures: dict[str, dict[str, float]] = field(default_factory=dict)
+    power_forecast_provider_scores: dict[str, float] = field(default_factory=dict)
     _power_forecast_temperatures_loaded: bool = False
     _power_forecast_temperature_store: Store | None = None
     _power_forecast_signature: str = ""
@@ -4048,7 +4058,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.2.8", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.2.9", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -4880,105 +4890,226 @@ class DeyeEnergyRuntime:
         self._performance.set_value("energy_sample_count", len(self.energy_samples))
         self.request_energy_save()
 
+    def _daily_summary_from_hourly(self, hourly: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        local_now = ha_now()
+        for row in hourly:
+            if not isinstance(row, dict):
+                continue
+            raw_time = row.get("datetime", row.get("time"))
+            try:
+                stamp = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
+                if local_now.tzinfo is not None and stamp.tzinfo is not None:
+                    stamp = stamp.astimezone(local_now.tzinfo)
+                day_key = stamp.date().isoformat()
+            except (TypeError, ValueError):
+                continue
+            grouped.setdefault(day_key, []).append(row)
+        daily: list[dict[str, Any]] = []
+        for day_key, rows in sorted(grouped.items())[:7]:
+            temperatures = [
+                self.safe_float(row.get("temperature"), float("nan"))
+                for row in rows
+                if row.get("temperature") is not None
+            ]
+            temperatures = [value for value in temperatures if value == value]
+            condition_counts: dict[str, int] = {}
+            for row in rows:
+                condition = str(row.get("condition") or "")
+                if condition:
+                    condition_counts[condition] = condition_counts.get(condition, 0) + 1
+            condition = max(condition_counts, key=condition_counts.get) if condition_counts else None
+            probabilities = [
+                self.safe_float(row.get("precipitation_probability"), 0)
+                for row in rows
+                if row.get("precipitation_probability") is not None
+            ]
+            daily.append({
+                "datetime": day_key,
+                "condition": condition,
+                "temperature": max(temperatures) if temperatures else None,
+                "templow": min(temperatures) if temperatures else None,
+                "precipitation_probability": max(probabilities) if probabilities else None,
+                "derived_from_hourly": True,
+            })
+        return daily
+
+    def _blend_daily_weather(self, provider_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        by_provider_day: dict[str, dict[str, dict[str, Any]]] = {}
+        for provider, rows in provider_rows.items():
+            mapped: dict[str, dict[str, Any]] = {}
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    continue
+                day = self._forecast_row_date(row)
+                if day is None:
+                    continue
+                mapped[day.isoformat()] = row
+            if mapped:
+                by_provider_day[provider] = mapped
+        if not by_provider_day:
+            return []
+        day_keys = sorted({day for rows in by_provider_day.values() for day in rows})[:7]
+        blended: list[dict[str, Any]] = []
+        for day_key in day_keys:
+            candidates = {
+                provider: rows[day_key]
+                for provider, rows in by_provider_day.items()
+                if day_key in rows
+            }
+            if not candidates:
+                continue
+            weighted_high: list[tuple[float, float]] = []
+            weighted_low: list[tuple[float, float]] = []
+            weighted_prob: list[tuple[float, float]] = []
+            conditions: dict[str, float] = {}
+            for provider, row in candidates.items():
+                weight = float(self.weather_provider_weights.get(provider) or (1.0 / len(candidates)))
+                high = self.safe_float(row.get("temperature"), float("nan"))
+                low = self.safe_float(row.get("templow"), float("nan"))
+                prob = self.safe_float(row.get("precipitation_probability"), float("nan"))
+                if math.isfinite(high):
+                    weighted_high.append((high, weight))
+                if math.isfinite(low):
+                    weighted_low.append((low, weight))
+                if math.isfinite(prob):
+                    weighted_prob.append((prob, weight))
+                condition = str(row.get("condition") or "")
+                if condition:
+                    conditions[condition] = conditions.get(condition, 0.0) + weight
+            def _wmean(values: list[tuple[float, float]]) -> float | None:
+                if not values:
+                    return None
+                total = sum(weight for _, weight in values)
+                if total <= 0:
+                    return sum(value for value, _ in values) / len(values)
+                return sum(value * weight for value, weight in values) / total
+            blended.append({
+                "datetime": day_key,
+                "condition": max(conditions, key=conditions.get) if conditions else None,
+                "temperature": _wmean(weighted_high),
+                "templow": _wmean(weighted_low),
+                "precipitation_probability": _wmean(weighted_prob),
+                "provider_count": len(candidates),
+            })
+        return blended
+
     async def async_update_weather_forecast(self) -> None:
-        entity_id = self.weather_entity
+        entity_id = self.power_forecast_provider_entity()
         if not entity_id or not self.entity_available(entity_id):
             self.weather_forecast = []
             self.weather_daily_forecast = []
             self.weather_last_error = "The weather entity is unavailable"
             return
 
-        async def fetch_forecast(kind: str) -> list[dict[str, Any]]:
+        provider_entities = [entity_id]
+        for candidate in self.available_weather_entities():
+            value = str(candidate or "")
+            if value and value not in provider_entities:
+                provider_entities.append(value)
+            if len(provider_entities) >= 3:
+                break
+
+        async def fetch_provider_forecast(provider: str, kind: str) -> list[dict[str, Any]]:
             response = await self.hass.services.async_call(
                 "weather",
                 "get_forecasts",
                 {"type": kind},
-                target={"entity_id": entity_id},
+                target={"entity_id": provider},
                 blocking=True,
                 return_response=True,
             )
-            payload = response.get(entity_id, response) if isinstance(response, dict) else {}
-            forecast = payload.get("forecast", []) if isinstance(payload, dict) else []
-            return [row for row in forecast if isinstance(row, dict)] if isinstance(forecast, list) else []
+            payload = response.get(provider, response) if isinstance(response, dict) else {}
+            forecast_rows = payload.get("forecast", []) if isinstance(payload, dict) else []
+            return [row for row in forecast_rows if isinstance(row, dict)] if isinstance(forecast_rows, list) else []
 
         previous_hourly = list(self.weather_forecast)
         previous_daily = list(self.weather_daily_forecast)
         errors: list[str] = []
         hourly: list[dict[str, Any]] = []
         daily: list[dict[str, Any]] = []
+        provider_daily_rows: dict[str, list[dict[str, Any]]] = {}
+        provider_temps: dict[str, dict[str, float]] = {}
 
-        async def fetch_optional(kind: str) -> list[dict[str, Any]]:
+        async def fetch_optional(provider: str, kind: str) -> list[dict[str, Any]]:
             try:
                 return await asyncio.wait_for(
-                    fetch_forecast(kind),
+                    fetch_provider_forecast(provider, kind),
                     timeout=max(0.01, float(self.weather_forecast_timeout)),
                 )
             except TimeoutError:
-                errors.append(
-                    f"{kind}: timeout po {max(0.01, float(self.weather_forecast_timeout)):.2f} s"
-                )
+                errors.append(f"{provider} {kind}: timeout po {max(0.01, float(self.weather_forecast_timeout)):.2f} s")
             except Exception as err:  # Weather is optional and must never fail DEM startup.
-                errors.append(f"{kind}: {err}")
+                errors.append(f"{provider} {kind}: {err}")
             return []
 
-        hourly, daily = await asyncio.gather(
-            fetch_optional("hourly"),
-            fetch_optional("daily"),
-        )
+        for provider in provider_entities:
+            fetched_hourly, fetched_daily = await asyncio.gather(
+                fetch_optional(provider, "hourly"),
+                fetch_optional(provider, "daily"),
+            )
+            if not fetched_hourly and provider == entity_id:
+                state = self.hass.states.get(entity_id)
+                fallback = state.attributes.get("forecast", []) if state is not None else []
+                fetched_hourly = [row for row in fallback if isinstance(row, dict)] if isinstance(fallback, list) else []
+            if not fetched_daily and fetched_hourly:
+                fetched_daily = self._daily_summary_from_hourly(fetched_hourly)
+            if provider == entity_id:
+                hourly = fetched_hourly or previous_hourly
+                daily = fetched_daily or previous_daily
+            if fetched_daily:
+                provider_daily_rows[provider] = fetched_daily
+                provider_temps[provider] = {}
+                for row in fetched_daily:
+                    day = self._forecast_row_date(row)
+                    if day is None:
+                        continue
+                    high = self.safe_float(row.get("temperature"), float("nan"))
+                    low = self.safe_float(row.get("templow"), float("nan"))
+                    values = [value for value in (high, low) if value == value]
+                    if values:
+                        provider_temps[provider][day.isoformat()] = round(sum(values) / len(values), 3)
 
-        # Compatibility fallback for older weather entities exposing forecast as an attribute.
-        if not hourly:
-            state = self.hass.states.get(entity_id)
-            fallback = state.attributes.get("forecast", []) if state is not None else []
-            hourly = [row for row in fallback if isinstance(row, dict)] if isinstance(fallback, list) else []
-        if errors and not hourly:
-            hourly = previous_hourly
-        if errors and not daily:
+        if provider_temps:
+            self.weather_provider_forecasts = provider_temps
+            blended = self._blend_daily_weather(provider_daily_rows)
+            # Keep the selected provider's own hourly profile for the chart,
+            # but blend daily mean temperatures for robustness when other
+            # providers are available and have learned scores.
+            if blended:
+                self.weather_provider_weights = forecast_ai.provider_blend_weights(
+                    {name: score for name, score in self.power_forecast_provider_scores.items() if name in provider_temps}
+                )
+                blended_rows: list[dict[str, Any]] = []
+                selected_by_day = {}
+                for row in (daily or []):
+                    day = self._forecast_row_date(row)
+                    if day is not None:
+                        selected_by_day[day.isoformat()] = dict(row)
+                for row in blended:
+                    day_key = str(row.get("datetime") or "")
+                    selected = selected_by_day.get(day_key, {"datetime": day_key})
+                    if row.get("temperature") is not None:
+                        selected["temperature"] = row.get("temperature")
+                    if row.get("templow") is not None:
+                        selected["templow"] = row.get("templow")
+                    if row.get("condition") and not selected.get("condition"):
+                        selected["condition"] = row.get("condition")
+                    if row.get("precipitation_probability") is not None:
+                        selected["precipitation_probability"] = row.get("precipitation_probability")
+                    blended_rows.append(selected)
+                daily = blended_rows or daily
+        elif errors and not daily:
             daily = previous_daily
 
         # Some providers implement only the hourly endpoint. Build a truthful
         # daily summary from those samples instead of displaying invented zeros.
         if not daily and hourly:
-            grouped: dict[str, list[dict[str, Any]]] = {}
-            local_now = ha_now()
-            for row in hourly:
-                raw_time = row.get("datetime", row.get("time"))
-                try:
-                    stamp = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
-                    if local_now.tzinfo is not None and stamp.tzinfo is not None:
-                        stamp = stamp.astimezone(local_now.tzinfo)
-                    day_key = stamp.date().isoformat()
-                except (TypeError, ValueError):
-                    continue
-                grouped.setdefault(day_key, []).append(row)
-            for day_key, rows in sorted(grouped.items())[:7]:
-                temperatures = [
-                    self.safe_float(row.get("temperature"), float("nan"))
-                    for row in rows
-                    if row.get("temperature") is not None
-                ]
-                temperatures = [value for value in temperatures if value == value]
-                condition_counts: dict[str, int] = {}
-                for row in rows:
-                    condition = str(row.get("condition") or "")
-                    if condition:
-                        condition_counts[condition] = condition_counts.get(condition, 0) + 1
-                condition = max(condition_counts, key=condition_counts.get) if condition_counts else None
-                probabilities = [
-                    self.safe_float(row.get("precipitation_probability"), 0)
-                    for row in rows
-                    if row.get("precipitation_probability") is not None
-                ]
-                daily.append({
-                    "datetime": day_key,
-                    "condition": condition,
-                    "temperature": max(temperatures) if temperatures else None,
-                    "templow": min(temperatures) if temperatures else None,
-                    "precipitation_probability": max(probabilities) if probabilities else None,
-                    "derived_from_hourly": True,
-                })
+            daily = self._daily_summary_from_hourly(hourly)
 
-        self.weather_forecast = hourly[:48]
+        # Keep the provider's full hourly range: OpenMeteo supplies up to a
+        # week, and the forecast needs each day's own hourly temperatures.
+        self.weather_forecast = hourly
         self.weather_daily_forecast = daily[:7]
         self.weather_last_error = "; ".join(errors)
         if hourly or daily:
@@ -4993,7 +5124,9 @@ class DeyeEnergyRuntime:
         The Home detail rows in Power Flow are the source of truth: adding,
         renaming, reordering or removing an item redefines the forecast.  A
         ``weather_dependent`` flag on a row decides whether its history is
-        regressed against heating degree days or reduced to a flat mean.
+        regressed against heating degree days or reduced to a flat mean.  A
+        ``usage_mode`` of ``point`` forecasts only the current hour's share
+        instead of spreading the item across the whole day.
         """
         display = entity_map.power_flow_display()
         rows: list[Any] = []
@@ -5034,12 +5167,16 @@ class DeyeEnergyRuntime:
                 key = f"{base}_{suffix}"
                 suffix += 1
             used_keys.add(key)
+            usage_mode = str(row.get("usage_mode") or "24h").strip().lower()
+            if usage_mode not in {"24h", "point"}:
+                usage_mode = "24h"
             items.append(
                 {
                     "key": key,
                     "label": label,
                     "entity_id": entity_id,
                     "weather_dependent": bool(row.get("weather_dependent") is True),
+                    "usage_mode": usage_mode,
                 }
             )
         return items
@@ -5051,6 +5188,44 @@ class DeyeEnergyRuntime:
         configured = entities.get("forecast_temperature") if isinstance(entities, dict) else None
         value = str(configured or "").strip()
         return value or POWER_FORECAST_TEMPERATURE_ENTITY
+
+    def available_weather_entities(self) -> list[str]:
+        entities: list[str] = []
+        states_obj = getattr(self.hass, "states", None)
+        getter = getattr(states_obj, "async_all", None)
+        if callable(getter):
+            try:
+                candidates = getter("weather")
+            except Exception:
+                candidates = []
+        else:
+            candidates = []
+        for state in candidates or []:
+            entity_id = str(getattr(state, "entity_id", "") or "")
+            if not entity_id or entity_id in entities:
+                continue
+            if str(getattr(state, "state", "") or "").lower() in {"unavailable", "unknown"}:
+                continue
+            entities.append(entity_id)
+        preferred = self.power_forecast_provider_entity()
+        if preferred and preferred in entities:
+            entities.remove(preferred)
+            entities.insert(0, preferred)
+        return entities
+
+    def power_forecast_provider_entity(self) -> str:
+        """Return the weather entity selected for forecast temperatures."""
+        display = entity_map.power_flow_display()
+        configured = display.get("forecast_provider") if isinstance(display, dict) else None
+        value = str(configured or "").strip()
+        if value:
+            return value
+        # OpenMeteo is the bundled default; use it when present, otherwise keep
+        # whatever weather entity the integration was configured with.
+        default_entity = DEFAULT_WEATHER_ENTITY
+        if self.hass.states.get(default_entity) is not None:
+            return default_entity
+        return self.weather_entity or default_entity
 
     def power_forecast_weather_slope_table(self) -> list[dict[str, float]]:
         """Return the global per-degree weather slope table (or default)."""
@@ -5071,6 +5246,7 @@ class DeyeEnergyRuntime:
                     item["key"],
                     item["entity_id"],
                     int(bool(item["weather_dependent"])),
+                    str(item.get("usage_mode") or "24h"),
                     item["label"],
                 )
             )
@@ -5244,6 +5420,54 @@ class DeyeEnergyRuntime:
         elapsed_hours = min(24.0, elapsed_hours)
         return power * elapsed_hours / 1000.0
 
+    @staticmethod
+    def _statistic_period_day_hour(value: Any) -> tuple[date | None, int | None]:
+        """Return the local calendar day and hour for a statistics period start."""
+        stamp: datetime | None = None
+        if isinstance(value, datetime):
+            stamp = value
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            number = float(value)
+            seconds = number / 1000.0 if abs(number) > 1e11 else number
+            try:
+                stamp = datetime.fromtimestamp(seconds, tz=ha_now().tzinfo)
+            except (OverflowError, OSError, ValueError):
+                return None, None
+        elif isinstance(value, str):
+            try:
+                stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return None, None
+        if stamp is None:
+            return None, None
+        local_tz = ha_now().tzinfo
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=local_tz)
+        local = stamp.astimezone(local_tz)
+        return local.date(), int(local.hour)
+
+    @staticmethod
+    def _statistic_hourly_kwh(row: dict[str, Any]) -> float | None:
+        """Return one hour's kWh from a meter change or a power mean."""
+        change = row.get("change")
+        if change is not None:
+            try:
+                value = float(change)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and math.isfinite(value):
+                return value
+        mean = row.get("mean")
+        if mean is None:
+            return None
+        try:
+            power = float(mean)
+        except (TypeError, ValueError):
+            return None
+        if math.isfinite(power):
+            return power / 1000.0  # one hour at mean watts
+        return None
+
     async def async_collect_power_forecast_samples(
         self,
         items: list[dict[str, Any]] | None = None,
@@ -5285,30 +5509,55 @@ class DeyeEnergyRuntime:
                     {temperature_id},
                     "day",
                     None,
-                    {"mean"},
+                    {"mean", "min", "max"},
                 )
             )
+        # Hourly statistics teach each item's time-of-use shape.  A shorter
+        # window bounds the extra recorder query while keeping weekday/weekend
+        # samples representative.
+        jobs.append(
+            recorder.async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                end - timedelta(days=POWER_FORECAST_TOU_DAYS),
+                end,
+                item_ids,
+                "hour",
+                None,
+                {"mean", "change"},
+            )
+        )
         results = await asyncio.gather(*jobs)
         item_stats = results[0] if results else {}
         temperature_stats = results[1] if len(results) > 1 else {}
+        hourly_stats = results[2] if len(results) > 2 else {}
 
-        temperatures: dict[date, float] = {}
+        temperatures: dict[date, dict[str, float | None]] = {}
         today_temp_mean: float | None = None
         for row in (temperature_stats or {}).get(temperature_id, []) or []:
             if not isinstance(row, dict):
                 continue
             day = self._statistic_period_date(row.get("start"))
-            value = row.get("mean")
-            if day is None or value is None:
+            if day is None:
                 continue
-            try:
-                parsed = float(value)
-            except (TypeError, ValueError):
+            mean_value = row.get("mean")
+            min_value = row.get("min")
+            max_value = row.get("max")
+            parsed: dict[str, float | None] = {"mean": None, "min": None, "max": None}
+            for key, raw in (("mean", mean_value), ("min", min_value), ("max", max_value)):
+                if raw is None:
+                    continue
+                try:
+                    number = float(raw)
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(number):
+                    parsed[key] = number
+            if parsed["mean"] is None:
                 continue
-            if math.isfinite(parsed):
-                temperatures[day] = parsed
-                if day == ha_now().date():
-                    today_temp_mean = parsed
+            temperatures[day] = parsed
+            if day == ha_now().date():
+                today_temp_mean = parsed["mean"]
 
         samples: dict[str, list[DailySample]] = {}
         today_actual_devices: dict[str, float | None] = {}
@@ -5327,13 +5576,53 @@ class DeyeEnergyRuntime:
                     continue
                 if day == ha_now().date():
                     today_actual_devices[key] = self._statistic_partial_day_kwh(row, now=ha_now())
+                temp_row = temperatures.get(day) or {}
+                mean_temp = temp_row.get("mean") if isinstance(temp_row, dict) else temp_row
+                min_temp = temp_row.get("min") if isinstance(temp_row, dict) else None
+                max_temp = temp_row.get("max") if isinstance(temp_row, dict) else None
                 rows.append(
-                    DailySample(day=day, kwh=kwh, mean_temp_c=temperatures.get(day))
+                    DailySample(
+                        day=day,
+                        kwh=kwh,
+                        mean_temp_c=mean_temp,
+                        min_temp_c=min_temp,
+                        max_temp_c=max_temp,
+                    )
                 )
             samples[key] = rows
             if key not in today_actual_devices:
                 today_actual_devices[key] = None
-        return {"samples": samples, "today_actual_devices": today_actual_devices, "today_actual_temp": today_temp_mean}
+
+        hourly_profiles: dict[str, dict[str, list[float] | None]] = {}
+        for item in items:
+            key = str(item.get("key") or "")
+            entity_id = str(item.get("entity_id") or "")
+            per_day: dict[date, list[Any]] = {}
+            for row in (hourly_stats or {}).get(entity_id, []) or []:
+                if not isinstance(row, dict):
+                    continue
+                day, hour = self._statistic_period_day_hour(row.get("start"))
+                if day is None or hour is None or not 0 <= hour <= 23:
+                    continue
+                kwh = self._statistic_hourly_kwh(row)
+                if kwh is None:
+                    continue
+                per_day.setdefault(day, [None] * 24)[hour] = kwh
+            hourly_profiles[key] = {
+                "weekday": time_of_use_weights(
+                    [bucket for day, bucket in per_day.items() if day.weekday() < 5]
+                ),
+                "weekend": time_of_use_weights(
+                    [bucket for day, bucket in per_day.items() if day.weekday() >= 5]
+                ),
+            }
+
+        return {
+            "samples": samples,
+            "today_actual_devices": today_actual_devices,
+            "today_actual_temp": today_temp_mean,
+            "hourly_profiles": hourly_profiles,
+        }
 
     def build_power_forecast(
         self,
@@ -5343,6 +5632,7 @@ class DeyeEnergyRuntime:
         *,
         today_actual_devices: dict[str, float | None] | None = None,
         today_actual_temp: float | None = None,
+        hourly_profiles: dict[str, dict[str, list[float] | None]] | None = None,
     ) -> dict[str, Any]:
         """Fit each Home item and assemble the cached seven-day payload.
 
@@ -5385,61 +5675,302 @@ class DeyeEnergyRuntime:
                 break
 
         weather_slope_table = self.power_forecast_weather_slope_table()
+        forecast_hour = int(now.hour)
+        weather_by_date: dict[date, dict[str, Any]] = {}
+        for row in weather_days:
+            day = row.get("date")
+            if not hasattr(day, "isoformat"):
+                continue
+            weather_by_date[day] = {
+                "mean_temp_c": row.get("mean_temp"),
+                "hourly_temps_c": row.get("hourly_temps_c") or [],
+                "condition": row.get("condition"),
+            }
+        # Add actual yesterday temperature context when available.
+        if yesterday_temp is not None and yesterday_day not in weather_by_date:
+            weather_by_date[yesterday_day] = {"mean_temp_c": yesterday_temp, "hourly_temps_c": [], "condition": None}
+
+        provider_scores = dict(getattr(self, "power_forecast_provider_scores", {}) or {})
+        provider_day_forecasts = dict(getattr(self, "weather_provider_forecasts", {}) or {})
+        actual_provider_day = {yesterday_day.isoformat(): yesterday_temp} if yesterday_temp is not None else {}
+        if actual_provider_day and provider_day_forecasts:
+            provider_scores = forecast_ai.update_provider_scores(
+                provider_scores,
+                provider_day_forecasts,
+                actual_provider_day,
+            )
+            self.power_forecast_provider_scores = provider_scores
+        provider_weights = forecast_ai.provider_blend_weights(
+            {name: score for name, score in provider_scores.items() if name in provider_day_forecasts}
+        )
+
+        item_intervals: dict[str, tuple[float, float]] = {}
+        model_diagnostics: list[dict[str, Any]] = []
         for item in items:
             key = str(item.get("key") or "")
             label = str(item.get("label") or key)
             entity_id = str(item.get("entity_id") or "")
             weather_dependent = bool(item.get("weather_dependent"))
+            usage_mode = str(item.get("usage_mode") or "24h").strip().lower()
+            if usage_mode not in {"24h", "point"}:
+                usage_mode = "24h"
             window = select_fit_window(
                 samples_by_device.get(key, []),
                 today=today,
                 days=POWER_FORECAST_FIT_DAYS,
             )
             clean, rejected = sanitise_samples(window)
-            fit = fit_daily_model(clean, weather_sensitive=weather_dependent)
-            bias = compute_bias(
-                (
-                    (sample.day, sample.kwh, fit.predict(sample.mean_temp_c, weather_slope_table))
-                    for sample in clean
-                ),
-                mean_kwh=fit.mean_kwh,
-            )
+            if clean:
+                initial_fit = fit_daily_model(clean, weather_sensitive=weather_dependent)
+                expected = [
+                    initial_fit.predict(sample.mean_temp_c, weather_slope_table)
+                    for sample in window
+                ]
+                refined, refined_rejected = sanitise_samples(
+                    window,
+                    expected=expected,
+                    modified_z=4.0,
+                    min_abs_deviation=1.0,
+                )
+                if len(refined) >= forecast.MIN_FIT_DAYS:
+                    # Contextual AI outlier pass: keep cold-day spikes when the
+                    # weather-aware residual is small, drop implausible spikes.
+                    by_day_kwh = {sample.day: float(sample.kwh) for sample in refined}
+                    context_weather = {}
+                    for sample in refined:
+                        lag_day = sample.day - timedelta(days=7)
+                        context_weather[sample.day] = {"lag_7_kwh": by_day_kwh.get(lag_day)}
+                    context_flags = forecast_ai.contextual_outlier_flags(
+                        refined,
+                        [
+                            initial_fit.predict(sample.mean_temp_c, weather_slope_table)
+                            for sample in refined
+                        ],
+                        modified_z=4.0,
+                        min_abs_deviation=max(1.0, initial_fit.mean_kwh * 0.35),
+                        weather_by_date=context_weather,
+                    )
+                    context_clean = [sample for sample, flagged in zip(refined, context_flags) if not flagged]
+                    if len(context_clean) >= forecast.MIN_FIT_DAYS:
+                        clean = context_clean
+                    else:
+                        clean = refined
+                    rejected = refined_rejected
+
+            if weather_dependent:
+                fit, residuals = select_model_by_walk_forward(
+                    clean,
+                    weather_slope_table=weather_slope_table,
+                    folds=POWER_FORECAST_VALIDATION_FOLDS,
+                )
+            else:
+                fit = fit_daily_model(clean, weather_sensitive=False)
+                residuals = walk_forward_residuals(
+                    clean,
+                    weather_sensitive=False,
+                    folds=POWER_FORECAST_VALIDATION_FOLDS,
+                )
+
+            # Phase 0/2: rolling backtest and champion-challenger ensemble.
+            model_choice = "hdd" if fit.weather_sensitive else "flat_mean"
+            ensemble_weight = 0.0
+            ensemble_reason = "not_evaluated"
+            backtest_report: dict[str, Any] | None = None
+            ensemble_model: forecast_ai.GradientBoostedRegressor | None = None
+            regime = forecast_ai.detect_regime(clean)
+            try:
+                # Only evaluate the ML challenger for weather-dependent items
+                # where temperature/features add signal; keep stable baseload
+                # items on the explainable mean/HDD path.
+                if len(clean) >= 45 and weather_dependent:
+                    def _predict_hdd(train: list[DailySample], target: DailySample, row: tuple[float, ...], context: dict[str, Any]) -> float:
+                        local_fit = fit_daily_model(train, weather_sensitive=weather_dependent)
+                        if weather_dependent and not local_fit.weather_sensitive:
+                            # Keep weather-dependent items comparable in backtest.
+                            local_fit = fit_daily_model(train, weather_sensitive=False)
+                        local_residuals = walk_forward_residuals(
+                            train,
+                            weather_sensitive=local_fit.weather_sensitive,
+                            weather_slope_table=weather_slope_table,
+                            folds=5,
+                            min_train_days=max(14, min(30, len(train) - 1)),
+                        )
+                        local_bias = compute_bias(local_residuals, mean_kwh=local_fit.mean_kwh)
+                        return max(0.0, local_fit.predict(target.mean_temp_c, weather_slope_table) + local_bias)
+
+                    def _predict_ensemble(train: list[DailySample], target: DailySample, row: tuple[float, ...], context: dict[str, Any]) -> float:
+                        matrix = forecast_ai.build_feature_matrix(
+                            train,
+                            weather_by_date=context.get("weather_by_date") or {},
+                            provider=self.power_forecast_provider_entity(),
+                        )
+                        targets = [float(sample.kwh) for sample in train]
+                        model = forecast_ai.GradientBoostedRegressor().fit(matrix, targets)
+                        pred = model.predict(row)
+                        # Blend with HDD anchor for stability on small samples.
+                        anchor = _predict_hdd(train, target, row, context)
+                        return max(0.0, 0.65 * anchor + 0.35 * pred)
+
+                    backtest = forecast_ai.rolling_backtest(
+                        clean,
+                        weather_by_date,
+                        self.power_forecast_provider_entity(),
+                        {"hdd": _predict_hdd, "ensemble": _predict_ensemble},
+                        min_train_days=max(30, min(45, len(clean) - 10)),
+                        folds=min(20, max(10, len(clean) // 4)),
+                    )
+                    ensemble_weight, ensemble_reason = forecast_ai.weight_from_backtest(
+                        backtest, challenger="ensemble", baseline="hdd", margin=0.05
+                    )
+                    backtest_report = backtest.as_dict()
+                    if ensemble_weight > 0:
+                        matrix = forecast_ai.build_feature_matrix(
+                            clean,
+                            weather_by_date=weather_by_date,
+                            provider=self.power_forecast_provider_entity(),
+                        )
+                        targets = [float(sample.kwh) for sample in clean]
+                        ensemble_model = forecast_ai.GradientBoostedRegressor().fit(matrix, targets)
+                        model_choice = "blend_hdd_ensemble"
+            except Exception as err:
+                ensemble_reason = f"backtest_error:{err.__class__.__name__}"
+                _LOGGER.debug("Forecast backtest skipped for %s: %s", key, err)
+
+            baseline_bias = compute_bias(residuals, mean_kwh=fit.mean_kwh)
+            adaptive = forecast_ai.adaptive_bias(residuals, fit.mean_kwh)
+            # Keep legacy bias dominant for compatibility but let adaptive drift
+            # nudge when both agree or when legacy gate produced no correction.
+            if baseline_bias == 0:
+                bias = adaptive
+            elif adaptive == 0:
+                bias = baseline_bias
+            else:
+                same_direction = (baseline_bias > 0) == (adaptive > 0)
+                bias = (0.7 * baseline_bias + 0.3 * adaptive) if same_direction else baseline_bias
+            bias = round(max(-max(0.25, abs(float(fit.mean_kwh)) * 0.25), min(max(0.25, abs(float(fit.mean_kwh)) * 0.25), bias)), 3)
             # True 24-hour dynamic forecast: use hourly temps per day when available.
             day_values: list[float] = []
             day_hourly: list[list[dict[str, Any]]] = []
+            residual_values = [actual - predicted for _d, actual, predicted in residuals]
             for row in weather_days:
                 mean_temp = row.get("mean_temp")
                 hourly_temps = row.get("hourly_temps_c") if isinstance(row.get("hourly_temps_c"), list) else None
+                forecast_day = row.get("date")
+                # Multi-provider temperature blend (Phase 4 resilience): when
+                # learned provider scores exist, bias the mean toward providers
+                # that matched yesterday's actual probe better.
+                blended_temp = mean_temp
+                if provider_day_forecasts and hasattr(forecast_day, "isoformat"):
+                    day_key = forecast_day.isoformat()
+                    temp_candidates = {
+                        provider: by_day[day_key]
+                        for provider, by_day in provider_day_forecasts.items()
+                        if isinstance(by_day, dict) and day_key in by_day
+                    }
+                    if temp_candidates:
+                        mean_blend, _used = forecast_ai.blend_provider_temperatures(
+                            day_key,
+                            {p: {day_key: v} for p, v in temp_candidates.items()},
+                            {name: provider_scores.get(name) for name in temp_candidates},
+                        )
+                        if mean_blend is not None:
+                            blended_temp = mean_blend
                 hourly_eff = daily_effective_hdd_from_hourly(hourly_temps, weather_slope_table) if hourly_temps else None
                 if fit.weather_sensitive and hourly_eff is not None:
-                    predicted_kwh = max(0.0, (fit.intercept + fit.slope * hourly_eff) + float(bias))
+                    full_day_kwh = max(0.0, (fit.intercept + fit.slope * hourly_eff) + float(bias))
                 else:
-                    predicted_kwh = max(0.0, fit.predict(mean_temp, weather_slope_table) + float(bias))
-                day_values.append(round(predicted_kwh, 3))
-                if hourly_temps:
+                    full_day_kwh = max(0.0, fit.predict(blended_temp, weather_slope_table) + float(bias))
+
+                # Challenger ensemble (Phase 2): only used when backtest won.
+                if ensemble_model is not None and ensemble_weight > 0 and hasattr(forecast_day, "isoformat"):
+                    feature_row = forecast_ai.build_feature_row(
+                        forecast_day,
+                        clean,
+                        mean_temp_c=blended_temp,
+                        weather={
+                            "mean_temp_c": blended_temp,
+                            "hourly_temps_c": hourly_temps or [],
+                            "condition": row.get("condition"),
+                        },
+                        provider=self.power_forecast_provider_entity(),
+                        point_hour=float(forecast_hour) if usage_mode == "point" else None,
+                    )
+                    ensemble_pred = ensemble_model.predict(feature_row)
+                    full_day_kwh = forecast_ai.blend_predictions(full_day_kwh, ensemble_pred, ensemble_weight)
+
+                learned_shape: list[float] | None = None
+                if hourly_profiles and hasattr(forecast_day, "weekday"):
+                    group = "weekend" if forecast_day.weekday() >= 5 else "weekday"
+                    candidate = (hourly_profiles.get(key) or {}).get(group)
+                    if isinstance(candidate, list) and len(candidate) == 24:
+                        learned_shape = candidate
+                if usage_mode == "point":
+                    # A point-in-time item is forecast only for the hour at
+                    # which the dashboard is being viewed.  Its hourly share
+                    # already carries that hour's temperature through the
+                    # hourly usage profile; every other hour is zero.
+                    full_temps = (list(hourly_temps) if hourly_temps else [])[:24]
+                    full_temps += [None] * (24 - len(full_temps))
+                    shape = hourly_usage_profile(
+                        full_temps,
+                        fit=fit,
+                        daily_kwh=full_day_kwh,
+                        table=weather_slope_table,
+                        time_of_use=learned_shape,
+                    )
+                    point_kwh = (
+                        float(shape[forecast_hour].get("kwh") or 0.0)
+                        if forecast_hour < len(shape)
+                        else full_day_kwh / 24.0
+                    )
+                    profile = [
+                        {
+                            "hour": hour,
+                            "temp_c": (
+                                round(float(full_temps[hour]), 2)
+                                if hour < len(full_temps) and full_temps[hour] is not None
+                                else None
+                            ),
+                            "kwh": round(point_kwh, 4) if hour == forecast_hour else 0.0,
+                        }
+                        for hour in range(24)
+                    ]
+                    predicted_kwh = round(max(0.0, point_kwh), 3)
+                else:
+                    predicted_kwh = round(full_day_kwh, 3)
                     profile = hourly_usage_profile(
                         hourly_temps,
                         fit=fit,
                         daily_kwh=predicted_kwh,
                         table=weather_slope_table,
-                    )
-                else:
-                    profile = []
+                        time_of_use=learned_shape,
+                    ) if hourly_temps else []
+                day_values.append(round(predicted_kwh, 3))
                 day_hourly.append(profile)
             predicted[key] = day_values
             predicted_hourly[key] = day_hourly
+
+            # Conformal interval (Phase 3) from walk-forward residuals.
+            p10_total = 0.0
+            p90_total = 0.0
+            for value in day_values:
+                low, high = forecast_ai.conformal_interval(residual_values, value, coverage=0.8)
+                p10_total += low
+                p90_total += high
+            item_intervals[key] = (round(p10_total, 3), round(p90_total, 3))
+
             # Hindcast yesterday from earlier days only, sanitised on its own so
             # neither the sample nor its outlier threshold leaks in.
             prior_window = [sample for sample in window if sample.day < yesterday_day]
             prior_clean, _prior_rejected = sanitise_samples(prior_window)
             prior_fit = fit_daily_model(prior_clean, weather_sensitive=weather_dependent)
-            prior_bias = compute_bias(
-                (
-                    (sample.day, sample.kwh, prior_fit.predict(sample.mean_temp_c, weather_slope_table))
-                    for sample in prior_clean
-                ),
-                mean_kwh=prior_fit.mean_kwh,
+            prior_residuals = walk_forward_residuals(
+                prior_clean,
+                weather_sensitive=prior_fit.weather_sensitive,
+                weather_slope_table=weather_slope_table,
+                folds=POWER_FORECAST_VALIDATION_FOLDS,
             )
+            prior_bias = compute_bias(prior_residuals, mean_kwh=prior_fit.mean_kwh)
             if prior_fit.days_used <= 0:
                 hindsight[key] = None
             elif prior_fit.weather_sensitive and yesterday_temp is None:
@@ -5458,13 +5989,23 @@ class DeyeEnergyRuntime:
                 "power_entity": entity_id,
                 "source_entity": entity_id,
                 "weather_dependent": weather_dependent,
+                "usage_mode": usage_mode,
                 "fit_window_days": len(window),
                 "rejected_days": len(rejected),
                 "rejected": rejected[:10],
                 "bias_kwh": round(bias, 3),
+                "model": model_choice,
+                "model_reason": ensemble_reason,
+                "ensemble_weight": round(float(ensemble_weight), 3),
+                "regime": regime,
+                "week_p10_kwh": item_intervals[key][0],
+                "week_p90_kwh": item_intervals[key][1],
             }
+            if backtest_report is not None:
+                meta["backtest"] = backtest_report
             meta.update(fit.as_dict())
             devices.append(meta)
+            model_diagnostics.append({"key": key, "label": label, "model": model_choice, "reason": ensemble_reason, "regime": regime})
             if len(rejected) > 3:
                 errors.append(f"{label}: ignored {len(rejected)} abnormal day(s)")
 
@@ -5572,6 +6113,80 @@ class DeyeEnergyRuntime:
             for key in keys
         }
         week_total = round(sum(totals.values()), 3)
+
+        # Phase 3: hierarchical reconciliation. A direct total model anchors the
+        # headline week total; per-item values are scaled proportionally.
+        total_model = None
+        reconciled_week_total = week_total
+        try:
+            total_samples: list[DailySample] = []
+            by_day: dict[date, dict[str, float | None]] = {}
+            for key in keys:
+                for sample in samples_by_device.get(key, []):
+                    bucket = by_day.setdefault(sample.day, {"kwh": 0.0, "temp": sample.mean_temp_c})
+                    bucket["kwh"] = float(bucket.get("kwh") or 0.0) + float(sample.kwh)
+                    if bucket.get("temp") is None and sample.mean_temp_c is not None:
+                        bucket["temp"] = sample.mean_temp_c
+            for day, row in sorted(by_day.items()):
+                total_samples.append(DailySample(day=day, kwh=float(row["kwh"]), mean_temp_c=row.get("temp")))
+            total_window = select_fit_window(total_samples, today=today, days=POWER_FORECAST_FIT_DAYS)
+            total_clean, _rej = sanitise_samples(total_window)
+            total_fit = fit_daily_model(total_clean, weather_sensitive=True)
+            total_residuals = walk_forward_residuals(total_clean, weather_sensitive=total_fit.weather_sensitive, weather_slope_table=weather_slope_table, folds=POWER_FORECAST_VALIDATION_FOLDS)
+            total_bias = compute_bias(total_residuals, mean_kwh=total_fit.mean_kwh)
+            direct_total = 0.0
+            for row in weather_days:
+                mean_temp = row.get("mean_temp")
+                hourly_temps = row.get("hourly_temps_c") if isinstance(row.get("hourly_temps_c"), list) else None
+                hourly_eff = daily_effective_hdd_from_hourly(hourly_temps, weather_slope_table) if hourly_temps else None
+                if total_fit.weather_sensitive and hourly_eff is not None:
+                    direct_total += max(0.0, (total_fit.intercept + total_fit.slope * hourly_eff) + float(total_bias))
+                else:
+                    direct_total += max(0.0, total_fit.predict(mean_temp, weather_slope_table) + float(total_bias))
+            if direct_total > 0 and week_total > 0:
+                reconciled = forecast_ai.reconcile_totals(totals, direct_total)
+                scale = direct_total / week_total
+                totals = {k: round(float(v), 3) for k, v in reconciled.items()}
+                for day in daily:
+                    day_devices = day.get("devices") if isinstance(day.get("devices"), dict) else {}
+                    for key in keys:
+                        if key in day_devices:
+                            day_devices[key] = round(float(day_devices.get(key) or 0.0) * scale, 3)
+                        # reconcile hourly per-device too
+                        hourly_rows = day.get("hourly") if isinstance(day.get("hourly"), list) else []
+                        for hr in hourly_rows:
+                            dev = hr.get("devices") if isinstance(hr.get("devices"), dict) else {}
+                            if key in dev:
+                                dev[key] = round(float(dev.get(key) or 0.0) * scale, 4)
+                            hr["kwh"] = round(sum(float(v or 0.0) for v in dev.values()), 4)
+                    day["total"] = round(sum(float(day_devices.get(key) or 0.0) for key in keys), 3)
+                reconciled_week_total = round(sum(totals.values()), 3)
+                total_model = {"direct_total_kwh": round(direct_total, 3), "sum_total_kwh": round(week_total, 3), "scale": round(scale, 4)}
+                week_total = reconciled_week_total
+        except Exception as err:
+            _LOGGER.debug("Power forecast reconciliation skipped: %s", err)
+        # Add per-day confidence intervals from per-item conformal residuals.
+        for index, row in enumerate(daily):
+            day_key_row = row.get("date")
+            p10 = 0.0
+            p90 = 0.0
+            for key in keys:
+                values = predicted.get(key, [])
+                value = float(values[index]) if index < len(values) else 0.0
+                # use item intervals proportionally by day share
+                week_low, week_high = item_intervals.get(key, (0.0, 0.0))
+                week_key_total = float(totals.get(key) or 0.0)
+                if week_key_total > 0:
+                    share = value / week_key_total
+                    p10 += week_low * share
+                    p90 += week_high * share
+                else:
+                    p10 += value
+                    p90 += value
+            row["p10_total"] = round(max(0.0, p10), 3)
+            row["p90_total"] = round(max(0.0, p90), 3)
+            row["confidence"] = "high" if (p90 - p10) <= max(1.0, float(row.get("total") or 0.0) * 0.35) else "medium"
+
         today_key = today.isoformat()
         tomorrow_key = (today + timedelta(days=1)).isoformat()
         today_row = next((row for row in daily if row["date"] == today_key), None)
@@ -5598,23 +6213,37 @@ class DeyeEnergyRuntime:
                 rem_val: float | None = None
                 if has_hourly:
                     rem = 0.0
+                    expected_so_far = 0.0
                     for h in hourly:
                         try:
                             hr = int(h.get("hour"))
                         except Exception:
                             continue
-                        if hr < current_hour:
-                            continue
                         devices_map = h.get("devices") if isinstance(h.get("devices"), dict) else {}
                         hour_kwh = float(devices_map.get(key) or 0.0)
+                        if hr < current_hour:
+                            expected_so_far += hour_kwh
+                            continue
                         if hr == current_hour:
                             minute_frac = max(0.0, min(1.0, (now.minute * 60 + now.second) / 3600.0))
+                            expected_so_far += hour_kwh * minute_frac
                             rem += hour_kwh * (1.0 - minute_frac)
                         else:
                             rem += hour_kwh
+                    # Phase 4 intraday nowcast: if actual-so-far is known, scale the
+                    # remaining forecast by the observed/expected ratio so the rest of
+                    # the day follows today's realised pace, not only the static model.
+                    if actual_val is not None and expected_so_far > 0.05 and elapsed_hours >= 1.0:
+                        ratio = max(0.5, min(1.8, float(actual_val) / expected_so_far))
+                        rem = rem * ratio
                     rem_val = round(max(0.0, rem), 3)
                 elif full_val_f is not None:
-                    rem_val = round(max(0.0, full_val_f * (remaining_hours / 24.0)), 3)
+                    rem = max(0.0, full_val_f * (remaining_hours / 24.0))
+                    expected_so_far = max(0.0, full_val_f - rem)
+                    if actual_val is not None and expected_so_far > 0.05 and elapsed_hours >= 1.0:
+                        ratio = max(0.5, min(1.8, float(actual_val) / expected_so_far))
+                        rem = rem * ratio
+                    rem_val = round(max(0.0, rem), 3)
                 actual_devices[key] = actual_val
                 remaining_devices[key] = rem_val
                 if actual_val is None and rem_val is None:
@@ -5652,10 +6281,22 @@ class DeyeEnergyRuntime:
         else:
             status = "ok"
 
+        week_p10 = round(sum(float((item_intervals.get(key) or (0.0, 0.0))[0]) for key in keys), 3)
+        week_p90 = round(sum(float((item_intervals.get(key) or (0.0, 0.0))[1]) for key in keys), 3)
+        model_summary = {
+            "version": forecast_ai.MODEL_VERSION,
+            "mode": "champion_challenger",
+            "selected_provider": self.power_forecast_provider_entity(),
+            "provider_weights": provider_weights,
+            "provider_scores": {k: round(float(v), 4) for k, v in provider_scores.items()},
+            "reconciliation": total_model,
+            "items": model_diagnostics,
+        }
         return {
             "status": status,
             "generated_at": ha_now().isoformat(timespec="seconds"),
-            "weather_entity": self.weather_entity,
+            "weather_entity": self.power_forecast_provider_entity(),
+            "forecast_provider": self.power_forecast_provider_entity(),
             "temperature_entity": self.power_forecast_temperature_entity(),
             "fit_days": POWER_FORECAST_FIT_DAYS,
             "fit_start": None if history_start is None else history_start.isoformat(),
@@ -5666,6 +6307,10 @@ class DeyeEnergyRuntime:
             "daily": daily,
             "totals": totals,
             "week_total": week_total,
+            "week_p10_kwh": week_p10,
+            "week_p90_kwh": week_p90,
+            "confidence": "high" if (week_p90 - week_p10) <= max(1.0, abs(week_total) * 0.35) else "medium",
+            "model": model_summary,
             "yesterday": yesterday,
             "today": today_row,
             "today_detail": today_detail,
@@ -5757,12 +6402,31 @@ class DeyeEnergyRuntime:
             temperature_id = self.power_forecast_temperature_entity()
             await self.async_load_power_forecast_temperatures()
             weather_days = self.power_forecast_weather_days
-            weather_signature = "|".join(
-                f"{(row.get('date').isoformat() if hasattr(row.get('date'),'isoformat') else row.get('date'))}:{'x' if row.get('mean_temp') is None else round(float(row.get('mean_temp')), 1)}:{len([t for t in (row.get('hourly_temps_c') or []) if t is not None])}"
-                for row in weather_days
+            # The slope table and the hourly temperatures both change the
+            # prediction, so both belong in the cache key (the old key counted
+            # hourly values but ignored what they were).
+            table_signature = "|".join(
+                f"{row['max_temp_c']}:{row['multiplier']}"
+                for row in self.power_forecast_weather_slope_table()
             )
+            weather_parts: list[str] = []
+            for row in weather_days:
+                day = row.get("date")
+                day_key = day.isoformat() if hasattr(day, "isoformat") else str(day)
+                mean = row.get("mean_temp")
+                mean_key = "x" if mean is None else str(round(float(mean), 1))
+                hourly_key = ",".join(
+                    "x" if value is None else str(round(float(value), 1))
+                    for value in (row.get("hourly_temps_c") or [])
+                )
+                weather_parts.append(f"{day_key}:{mean_key}:{hourly_key}")
+            weather_signature = "|".join(weather_parts)
             signature = (
-                self._power_forecast_config_signature(items, temperature_id)
+                self.power_forecast_provider_entity()
+                + "||"
+                + self._power_forecast_config_signature(items, temperature_id)
+                + "||"
+                + table_signature
                 + "||"
                 + weather_signature
             )
@@ -5779,17 +6443,20 @@ class DeyeEnergyRuntime:
                 samples = collected.get("samples") or {}
                 today_actual_devices = collected.get("today_actual_devices") or {}
                 today_actual_temp = collected.get("today_actual_temp")
+                hourly_profiles = collected.get("hourly_profiles")
             else:
                 # Backward compat for tests/mocks returning the old samples mapping.
                 samples = collected
                 today_actual_devices = {}
                 today_actual_temp = None
+                hourly_profiles = None
             self.power_forecast = self.build_power_forecast(
                 items,
                 samples,
                 weather_days,
                 today_actual_devices=today_actual_devices,
                 today_actual_temp=today_actual_temp,
+                hourly_profiles=hourly_profiles,
             )
             self._power_forecast_signature = signature
             self.power_forecast_last_error = ""

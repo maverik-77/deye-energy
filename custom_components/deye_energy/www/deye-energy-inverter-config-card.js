@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.8
+// Resource revision: v=0.8.2.9
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -710,6 +710,26 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     }).join("");
   }
 
+  availableWeatherProviders() {
+    const states = this._hass?.states || {};
+    return Object.keys(states)
+      .filter((id) => id.startsWith("weather."))
+      .map((id) => ({
+        id,
+        label: String(states[id]?.attributes?.friendly_name || id),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  }
+
+  powerFlowForecastProvider() {
+    const draftValue = String(this.powerFlowDraft().forecast_provider || "").trim();
+    if (draftValue) return draftValue;
+    const providers = this.availableWeatherProviders();
+    return providers.some((provider) => provider.id === "weather.home")
+      ? "weather.home"
+      : (providers[0]?.id || "");
+  }
+
   powerFlowStateSignature() {
     const display = this.powerFlowDisplay();
     const draft = this._powerFlowDraft || {};
@@ -743,7 +763,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     const builtinLabels = this.powerFlowBuiltinDetails()[group] || [];
     const entities = draft.entities || {};
     const weatherColumn = group === "home";
-    const columns = weatherColumn ? 6 : 5;
+    const columns = weatherColumn ? 7 : 5;
     const body = rows.map((row, index) => {
       const builtin = row && row.builtin;
       const label = builtin
@@ -755,6 +775,15 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         ? (builtin
           ? `<td class="ic-muted">—</td>`
           : `<td style="text-align:center;"><input type="checkbox" data-pf-detail="${this.escapeHtml(group)}:${index}:weather_dependent" ${row && row.weather_dependent ? "checked" : ""} aria-label="Weather dependent ${index + 1}"></td>`)
+        : "";
+      const usageMode = String(row?.usage_mode || "24h") === "point" ? "point" : "24h";
+      const usageCell = weatherColumn
+        ? (builtin
+          ? `<td class="ic-muted">—</td>`
+          : `<td><select class="ic-select" data-pf-detail="${this.escapeHtml(group)}:${index}:usage_mode" aria-label="Usage period ${index + 1}">
+              <option value="24h"${usageMode === "24h" ? " selected" : ""}>24 hours</option>
+              <option value="point"${usageMode === "point" ? " selected" : ""}>Point in time</option>
+            </select></td>`)
         : "";
       return `<tr>
         <td>${builtin
@@ -768,6 +797,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           : `<select class="ic-select" data-pf-detail="${this.escapeHtml(group)}:${index}:format">${this.powerFlowSelect(formats, row.format || "num")}</select>`}</td>
         <td><span class="ic-mono">${builtin && !entity ? "—" : this.escapeHtml(live.text)}</span></td>
         ${weatherCell}
+        ${usageCell}
         <td class="pf-row-actions">
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:up" ${index === 0 ? "disabled" : ""} aria-label="Move row ${index + 1} up">↑</button>
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:down" ${index === rows.length - 1 ? "disabled" : ""} aria-label="Move row ${index + 1} down">↓</button>
@@ -776,12 +806,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       </tr>`;
     }).join("");
     const hint = weatherColumn
-      ? `<p class="ic-hint">Tick <strong>Weather dependent</strong> for items whose daily energy follows the outdoor temperature (for example air conditioners). The 7-day forecast regresses only ticked items against heating degree days; unticked items use their own recent usage mean. The set of forecast items is exactly this Home list.</p>`
+      ? `<p class="ic-hint">Tick <strong>Weather dependent</strong> for items whose daily energy follows the outdoor temperature (for example air conditioners). Use <strong>Usage period</strong> to choose whether an item is spread across 24 hours or forecast only at the current hour. Unticked items use their own recent usage mean. The set of forecast items is exactly this Home list.</p>`
       : "";
     return `<div class="pf-edit">
       <div class="pf-edit-title">Additional data shown in the ${this.escapeHtml(group)} node</div>
       ${hint}
-      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th>${weatherColumn ? "<th>Weather dependent</th>" : ""}<th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="${columns}" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
+      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th>${weatherColumn ? "<th>Weather dependent</th><th>Usage period</th>" : ""}<th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="${columns}" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
       <button class="ic-btn ic-btn-secondary" data-pf-add-detail="${this.escapeHtml(group)}">Add data row</button>
     </div>`;
   }
@@ -943,6 +973,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     const graph = this._renderWeatherSlopeGraph(table, previewTemp);
     const temperatureEntity = String(draft.entities?.forecast_temperature ?? "");
     const temperatureLive = this.powerFlowLive(temperatureEntity);
+    const providers = this.availableWeatherProviders();
+    const selectedProvider = this.powerFlowForecastProvider();
+    const providerOptions = providers.length
+      ? providers.map((provider) => `<option value="${this.escapeHtml(provider.id)}"${provider.id === selectedProvider ? " selected" : ""}>${this.escapeHtml(provider.label)}</option>`).join("")
+      : `<option value="">No available weather entities</option>`;
 
     const body = table.map((row, index) => `
       <tr>
@@ -966,11 +1001,16 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
     <section class="ic-section">
       <h4>Forecast temperature source</h4>
-      <p class="ic-hint">The forecast fits weather-dependent Home items against this probe's recorded daily mean temperature history. Future days use the weather forecast temperatures. Leave empty to use the bundled default.</p>
+      <p class="ic-hint">Choose the installed weather provider whose hourly temperatures drive future days (OpenMeteo is used by default when available). The separate history sensor still supplies recorded temperatures for fitting and yesterday's comparison. Leave it empty to use the bundled default.</p>
       <div class="ic-table-wrap"><table class="ic-table"><tbody>
         <tr>
-          <td><strong>History temperature sensor</strong></td>
-          <td><input type="text" class="ic-input ic-mono" style="width:min(640px,100%); min-width:min(560px,100%);" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor" placeholder="sensor.outdoor_temperature"></td>
+          <td style="width:1%; white-space:nowrap;"><strong>Forecast provider</strong></td>
+          <td><select class="ic-select" data-pf-provider="1" aria-label="Forecast weather provider">${providerOptions}</select></td>
+          <td class="ic-mono">${this.escapeHtml(selectedProvider || "unavailable")}</td>
+        </tr>
+        <tr>
+          <td style="width:1%; white-space:nowrap;"><strong>History temperature sensor</strong></td>
+          <td><input type="text" class="ic-input ic-mono" style="width:min(427px,66.666%); min-width:0;" value="${this.escapeHtml(temperatureEntity)}" data-pf-entity="forecast_temperature" aria-label="Forecast history temperature sensor" placeholder="sensor.outdoor_temperature"></td>
           <td class="ic-mono">${this.escapeHtml(temperatureLive.text)}</td>
         </tr>
       </tbody></table></div>
@@ -1097,6 +1137,9 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             if (row.weather_dependent !== undefined) {
               detail.weather_dependent = Boolean(row.weather_dependent);
             }
+            if (row.usage_mode !== undefined) {
+              detail.usage_mode = String(row.usage_mode) === "point" ? "point" : "24h";
+            }
             return detail;
           });
       });
@@ -1113,6 +1156,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             : [],
         },
         weather_slope_table: this.normalizeWeatherSlopeTable(draft.weather_slope_table),
+        forecast_provider: this.powerFlowForecastProvider(),
       };
       const response = await this.callServiceWithResponse(
         "deye_energy",
@@ -1145,6 +1189,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
               : [],
           },
           weather_slope_table: slopeTable,
+          forecast_provider: String(response.forecast_provider || this.powerFlowForecastProvider() || ""),
         };
       }
     } catch (error) {
@@ -1764,6 +1809,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         this._powerFlowDraftDirty = true;
       };
       el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+    this.querySelectorAll("[data-pf-provider]").forEach((el) => {
+      const update = () => {
+        this.powerFlowDraft().forecast_provider = el.value;
+        this._powerFlowDraftDirty = true;
+      };
       el.addEventListener("change", update);
     });
     this.querySelectorAll("[data-pf-detail]").forEach((el) => {

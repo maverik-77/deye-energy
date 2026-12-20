@@ -503,12 +503,33 @@ check(todayPill.includes("View actual + remaining detail"), "today pill offers d
 
 const todayModal = card._todayModal(todayDetailPayload);
 check(todayModal.includes("Today: actual so far + forecast for remaining day"), "today overlay title");
-check(todayModal.includes("Actual so far") && todayModal.includes("Remaining") && todayModal.includes("Blended"), "today overlay columns");
+check(
+  todayModal.includes("Item")
+    && todayModal.includes("Full Day Forecast")
+    && todayModal.includes("Actual so far")
+    && todayModal.includes("Forecasted remaining")
+    && todayModal.includes("Potential Difference")
+    && todayModal.includes("Status"),
+  "today overlay columns",
+);
 check(todayModal.includes("All items") && todayModal.includes("3.90") && todayModal.includes("8.15") && todayModal.includes("12.05"), "today overlay totals row");
 check(todayModal.includes("Left AC"), "today overlay includes device row");
 check(todayModal.includes("actual 5.1 °C"), "today overlay shows actual temperature");
 check(todayModal.includes("forecast mean 4.7 °C"), "today overlay shows forecast temperature");
-check(todayModal.includes("Projected (blended)"), "today overlay explains blended value");
+check(
+  todayModal.includes("Potential Difference = (actual so far + forecasted remaining) − full-day forecast")
+    && todayModal.includes("Status uses the same tolerance as Yesterday"),
+  "today overlay explains potential difference and status",
+);
+// Every item's projected total lands within tolerance, so the summary reports that.
+check(typeof card._todaySummary === "function", "today summary helper exists");
+const todayRows = card._todayRows(todayDetailPayload);
+const todayLeft = todayRows.find((row) => row.key === "left_ac");
+check(todayLeft && Math.abs(todayLeft.difference - 0.1) < 1e-9 && todayLeft.tone === "ok", "today rows compare projected total with full-day forecast");
+check(
+  card._todaySummary(todayRows).includes("within tolerance of its full-day forecast"),
+  "today summary reports all items within tolerance",
+);
 check(card._todayModal({ today_detail: null }) === "", "no today overlay without detail");
 
 card._hass.states["sensor.custom_week"] = {

@@ -4,6 +4,23 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.2.9] - 2026-12-20
+
+### Added
+- **Forecast AI layer (`forecast_ai.py`)**: pure-Python, no external ML dependencies. Includes rolling-origin backtests, a small gradient-boosted challenger model, calendar/weather/lag features, conformal P10/P90 intervals, provider score weighting/blending, adaptive bias, contextual outlier flags, and hierarchical total reconciliation.
+- **Forecast model/confidence metadata**: the 7-day forecast payload/sensor now exposes `forecast_provider`, `week_p10_kwh`, `week_p90_kwh`, `confidence`, and `model` summary (version, mode, provider weights/scores, reconciliation, per-item diagnostics).
+- **Forecast card confidence/model context**: the 7-day Forecast card shows P10–P90/confidence and model/provider context, and includes these fields in its render signature.
+- **Tests**: added `tests/test_forecast_ai.py` for backtest/interval/reconciliation/provider-weight/outlier helpers.
+
+### Changed
+- **Forecast accuracy pipeline**: weather-dependent items are evaluated with a champion-challenger backtest (HDD baseline vs ensemble) and may use the winning blend; provider day temperatures can be blended by learned provider scores; weekly/daily totals are reconciled to a direct total model; remaining-today forecast is intraday-nowcast from actual-so-far vs expected-so-far pace.
+- **Forecast data model**: daily samples/weather rows carry richer temperature/condition context used by AI features; forecast sensor attributes include model/confidence fields.
+- **Repo guidance**: added `AGENTS.md` describing app structure, safety invariants, and agent change rules.
+
+### Notes
+- Bumped the Deye Energy integration/card resource version to **0.8.2.9**.
+- No HA restart/reload performed by this commit.
+
 ## [0.8.2.8] - 2026-12-18
 
 ### Changed

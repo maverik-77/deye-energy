@@ -274,6 +274,10 @@ POWER_FORECAST_TEMPERATURE_ENTITY = "sensor.apollo_temp_1_95d600_temperature_pro
 POWER_FORECAST_FIT_DAYS = 60
 # Fetch a wider window than the fit needs so dropped days cannot shorten it.
 POWER_FORECAST_LOOKBACK_DAYS = 120
+# Shorter window for learning each item's observed 24-hour time-of-use shape.
+POWER_FORECAST_TOU_DAYS = 28
+# Walk-forward folds used for out-of-sample bias and model selection.
+POWER_FORECAST_VALIDATION_FOLDS = 10
 # Keep each published daily forecast mean long enough to compare yesterday with
 # what was forecast for it; nothing older than the fit window is ever needed.
 POWER_FORECAST_TEMPERATURE_RETENTION_DAYS = 60

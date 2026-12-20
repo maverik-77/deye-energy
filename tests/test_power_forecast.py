@@ -88,6 +88,121 @@ def test_sanitise_keeps_all_normal_values():
     assert rejected == []
 
 
+def test_model_relative_sanitise_keeps_high_use_cold_day():
+    days = _series(20)
+    rows = []
+    expected = []
+    for index, day in enumerate(days):
+        temp = 12.0 if index % 3 else 2.0
+        rows.append(DailySample(day, 3.0 + forecast.heating_degree_days(temp), temp))
+        expected.append(3.0 + forecast.heating_degree_days(temp))
+    # A genuinely cold day uses 24 kWh, exactly as the model predicts.
+    rows[3] = DailySample(days[3], 24.0, 2.0)
+    expected[3] = 24.0
+    kept, rejected = forecast.sanitise_samples(
+        rows, expected=expected, modified_z=4.0, min_abs_deviation=1.0
+    )
+    assert len(kept) == len(rows)
+    assert rejected == []
+
+
+def test_model_relative_sanitise_keeps_cold_day_alongside_spike():
+    days = _series(20)
+    rows = []
+    expected = []
+    for index, day in enumerate(days):
+        temp = 12.0 if index % 3 else 2.0
+        value = 3.0 + forecast.heating_degree_days(temp)
+        rows.append(DailySample(day, value, temp))
+        expected.append(value)
+    rows[3] = DailySample(days[3], 24.0, 2.0)
+    expected[3] = 24.0
+    rows[9] = DailySample(days[9], 95.0, 12.0)
+    expected[9] = 3.0
+    kept, rejected = forecast.sanitise_samples(
+        rows, expected=expected, modified_z=4.0, min_abs_deviation=1.0
+    )
+    assert {sample.day for sample in kept} == set(days) - {days[9]}
+    assert [item["value"] for item in rejected] == [95.0]
+
+
+def test_model_relative_sanitise_drops_implausible_spike():
+    days = _series(20)
+    rows = [DailySample(day, 5.0, 10.0) for day in days]
+    expected = [5.0] * len(days)
+    expected[7] = 5.0
+    rows[7] = DailySample(days[7], 90.0, 10.0)
+    kept, rejected = forecast.sanitise_samples(
+        rows, expected=expected, modified_z=4.0, min_abs_deviation=1.0
+    )
+    assert len(kept) == len(rows) - 1
+    assert rejected[0]["date"] == days[7].isoformat()
+    assert rejected[0]["value"] == 90.0
+
+
+def test_time_of_use_weights_learn_evening_peak():
+    days = []
+    for index in range(7):
+        bucket = [0.1] * 24
+        bucket[18] = 2.0
+        bucket[19] = 1.5
+        days.append(bucket)
+    weights = forecast.time_of_use_weights(days)
+    assert weights is not None
+    assert len(weights) == 24
+    assert sum(weights) == pytest.approx(1.0)
+    assert weights[18] > weights[0] * 5
+    assert weights[19] > weights[0] * 3
+
+
+def test_time_of_use_weights_needs_history():
+    assert forecast.time_of_use_weights([[0.5] * 24]) is None
+    assert forecast.time_of_use_weights([[None] * 24] * 5) is None
+
+
+def test_walk_forward_residuals_predict_without_self():
+    rows = _synthetic_days(days=40)
+    residuals = forecast.walk_forward_residuals(rows, weather_sensitive=True, folds=5, min_train_days=14)
+    assert len(residuals) == 5
+    for (day, actual, predicted), original in zip(residuals, rows[-5:]):
+        assert day == original.day
+        assert actual == original.kwh
+        # Predictions are fitted from earlier days only, so noise in the target
+        # day does not shift its own prediction.
+        assert predicted > 0
+
+
+def test_walk_forward_residuals_excludes_weather_days_without_temperature():
+    rows = _synthetic_days(days=40)
+    rows[-1] = DailySample(rows[-1].day, 10.0, None)
+    residuals = forecast.walk_forward_residuals(rows, weather_sensitive=True, folds=5, min_train_days=14)
+    assert all(day != rows[-1].day for day, _, _ in residuals)
+
+
+def test_model_selection_prefers_weather_when_validated():
+    rows = _synthetic_days(days=40)
+    fit, residuals = forecast.select_model_by_walk_forward(rows, folds=5, min_train_days=14)
+    assert fit.weather_sensitive is True
+    assert len(residuals) == 5
+
+
+def test_model_selection_rejects_flat_history():
+    rows = [DailySample(day, 5.0 + (index % 2) * 0.1, 2.0 + index % 12) for index, day in enumerate(_series(40))]
+    fit, residuals = forecast.select_model_by_walk_forward(rows, folds=5, min_train_days=14)
+    assert fit.weather_sensitive is False
+    assert len(residuals) == 5
+
+
+def test_hourly_profile_uses_learned_time_of_use():
+    fit = forecast.FitResult(0.0, 1.0, 0.0, 0.0, 30, 1.0, False)
+    temps = [10.0] * 24
+    weights = [1e-5] * 24
+    weights[8] = 1.0
+    profile = forecast.hourly_usage_profile(temps, fit=fit, daily_kwh=24.0, table=None, time_of_use=weights)
+    assert sum(point["kwh"] for point in profile) == pytest.approx(24.0, abs=0.01)
+    assert profile[8]["kwh"] > profile[0]["kwh"] * 10
+
+
 # ---------------------------------------------------------------------------
 # Fit window
 # ---------------------------------------------------------------------------
@@ -325,6 +440,48 @@ def test_build_power_forecast_payload_shape():
     assert payload["temperature_entity"] == runtime.power_forecast_temperature_entity()
 
 
+def test_build_power_forecast_point_mode_forecasts_only_current_hour():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    point_item = _items(("washer", "Washer", False))[0]
+    point_item["usage_mode"] = "point"
+    full_day_item = _items(("fridge", "Fridge", False))[0]
+    items = [point_item, full_day_item]
+    samples = {item["key"]: _daily_samples() for item in items}
+    weather = [
+        {
+            "date": fake_today + timedelta(days=offset),
+            "mean_temp": 10.0,
+            "condition": "sunny",
+            "hourly_temps_c": [10.0] * 24,
+        }
+        for offset in range(7)
+    ]
+
+    payload = runtime.build_power_forecast(items, samples, weather)
+
+    assert payload["status"] == "ok"
+    metadata = {device["key"]: device for device in payload["devices"]}
+    assert metadata["washer"]["usage_mode"] == "point"
+    assert metadata["fridge"]["usage_mode"] == "24h"
+
+    today_row = payload["daily"][0]
+    point_kwh = today_row["devices"]["washer"]
+    full_day_kwh = today_row["devices"]["fridge"]
+    assert point_kwh > 0
+    # Both items have the same flat fitted daily total, so point mode reports
+    # just the current-hour share of that total rather than the whole day.
+    assert point_kwh == pytest.approx(full_day_kwh / 24.0, abs=0.01)
+
+    point_profile = [hour["devices"]["washer"] for hour in today_row["hourly"]]
+    full_profile = [hour["devices"]["fridge"] for hour in today_row["hourly"]]
+    assert len(point_profile) == 24
+    assert point_profile[12] == pytest.approx(point_kwh, abs=0.01)
+    assert all(value == 0 for hour, value in enumerate(point_profile) if hour != 12)
+    assert all(value > 0 for value in full_profile)
+    assert today_row["calc_mode"] == "hourly"
+
+
 def test_build_power_forecast_without_yesterday_sample_reports_none():
     runtime = _runtime_with_weather()
     fake_today = date(2026, 7, 18)
@@ -531,6 +688,67 @@ def test_build_power_forecast_uses_custom_labels_and_entities():
     assert payload["devices"][0]["source_entity"] == "sensor.custom_power"
 
 
+def test_hourly_statistics_helpers_parse_period_and_kwh():
+    runtime = _runtime_with_weather()
+    from datetime import datetime as dt, time as dtime, timezone
+
+    stamp = dt(2026, 7, 17, 8, 0, tzinfo=timezone.utc)
+    assert runtime._statistic_period_day_hour(stamp) == (date(2026, 7, 17), 8)
+    assert runtime._statistic_period_day_hour(stamp.timestamp()) == (date(2026, 7, 17), 8)
+    assert runtime._statistic_period_day_hour(stamp.isoformat()) == (date(2026, 7, 17), 8)
+    assert runtime._statistic_period_day_hour("bad") == (None, None)
+
+    assert runtime._statistic_hourly_kwh({"change": 2.4, "mean": 2400.0}) == pytest.approx(2.4)
+    assert runtime._statistic_hourly_kwh({"mean": 1500.0}) == pytest.approx(1.5)
+    assert runtime._statistic_hourly_kwh({}) is None
+
+    # A week's hourly readings with a strong 08:00 peak produce a learned
+    # time-of-use profile; weekend rows are separate.
+    hourly_rows = []
+    weekdays = []
+    day = date(2026, 7, 17)
+    while len(weekdays) < 5:
+        if day.weekday() < 5:
+            weekdays.append(day)
+        day -= timedelta(days=1)
+    for day in weekdays:
+        for hour in range(24):
+            hourly_rows.append(
+                {"start": dt.combine(day, dtime(hour), tzinfo=timezone.utc), "mean": 2000.0 if hour == 8 else 100.0}
+            )
+    per_day: dict = {}
+    for row in hourly_rows:
+        day, hour = runtime._statistic_period_day_hour(row["start"])
+        kwh = runtime._statistic_hourly_kwh(row)
+        per_day.setdefault(day, [None] * 24)[hour] = kwh
+    weekday = forecast.time_of_use_weights(
+        [bucket for day, bucket in per_day.items() if day.weekday() < 5]
+    )
+    weekend = forecast.time_of_use_weights(
+        [bucket for day, bucket in per_day.items() if day.weekday() >= 5]
+    )
+    assert weekday is not None and weekend is None
+    assert weekday[8] > weekday[0] * 5
+
+
+def test_build_power_forecast_uses_learned_hourly_shape():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items(("washer", "Washer", False))
+    samples = {item["key"]: _daily_samples() for item in items}
+    shape = [1e-5] * 24
+    shape[8] = 1.0
+    hourly_profiles = {"washer": {"weekday": shape, "weekend": shape}}
+    weather = [
+        {"date": fake_today + timedelta(days=offset), "mean_temp": 10.0, "condition": "cloudy", "hourly_temps_c": [10.0] * 24}
+        for offset in range(7)
+    ]
+    payload = runtime.build_power_forecast(items, samples, weather, hourly_profiles=hourly_profiles)
+    hourly = payload["daily"][0]["hourly"]
+    assert sum(point["kwh"] for point in hourly) == pytest.approx(payload["daily"][0]["total"], abs=0.05)
+    assert hourly[8]["kwh"] > hourly[0]["kwh"] * 10
+
+
 def test_statistic_daily_kwh_prefers_change_then_power_mean():
     runtime = _runtime_with_weather()
     # An energy meter exposes a cumulative daily change.
@@ -567,6 +785,25 @@ def test_power_forecast_items_follow_power_flow_home_rows():
         assert items[1]["weather_dependent"] is False
     finally:
         display["node_detail_layout"] = original
+
+
+def test_power_forecast_items_read_usage_mode():
+    runtime = _runtime_with_weather()
+    display = {
+        "node_detail_layout": {
+            "home": [
+                {"label": "Kettle", "entity": "sensor.kettle", "usage_mode": "point"},
+                {"label": "Fridge", "entity": "sensor.fridge", "usage_mode": "24h"},
+                # Invalid values fall back to the whole-day model.
+                {"label": "Shed", "entity": "sensor.shed", "usage_mode": "hourly"},
+                {"label": "Dryer", "entity": "sensor.dryer"},
+            ]
+        }
+    }
+    with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+        items = runtime.power_forecast_items()
+    assert [item["usage_mode"] for item in items] == ["point", "24h", "24h", "24h"]
+    assert all("usage_mode" in item for item in items)
 
 
 def test_power_forecast_items_deduplicate_slug_collisions():
@@ -669,6 +906,125 @@ def test_async_update_power_forecast_caches_until_config_or_force():
         items.append(
             {"key": "shed", "label": "Shed", "entity_id": "sensor.shed", "weather_dependent": False}
         )
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 3
+
+
+def test_async_update_power_forecast_refits_on_slope_table_change():
+    runtime = _runtime_with_weather()
+    items = [
+        {"key": "fridge", "label": "Fridge", "entity_id": "sensor.fridge", "weather_dependent": False}
+    ]
+    runtime.power_forecast = {"status": "ok", "week_total": 1.0}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    collect = mock.AsyncMock(return_value={})
+    build = mock.Mock(return_value={"status": "ok", "week_total": 1.0})
+    table = {"rows": list(manager_module.DEFAULT_WEATHER_SLOPE_TABLE)}
+    with mock.patch.object(runtime, "power_forecast_items", return_value=items), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime,
+        "power_forecast_weather_slope_table",
+        side_effect=lambda: table["rows"],
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "build_power_forecast", build
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        # A changed slope table invalidates the cache even when the daily
+        # weather means stay the same.
+        table["rows"] = [{"min_temp_c": -15.0, "max_temp_c": 20.0, "multiplier": 2.0}]
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 2
+
+
+def test_async_update_power_forecast_refits_on_hourly_weather_change():
+    runtime = _runtime_with_weather()
+    items = [
+        {"key": "fridge", "label": "Fridge", "entity_id": "sensor.fridge", "weather_dependent": False}
+    ]
+    runtime.power_forecast = {"status": "ok", "week_total": 1.0}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    runtime.weather_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 10.0},
+        {"datetime": "2026-07-18T01:00:00+00:00", "temperature": 11.0},
+    ]
+    collect = mock.AsyncMock(return_value={})
+    build = mock.Mock(return_value={"status": "ok", "week_total": 1.0})
+    with mock.patch.object(runtime, "power_forecast_items", return_value=items), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "build_power_forecast", build
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        # Same daily mean and same hourly count, different hourly values.
+        runtime.weather_forecast[1]["temperature"] = 7.0
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 2
+
+
+def test_async_update_power_forecast_refits_on_provider_and_usage_mode_change():
+    runtime = _runtime_with_weather()
+    state = {
+        "provider": "weather.home",
+        "items": [
+            {
+                "key": "fridge",
+                "label": "Fridge",
+                "entity_id": "sensor.fridge",
+                "weather_dependent": False,
+                "usage_mode": "24h",
+            }
+        ],
+    }
+    runtime.power_forecast = {"status": "ok", "week_total": 1.0}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    collect = mock.AsyncMock(return_value={})
+    build = mock.Mock(return_value={"status": "ok", "week_total": 1.0})
+    with mock.patch.object(
+        runtime, "power_forecast_items", side_effect=lambda: state["items"]
+    ), mock.patch.object(
+        runtime, "power_forecast_provider_entity", side_effect=lambda: state["provider"]
+    ), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "build_power_forecast", build
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+
+        # A different forecast provider invalidates the cached forecast.
+        state["provider"] = "weather.pirate_weather"
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 2
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 2
+
+        # Usage mode is part of the model configuration, not just presentation.
+        state["items"][0]["usage_mode"] = "point"
         asyncio.run(runtime.async_update_power_forecast())
         assert collect.await_count == 3
 

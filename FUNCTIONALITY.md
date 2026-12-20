@@ -483,8 +483,12 @@ Each Home row carries a **Weather dependent** checkbox:
 - unticked rows are never regressed; they are forecast from their own recent
   usage mean, so a load with no real weather response is not over-fitted.
 
-The model fits the last 60 complete days of daily Recorder statistics. A
-capped, recency-weighted residual correction absorbs drift, and predictions are
+The model fits the last 60 complete days of daily Recorder statistics. Model
+selection and the drift correction now use a 10-fold walk-forward validation:
+the last days are predicted from fits that exclude each held-out day, so
+residuals are out-of-sample and a weather model must beat the flat mean on
+held-out MAE (by at least 5 %) as well as passing the normal R²/day-count gate.
+A capped, recency-weighted residual correction absorbs drift, and predictions are
 clamped at zero. The history temperature probe is configured under Inverter configuration →
 Weather slope (default `sensor.apollo_temp_1_95d600_temperature_probe`); future days
 use the daily `weather.home` forecast.
@@ -492,12 +496,19 @@ use the daily `weather.home` forecast.
 A Home row may point at a power sensor or an energy meter. A daily energy value
 is read from the meter's `change` when it exists, otherwise from the power
 sensor's daily `mean` integrated over 24 hours (`mean W × 24 / 1000`). Both were
-verified to agree within about 1 % for the air-conditioning circuits.
+verified to agree within about 1 % for the air-conditioning circuits. Hourly
+Recorder statistics from the last 28 days also teach each item's normalised
+24-hour time-of-use shape, separately for weekdays and weekends, with smoothing
+toward a flat profile so a short history cannot overfit. That learned shape is
+multiplied by the weather-driven hourly factor when building the hourly forecast
+profile; it never changes the predicted daily total.
 
 Daily values are sanitised before fitting: non-positive or non-finite changes,
 rows without a temperature (for weather-dependent items) and outliers beyond a
 modified z-score of 3.5 with a ratio guard are dropped, so a meter reset cannot
-skew the fit.
+skew the fit. A second pass compares each day against the model's own prediction
+for that day's temperature, so a genuinely high-use cold day is kept while an
+implausible spike is rejected.
 
 Yesterday is also hindcast for comparison with the recorded actual. Each item is
 refitted without yesterday's sample and evaluated with yesterday's measured mean
@@ -1112,9 +1123,12 @@ Test areas include:
   moves within a day do not rebuild the 24-hour day profile;
 - the stored forecast mean temperature (persistence, pruning, rounding) and the
   `yesterday.temperature` / `yesterday.forecast.temperature` split;
+- the learned hourly time-of-use profile, the model-relative outlier pass,
+  the walk-forward validation/bias and model-selection helpers;
 - the forecast cache signature, including no refit for an unchanged
-  config/weather signature, a refit on `force`, a refit after the item list
-  changes and error capture that leaves the control tick running;
+  config/weather/slope-table signature, a refit on `force`, a refit after the
+  item list, slope table or hourly forecast values change, and error capture
+  that leaves the control tick running;
 - the forecast sensors' unrecorded attributes and the card's stacked bars,
   temperature overlay, pills, weather-dependency fit labels and
   error/unavailable states;
@@ -1145,10 +1159,11 @@ Test areas include:
   value and are treated as **not** weather dependent until the Power Flow tab is
   saved with the desired checkboxes. This is the current live-override state; it
   is not a default that the integration can infer.
-- The forecast skips a refit while the configuration items, temperature probe
-  and daily weather signature are unchanged and the last status is `ok` or
-  `no_weather`. A Recorder backfill for an already-listed item is therefore only
-  picked up on the next weather change or a forced refresh, not on every tick.
+- The forecast skips a refit while the configuration items, temperature probe,
+  weather slope table and daily *and hourly* weather signature are unchanged
+  and the last status is `ok` or `no_weather`. A Recorder backfill for an
+  already-listed item is therefore only picked up on the next weather change or
+  a forced refresh, not on every tick.
 - Forecast accuracy depends on the fitted history. Loads that show no real
   temperature response should be left unticked, and the residual correction is
   capped, so large one-off appliance days are smoothed rather than predicted.

@@ -3357,6 +3357,91 @@ class MappingMinuteResolutionTests(unittest.TestCase):
         self.assertTrue(decision.charge_enabled)
 
 
+class _ForecastWeatherServices:
+    def __init__(self, entity_id, hourly, daily):
+        self.entity_id = entity_id
+        self.hourly = hourly
+        self.daily = daily
+        self.calls = []
+
+    async def async_call(self, domain, service, data, *, target=None, blocking=False, return_response=False):
+        self.calls.append(
+            {
+                "domain": domain,
+                "service": service,
+                "data": dict(data),
+                "target": target,
+                "blocking": blocking,
+                "return_response": return_response,
+            }
+        )
+        rows = self.hourly if data.get("type") == "hourly" else self.daily
+        return {self.entity_id: {"forecast": rows}}
+
+
+class ForecastProviderTests(unittest.TestCase):
+    def test_provider_uses_configured_weather_entity(self):
+        runtime = make_runtime()
+        runtime.hass.states.values[const.DEFAULT_WEATHER_ENTITY] = FakeState("sunny")
+        runtime.hass.states.values["weather.pirate_weather"] = FakeState("cloudy")
+        display = {"forecast_provider": "weather.pirate_weather"}
+        with mock.patch.object(manager.entity_map, "power_flow_display", return_value=display):
+            self.assertEqual(
+                runtime.power_forecast_provider_entity(), "weather.pirate_weather"
+            )
+
+    def test_provider_defaults_to_openmeteo_when_available(self):
+        runtime = make_runtime()
+        runtime.data[const.CONF_WEATHER_ENTITY] = "weather.legacy"
+        runtime.hass.states.values[const.DEFAULT_WEATHER_ENTITY] = FakeState("sunny")
+        with mock.patch.object(manager.entity_map, "power_flow_display", return_value={}):
+            self.assertEqual(
+                runtime.power_forecast_provider_entity(), const.DEFAULT_WEATHER_ENTITY
+            )
+
+    def test_provider_falls_back_to_integration_weather_entity(self):
+        runtime = make_runtime()
+        runtime.data[const.CONF_WEATHER_ENTITY] = "weather.legacy"
+        with mock.patch.object(manager.entity_map, "power_flow_display", return_value={}):
+            self.assertEqual(runtime.power_forecast_provider_entity(), "weather.legacy")
+
+    def test_weather_fetch_uses_selected_provider_and_keeps_hourly_range(self):
+        runtime = make_runtime()
+        provider = "weather.pirate_weather"
+        runtime.hass.states.values[const.DEFAULT_WEATHER_ENTITY] = FakeState("sunny")
+        runtime.hass.states.values[provider] = FakeState("cloudy")
+        hourly = [
+            {"datetime": f"2026-07-18T{hour:02d}:00:00+00:00", "temperature": float(hour)}
+            for hour in range(26)
+        ]
+        daily = [
+            {
+                "datetime": f"2026-07-{18 + offset:02d}T00:00:00+00:00",
+                "temperature": 20.0 - offset,
+                "templow": 10.0 - offset,
+            }
+            for offset in range(8)
+        ]
+        services = _ForecastWeatherServices(provider, hourly, daily)
+        runtime.hass.services = services
+        display = {"forecast_provider": provider}
+
+        with mock.patch.object(manager.entity_map, "power_flow_display", return_value=display):
+            asyncio.run(runtime.async_update_weather_forecast())
+
+        self.assertEqual(runtime.weather_forecast, hourly)
+        self.assertEqual(runtime.weather_daily_forecast, daily[:7])
+        self.assertEqual(runtime.weather_last_error, "")
+        self.assertEqual(len(services.calls), 2)
+        self.assertTrue(
+            all(call["target"] == {"entity_id": provider} for call in services.calls)
+        )
+        self.assertEqual(
+            {call["data"]["type"] for call in services.calls}, {"hourly", "daily"}
+        )
+        self.assertTrue(all(call["return_response"] for call in services.calls))
+
+
 class OffPeakWindowDefaultsTests(unittest.TestCase):
     def test_default_custom_offpeak_window_is_half_hour_aligned(self):
         self.assertEqual("23:30-05:30", const.DEFAULT_CUSTOM_OFFPEAK_WINDOWS)

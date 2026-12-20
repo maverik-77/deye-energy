@@ -445,6 +445,9 @@ function testPowerFlowTabRendersGroupsAndControls() {
   assert.match(html, /data-power-flow-subtab="pv"/);
   assert.match(html, /Power flow mapping/);
   assert.match(html, /Power flow layout/);
+  assert.match(html, /data-pf-layout="1"/);
+  assert.match(html, /<option value="cross" selected>Cross \(default\)<\/option>/);
+  assert.match(html, /<option value="left_right">Left and right<\/option>/);
   assert.match(html, /Node artwork/);
   assert.match(html, /data-pf-artwork="1"/);
   assert.match(html, /<option value="theme" selected>Follow theme<\/option>/);
@@ -510,10 +513,11 @@ async function testPowerFlowSaveSendsDraftPayload() {
   assert.equal(calls.length, 1);
   const payload = JSON.parse(calls[0][2].data);
   assert.deepEqual(Object.keys(payload).sort(), [
-    "artwork_mode", "chip_rows", "entities", "layout", "node_detail_layout", "node_details", "schema_version", "weather_slope_table",
+    "artwork_mode", "chip_rows", "entities", "forecast_provider", "layout", "node_detail_layout", "node_details", "schema_version", "weather_slope_table",
   ]);
   assert.equal(payload.layout, "cross");
   assert.equal(payload.artwork_mode, "sun");
+  assert.equal(payload.forecast_provider, "", "no weather entities means no forecast provider is selected");
   assert.equal(payload.entities.pv, "sensor.custom_pv");
   assert.equal(payload.node_detail_layout.pv[0].label, "Temperature");
   assert.equal(payload.node_detail_layout.pv[1].builtin, "pv_energy");
@@ -592,7 +596,8 @@ function testPowerFlowHomeWeatherCheckboxAndTemperaturePicker() {
   assert.match(html, /data-pf-detail="home:1:weather_dependent"/);
   assert.doesNotMatch(html, /data-pf-detail="home:1:weather_dependent" checked/);
   assert.match(html, /Weather dependent/);
-  assert.match(html, /regresses only ticked items/);
+  assert.match(html, /Usage period/);
+  assert.match(html, /spread across 24 hours or forecast only at the current hour/);
 
   // Forecast temperature moved to top-level Weather slope tab.
   card._topTab = "weather_slope";
@@ -600,6 +605,8 @@ function testPowerFlowHomeWeatherCheckboxAndTemperaturePicker() {
   assert.match(slope, /Forecast temperature source/);
   assert.match(slope, /data-pf-entity="forecast_temperature"/);
   assert.match(slope, /value="sensor.probe"/);
+  assert.match(slope, /<td style="width:1%; white-space:nowrap;"><strong>History temperature sensor<\/strong><\/td>/, "label cell must hug its text so the field sits alongside it");
+  assert.match(slope, /style="width:min\(427px,66\.666%\); min-width:0;"[^>]*data-pf-entity="forecast_temperature"/, "history temperature input must be two-thirds width");
 }
 
 async function testPowerFlowSavePreservesWeatherFlagAndProbe() {
@@ -632,6 +639,159 @@ async function testPowerFlowSavePreservesWeatherFlagAndProbe() {
   assert.equal(payload.node_detail_layout.home[1].weather_dependent, true);
   assert.equal(payload.node_details.home[0].weather_dependent, true);
   assert.equal(payload.node_details.home[1].weather_dependent, true);
+}
+
+function testWeatherSlopeProviderDropdownAndUsagePeriod() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._hass.states["weather.home"] = {
+    state: "rainy",
+    attributes: { friendly_name: "OpenMeteo" },
+  };
+  card._hass.states["weather.pirate_weather"] = {
+    state: "cloudy",
+    attributes: { friendly_name: "Pirate Weather" },
+  };
+  card._topTab = "weather_slope";
+  const slope = renderHtml(card);
+  assert.match(slope, /data-pf-provider="1"/, "forecast provider dropdown must render in Weather Slope tab");
+  assert.match(slope, /<option value="weather\.home" selected>OpenMeteo<\/option>/, "weather.home is the default provider");
+  assert.match(slope, /<option value="weather\.pirate_weather">Pirate Weather<\/option>/, "other weather entities are offered");
+  assert.match(slope, /Forecast temperature source/);
+
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  const home = renderHtml(card);
+  assert.match(home, /data-pf-detail="home:0:usage_mode"/);
+  assert.match(home, /data-pf-detail="home:1:usage_mode"/);
+  assert.match(home, /<option value="24h" selected>24 hours<\/option>/);
+  assert.match(home, /<option value="point">Point in time<\/option>/);
+  assert.match(home, /Usage period/, "usage period help text must be present");
+}
+
+async function testPowerFlowSaveIncludesProviderAndUsageMode() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._hass.states["weather.home"] = {
+    state: "rainy",
+    attributes: { friendly_name: "OpenMeteo" },
+  };
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  renderHtml(card);
+  const draft = card.powerFlowDraft();
+  draft.node_detail_layout.home[0].usage_mode = "point";
+  draft.forecast_provider = "weather.home";
+  card._powerFlowDraftDirty = true;
+  setServiceResponses(card, { save_power_flow_display: () => ({
+    schema_version: 1,
+    entities: draft.entities,
+    node_details: draft.node_details,
+    node_detail_layout: draft.node_detail_layout,
+    chip_rows: draft.chip_rows,
+    forecast_provider: "weather.home",
+  }) });
+  await card.savePowerFlowDisplay();
+  const call = card._serviceCalls.find(
+    (args) => args[0] === "deye_energy" && args[1] === "save_power_flow_display"
+  );
+  assert.ok(call, "save service must be called");
+  const payload = JSON.parse(call[2].data);
+  assert.equal(payload.forecast_provider, "weather.home");
+  assert.equal(payload.node_detail_layout.home[0].usage_mode, "point");
+  assert.equal(payload.node_details.home[0].usage_mode, "point");
+}
+
+function testPowerFlowChipAndItemControlsRender() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "general";
+  renderHtml(card);
+  const draft = card.powerFlowDraft();
+  draft.chip_rows.summary = [{
+    label: "Chips",
+    items: [{ label: "Reading", entity: "sensor.extra", format: "num", kind: "bolt", color: "#bc63ff" }],
+  }];
+  card._powerFlowDraftDirty = true;
+  const html = renderHtml(card);
+  assert.match(html, /data-pf-add-chip="summary"/);
+  assert.match(html, /data-pf-remove-chip="summary:0"/);
+  assert.match(html, /data-pf-add-summary-item="0"/);
+  assert.match(html, /data-pf-remove-summary-item="0:0"/);
+  assert.match(html, /data-pf-chip="summary:0:label"/);
+  assert.match(html, /data-pf-summary="0:0:entity"/);
+}
+
+async function testInverterConfigButtonsAndActionsAreWired() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  setServiceResponses(card, {
+    get_inverter_configuration: configurationResponse([writableGroup()], {
+      entity_id: "text.deye_date_time",
+      inverter_time: "2026-11-21 10:00:05",
+      ha_time: "2026-11-21 10:00:10",
+      in_sync: false,
+      deviation_seconds: 5,
+      last_check_at: "2026-11-21T10:00:00+00:00",
+      last_sync_at: null,
+      last_error: "",
+    }),
+  });
+  await card._loadLive(true);
+  card._topTab = "inverter_config";
+  card._inverterConfigSubTab = "inverter";
+  const inverter = renderHtml(card);
+  assert.match(inverter, /data-refresh-inverter-config="1"/);
+  assert.match(inverter, /data-sync-inverter-datetime="1"/);
+  card._inverterConfigSubTab = "battery_inverter";
+  assert.match(renderHtml(card), /data-apply-inverter-config=/);
+
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "general";
+  const general = renderHtml(card);
+  assert.match(general, /data-pf-layout="1"/);
+  assert.match(general, /data-pf-artwork="1"/);
+  assert.match(general, /data-pf-add-chip="summary"/);
+  assert.match(general, /data-pf-save="1"/);
+
+  card._powerFlowSubTab = "pv";
+  const pv = renderHtml(card);
+  assert.match(pv, /data-pf-add-detail="pv"/);
+  assert.match(pv, /data-pf-move-detail="pv:0:down"/);
+  assert.match(pv, /data-pf-remove-detail="pv:0"/);
+
+  card._topTab = "graph_config";
+  assert.match(renderHtml(card), /data-gc-save="1"/);
+
+  for (const attr of [
+    "data-refresh-inverter-config", "data-sync-inverter-datetime",
+    "data-apply-inverter-config", "data-ic-cancel-apply", "data-ic-confirm-apply",
+    "data-pf-save", "data-gc-save", "data-pf-layout", "data-pf-artwork",
+    "data-pf-add-detail", "data-pf-remove-detail", "data-pf-move-detail",
+    "data-pf-add-chip", "data-pf-remove-chip", "data-pf-add-summary-item",
+    "data-pf-remove-summary-item", "data-pf-provider", "data-pf-detail",
+  ]) {
+    assert.ok(CARD.includes(`[${attr}]`), `${attr} must have a live event handler`);
+  }
+}
+
+async function testApplyCancelDiscardsPendingApply() {
+  const card = makeCard();
+  setServiceResponses(card, {
+    get_inverter_configuration: configurationResponse([writableGroup()]),
+    apply_inverter_configuration_group: () => ({ group: "battery_charging", status: "ok" }),
+  });
+  await card._loadLive(true);
+  fillDraft(card, { charge_current: "25" });
+  card.requestApplyInverterConfigGroup("battery_charging");
+  assert.ok(card._pendingApply, "confirmation overlay should be shown");
+  assert.match(renderHtml(card), /data-ic-cancel-apply="1"/);
+  card.cancelPendingApply();
+  assert.equal(card._pendingApply, null);
+  assert.equal(mutationCount(card), 0, "cancel must not call the apply service");
+  await card.confirmPendingApply();
+  assert.equal(mutationCount(card), 0, "confirm with no pending apply must be a no-op");
 }
 
 function testGraphConfigTabRendersAndSaves() {
@@ -831,6 +991,11 @@ module.exports = async function run() {
   testPowerFlowDetailReorderAndRemove();
   testPowerFlowHomeWeatherCheckboxAndTemperaturePicker();
   await testPowerFlowSavePreservesWeatherFlagAndProbe();
+  testWeatherSlopeProviderDropdownAndUsagePeriod();
+  await testPowerFlowSaveIncludesProviderAndUsageMode();
+  testPowerFlowChipAndItemControlsRender();
+  await testInverterConfigButtonsAndActionsAreWired();
+  await testApplyCancelDiscardsPendingApply();
   await testRenderKeepsFocusedTextField();
   await testRenderKeepsFocusedDropdown();
   await testFocusMovesBetweenFieldsWithoutRender();
@@ -839,7 +1004,7 @@ module.exports = async function run() {
   await testGraphConfigSaveSendsPayload();
   testTopTabOrderAndSlopeHoverOverlay();
   testTabPaletteUsesBlueTopAndAmberLevelTwo();
-  console.log("inverter config card: 25 checks passed");
+  console.log("inverter config card: 30 checks passed");
 };
 
 if (require.main === module) module.exports().catch((err) => {

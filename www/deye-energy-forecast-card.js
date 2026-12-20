@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.8
+// Resource revision: v=0.8.2.9
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -78,10 +78,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const devices = Array.isArray(attrs.devices) ? attrs.devices : [];
     const yesterday =
       attrs.yesterday && typeof attrs.yesterday === "object" ? attrs.yesterday : null;
+    const model = attrs.model && typeof attrs.model === "object" ? attrs.model : null;
     return {
       status: String(attrs.status || "unavailable"),
       generated_at: attrs.generated_at || "",
       weather_entity: attrs.weather_entity || "",
+      forecast_provider: attrs.forecast_provider || attrs.weather_entity || "",
       temperature_entity: attrs.temperature_entity || "",
       fit_days: attrs.fit_days,
       daily,
@@ -96,6 +98,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           : Number.isFinite(Number(attrs.week_total))
           ? Number(attrs.week_total)
           : null,
+      week_p10_kwh: Number.isFinite(Number(attrs.week_p10_kwh)) ? Number(attrs.week_p10_kwh) : null,
+      week_p90_kwh: Number.isFinite(Number(attrs.week_p90_kwh)) ? Number(attrs.week_p90_kwh) : null,
+      confidence: attrs.confidence || "",
+      model,
       today_total: this._number(ids.today),
       tomorrow_total: this._number(ids.tomorrow),
       errors: Array.isArray(attrs.errors) ? attrs.errors : [],
@@ -126,10 +132,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   }
 
   _pill(label, value, note, actual = false, extra = "") {
+    const number = Number(value);
+    const display = Number.isFinite(number) ? number.toFixed(1) : "–";
     return `
       <div class="fc-pill${actual ? " fc-pill-actual" : ""}">
         <div class="fc-pill-label">${this._esc(label)}</div>
-        <div class="fc-pill-value">${value === null ? "–" : this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span></div>
+        <div class="fc-pill-value">${this._esc(display)}<span class="fc-pill-unit">kWh</span></div>
         <div class="fc-pill-note">${this._esc(note || "")}</div>
         ${extra}
       </div>`;
@@ -355,16 +363,65 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const rem = r === null || r === undefined ? null : Number(r);
       const fullv = f === null || f === undefined ? null : Number(f);
       const blend = b === null || b === undefined ? null : Number(b);
+      const actualValue = Number.isFinite(actual) ? actual : null;
+      const remainingValue = Number.isFinite(rem) ? rem : null;
+      const fullValue = Number.isFinite(fullv) ? fullv : null;
+      const blendedValue = Number.isFinite(blend) ? blend : null;
+      const projected = actualValue !== null && remainingValue !== null
+        ? actualValue + remainingValue
+        : blendedValue;
+      let difference = null;
+      let tone = "muted";
+      let status = "No data";
+      if (fullValue === null) {
+        status = "No forecast";
+      } else if (actualValue === null && remainingValue === null) {
+        status = "No data";
+      } else if (actualValue === null) {
+        status = "No actual";
+      } else if (remainingValue === null) {
+        status = "No forecast";
+      } else {
+        difference = projected - fullValue;
+        const tolerance = this._tolerance(fullValue);
+        if (Math.abs(difference) <= tolerance) {
+          tone = "ok";
+          status = "On forecast";
+        } else if (difference > 0) {
+          tone = "high";
+          status = "Higher";
+        } else {
+          tone = "low";
+          status = "Lower";
+        }
+      }
       return {
         key: entry.key,
         label: entry.label,
         color: colors[entry.key] || "#5bc0ff",
-        actual: Number.isFinite(actual) ? actual : null,
-        remaining: Number.isFinite(rem) ? rem : null,
-        full: Number.isFinite(fullv) ? fullv : null,
-        blended: Number.isFinite(blend) ? blend : null,
+        actual: actualValue,
+        remaining: remainingValue,
+        full: fullValue,
+        blended: blendedValue,
+        difference,
+        tone,
+        status,
       };
     });
+  }
+
+  _todaySummary(rows) {
+    const off = rows.filter((row) => row.tone === "high" || row.tone === "low");
+    if (off.length) {
+      const names = off
+        .map((row) => `${row.label} (${row.status.toLowerCase()})`)
+        .join(", ");
+      return `Potential difference from the full-day forecast: ${names}.`;
+    }
+    const compared = rows.some((row) => row.difference !== null);
+    return compared
+      ? "Every item's projected total is within tolerance of its full-day forecast."
+      : "No item has both recorded usage so far and a remaining forecast yet.";
   }
 
   _todayModal(payload) {
@@ -384,12 +441,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       ? `<div class="fc-modal-note">Temperature: <span class="fc-temp-actual">${this._esc(actualTempText || "actual –")}</span><span class="fc-temp-sep"> · </span><span class="fc-temp-forecast">${this._esc(forecastTempText || "forecast –")}</span></div>`
       : "";
     const body = rows.map((row) => `
-            <tr class="fc-row">
+            <tr class="fc-row fc-row-${row.tone}">
               <td><span class="fc-table-item"><span class="fc-table-dot" style="background:${this._esc(row.color)};"></span>${this._esc(row.label)}</span></td>
+              <td class="fc-num">${row.full === null ? "–" : row.full.toFixed(2)}</td>
               <td class="fc-num">${row.actual === null ? "–" : row.actual.toFixed(2)}</td>
               <td class="fc-num">${row.remaining === null ? "–" : row.remaining.toFixed(2)}</td>
-              <td class="fc-num">${row.full === null ? "–" : row.full.toFixed(2)}</td>
-              <td class="fc-num"><strong>${row.blended === null ? "–" : row.blended.toFixed(2)}</strong></td>
+              <td class="fc-num">${this._signed(row.difference)}</td>
+              <td><span class="fc-badge fc-badge-${row.tone}">${this._esc(row.status)}</span></td>
             </tr>`).join("");
     const totals = {
       actual: detail.actual_so_far ? detail.actual_so_far.total : null,
@@ -397,13 +455,45 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       full: detail.forecast_full_day ? detail.forecast_full_day.total : null,
       blended: detail.blended ? detail.blended.total : null,
     };
+    const totalActual = totals.actual === null || totals.actual === undefined ? null : Number(totals.actual);
+    const totalRemaining = totals.remaining === null || totals.remaining === undefined ? null : Number(totals.remaining);
+    const totalFull = totals.full === null || totals.full === undefined ? null : Number(totals.full);
+    const totalProjected = totalActual !== null && totalRemaining !== null
+      ? totalActual + totalRemaining
+      : (totals.blended === null || totals.blended === undefined ? null : Number(totals.blended));
+    let totalDifference = null;
+    let totalTone = "muted";
+    let totalStatus = "No data";
+    if (totalFull === null) {
+      totalStatus = "No forecast";
+    } else if (totalActual === null && totalRemaining === null) {
+      totalStatus = "No data";
+    } else if (totalActual === null) {
+      totalStatus = "No actual";
+    } else if (totalRemaining === null) {
+      totalStatus = "No forecast";
+    } else {
+      totalDifference = totalProjected - totalFull;
+      const tolerance = this._tolerance(totalFull);
+      if (Math.abs(totalDifference) <= tolerance) {
+        totalTone = "ok";
+        totalStatus = "On forecast";
+      } else if (totalDifference > 0) {
+        totalTone = "high";
+        totalStatus = "Higher";
+      } else {
+        totalTone = "low";
+        totalStatus = "Lower";
+      }
+    }
     const footerRow = `
-            <tr class="fc-row">
+            <tr class="fc-row fc-row-${totalTone}">
               <td><strong>All items</strong></td>
-              <td class="fc-num">${totals.actual === null || totals.actual === undefined ? "–" : Number(totals.actual).toFixed(2)}</td>
-              <td class="fc-num">${totals.remaining === null || totals.remaining === undefined ? "–" : Number(totals.remaining).toFixed(2)}</td>
-              <td class="fc-num">${totals.full === null || totals.full === undefined ? "–" : Number(totals.full).toFixed(2)}</td>
-              <td class="fc-num"><strong>${totals.blended === null || totals.blended === undefined ? "–" : Number(totals.blended).toFixed(2)}</strong></td>
+              <td class="fc-num">${totalFull === null ? "–" : totalFull.toFixed(2)}</td>
+              <td class="fc-num">${totalActual === null ? "–" : totalActual.toFixed(2)}</td>
+              <td class="fc-num">${totalRemaining === null ? "–" : totalRemaining.toFixed(2)}</td>
+              <td class="fc-num">${this._signed(totalDifference)}</td>
+              <td><span class="fc-badge fc-badge-${totalTone}">${this._esc(totalStatus)}</span></td>
             </tr>`;
     return `
       <div class="fc-modal fc-today-modal" id="fc-today-modal" role="dialog" aria-modal="true" aria-labelledby="fc-today-title" hidden>
@@ -422,17 +512,18 @@ export class DeyeEnergyForecastCard extends HTMLElement {
               <thead>
                 <tr>
                   <th scope="col">Item</th>
+                  <th scope="col" class="fc-num">Full Day Forecast</th>
                   <th scope="col" class="fc-num">Actual so far</th>
-                  <th scope="col" class="fc-num">Remaining</th>
-                  <th scope="col" class="fc-num">Full-day forecast</th>
-                  <th scope="col" class="fc-num">Blended</th>
+                  <th scope="col" class="fc-num">Forecasted remaining</th>
+                  <th scope="col" class="fc-num">Potential Difference</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>${body}</tbody>
               <tfoot>${footerRow}</tfoot>
             </table>
           </div>
-          <div class="fc-modal-foot">Projected (blended) = actual usage recorded so far today + forecast for the remaining hours of today (hourly temperature profile when available; daily-mean fallback otherwise). Full-day forecast is the model's whole-day estimate.</div>
+          <div class="fc-modal-foot">${this._esc(this._todaySummary(rows))} Potential Difference = (actual so far + forecasted remaining) − full-day forecast; Status uses the same tolerance as Yesterday.</div>
         </div>
       </div>`;
   }
@@ -1132,10 +1223,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       title: this._config && this._config.title ? this._config.title : "",
       status: payload ? payload.status : "missing",
       generated: payload ? payload.generated_at : "",
-      daily: payload ? payload.daily.map((row) => `${row.date}:${row.total}`).join(",") : "",
+      provider: payload ? payload.forecast_provider : "",
+      daily: payload ? payload.daily.map((row) => `${row.date}:${row.total}:${row.p10_total || ""}:${row.p90_total || ""}`).join(",") : "",
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
       today: this._todayIso(),
+      confidence: payload ? `${payload.week_p10_kwh}|${payload.week_p90_kwh}|${payload.confidence || ""}` : "",
+      model: payload && payload.model ? JSON.stringify(payload.model) : "",
     });
     if (signature === this._lastSig && this.querySelector(".fc-root")) return;
     this._lastSig = signature;
@@ -1173,6 +1267,16 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       ? "today"
       : "first forecast day";
     const tomorrowNote = payload.daily.length > 1 ? payload.daily[1].weekday || "next day" : "next day";
+    const confidence = (payload.confidence || "").toLowerCase();
+    const confNote = (Number.isFinite(payload.week_p10_kwh) && Number.isFinite(payload.week_p90_kwh))
+      ? `P10–P90 ${this._fixed(payload.week_p10_kwh, 1)}–${this._fixed(payload.week_p90_kwh, 1)} kWh${confidence ? ` · ${confidence} confidence` : ""}`
+      : "";
+    const model = payload.model || {};
+    const modelItems = Array.isArray(model.items) ? model.items : [];
+    const aiItems = modelItems.filter((item) => String(item.model || "").includes("ensemble")).length;
+    const modelNote = model && model.version
+      ? `AI ${this._esc(model.version)}${aiItems ? ` · ${aiItems} item${aiItems === 1 ? "" : "s"} blended` : " · HDD baseline"}${model.reconciliation && model.reconciliation.scale ? ` · reconciled ×${this._fixed(model.reconciliation.scale, 3)}` : ""}`
+      : "";
 
     this.innerHTML = `
       <ha-card style="${this._cardStyle()}">
@@ -1282,7 +1386,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
               <div class="fc-title">${this._esc((this._config && this._config.title) || "Deye Energy Forecast")}</div>
-              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover/click a day for hourly usage.</div>
+              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.forecast_provider || payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover/click a day for hourly usage.</div>
+              ${modelNote ? `<div class="fc-sub">${modelNote}</div>` : ""}
             </div>
           </div>
           ${banner}
@@ -1290,7 +1395,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             ${this._yesterdayPill(payload)}
             ${this._todayPill(payload)}
             ${this._pill("Tomorrow", payload.tomorrow_total, tomorrowNote)}
-            ${this._pill("Next 7 days", payload.week_total, "sum of daily bars")}
+            ${this._pill("Next 7 days", payload.week_total, confNote || "sum of daily bars")}
           </div>
           <div class="fc-chart">${this._chart(payload)}</div>
           <div class="fc-day-profile" id="fc-day-profile"></div>

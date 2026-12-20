@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.2.8-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.2.9-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,9 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.2.8:** polishes the Forecast chart — each day's stacked items now form one uniformly rounded bar, the temperature line is thinner and the axis labels smaller — and stops the 24-hour day profile from being rebuilt on every pointer move. Weather slope is now the last top-level Inverter configuration tab, with an in-place hover overlay on its graph and a wider history-temperature input. Release notes now cover the current release only; `CHANGELOG.md` remains the full history.
-
-## Key features
+> **Release 0.8.2.9:** improves 7-day power-forecast accuracy with a pure-Python AI layer (backtested champion-challenger model selection, weather-provider weighting/blending, conformal P10/P90 confidence, hierarchical reconciliation, and intraday remaining-day nowcast). Forecast payloads/sensors/cards expose model and confidence metadata. Includes `AGENTS.md` for repo/agent guidance. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -58,7 +56,10 @@ tariff.
   falls back to its window mean. The history temperature probe is configurable
   under Power Flow → General, a Home row may be a power sensor (daily `mean`
   integrated over 24 h) or an energy meter (daily `change`), and abnormal days
-  are dropped before fitting. A global **Weather slope** table (Inverter
+  are dropped before fitting. Weather models and the drift correction are
+  selected on 10-fold walk-forward (out-of-sample) error, and each item's 24-hour
+  forecast profile follows its own learned weekday/weekend time-of-use shape
+  from recent hourly Recorder statistics. A global **Weather slope** table (Inverter
   configuration → Weather slope) makes the temperature response nonlinear by
   band: each degree below 15.5 °C is multiplied per band (colder bands can use
   more per degree), while each item's own fitted baseline/slope stays calibrated
@@ -265,7 +266,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.8
+    - url: /deye_energy/deye-energy-card.js?v=0.8.2.9
       type: module
 ```
 

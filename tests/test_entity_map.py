@@ -560,3 +560,49 @@ class WeatherSlopeTableTests(unittest.TestCase):
         bad["weather_slope_table"] = [{"max_temp_c": 5, "multiplier": 99}]
         with self.assertRaises(ValueError):
             entity_map.validate_power_flow_payload(bad)
+
+    def test_save_power_flow_display_accepts_forecast_fields(self):
+        payload = {
+            "schema_version": 1,
+            "layout": "cross",
+            "artwork_mode": "theme",
+            "entities": {},
+            "node_details": {
+                "home": [{
+                    "label": "Washer", "entity": "sensor.washer_power",
+                    "format": "num", "weather_dependent": False,
+                    "usage_mode": "point",
+                }],
+            },
+            "node_detail_layout": {
+                "home": [{
+                    "label": "Washer", "entity": "sensor.washer_power",
+                    "format": "num", "weather_dependent": False,
+                    "usage_mode": "point",
+                }],
+            },
+            "chip_rows": {"summary": []},
+            "weather_slope_table": [{"max_temp_c": 5, "multiplier": 1.2}],
+            "forecast_provider": "weather.home",
+        }
+        with tempfile.TemporaryDirectory(prefix="deye_forecast_fields_") as tmp:
+            entity_map.configure(tmp)
+            result = entity_map.save_power_flow_display(payload)
+            self.assertEqual(result["forecast_provider"], "weather.home")
+            self.assertEqual(result["node_detail_layout"]["home"][0]["usage_mode"], "point")
+            path = entity_map.power_flow_override_path()
+            assert path is not None
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["power_flow"]["forecast_provider"], "weather.home")
+            self.assertIn("weather_slope_table", saved["power_flow"])
+            self.assertEqual(saved["power_flow"]["node_detail_layout"]["home"][0]["usage_mode"], "point")
+
+        for bad in (
+            {**payload, "forecast_provider": "sensor.wrong"},
+            {**payload, "node_detail_layout": {"home": [{
+                "label": "Washer", "entity": "sensor.washer_power",
+                "format": "num", "usage_mode": "weekly",
+            }]}},
+        ):
+            with self.assertRaises(ValueError):
+                entity_map.validate_power_flow_payload(bad)

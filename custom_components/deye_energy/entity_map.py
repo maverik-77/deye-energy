@@ -62,10 +62,20 @@ def _validate_entity_id(value: Any, source: str) -> str:
     return entity_id
 
 
+def _validate_forecast_provider(value: Any, source: str) -> str:
+    """Validate the optional weather entity used for forecast temperatures."""
+    entity_id = _validate_entity_id(value, source)
+    if entity_id and not entity_id.startswith("weather."):
+        raise ValueError(f"forecast_provider in {source} must be a weather entity")
+    return entity_id
+
+
 def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: set[str], summary: bool) -> None:
     if not isinstance(row, dict):
         raise ValueError(f"power flow chip/detail row in {source} must be an object")
-    allowed = {"label", "items"} if summary else {"label", "entity", "format", "weather_dependent"}
+    allowed = {"label", "items"} if summary else {
+        "label", "entity", "format", "weather_dependent", "usage_mode"
+    }
     unknown = set(row) - allowed
     if unknown:
         raise ValueError(f"unsupported power flow row fields in {source}: {sorted(unknown)}")
@@ -77,6 +87,8 @@ def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: se
             raise ValueError(f"unsupported power flow format in {source}")
         if "weather_dependent" in row and not isinstance(row.get("weather_dependent"), bool):
             raise ValueError(f"power flow weather_dependent in {source} must be a boolean")
+        if "usage_mode" in row and str(row.get("usage_mode")) not in {"24h", "point"}:
+            raise ValueError(f"power flow usage_mode in {source} must be '24h' or 'point'")
         _validate_entity_id(row.get("entity"), source)
         return
     items = row.get("items", [])
@@ -139,7 +151,8 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     kinds = set(defaults.get("chip_kinds", _POWER_FLOW_CHIP_KINDS))
     allowed_groups = set(defaults.get("node_detail_keys", ()))
     unknown = set(payload) - {
-        "schema_version", "layout", "artwork_mode", "entities", "node_details", "node_detail_layout", "chip_rows", "weather_slope_table"
+        "schema_version", "layout", "artwork_mode", "entities", "node_details",
+        "node_detail_layout", "chip_rows", "weather_slope_table", "forecast_provider",
     }
     if unknown:
         raise ValueError(f"unsupported Power Flow display fields: {sorted(unknown)}")
@@ -187,6 +200,10 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     for chip in summary_chips:
         _validate_power_flow_row(chip, source, formats, kinds, summary=True)
     normalized_chips: dict[str, list[dict[str, Any]]] = {"summary": summary_chips}
+    # Optional weather entity supplying forecast temperatures.
+    normalized_provider = ""
+    if "forecast_provider" in payload:
+        normalized_provider = _validate_forecast_provider(payload.get("forecast_provider"), source)
     # Optional global weather slope table used by the 7-day forecast.
     slope_table = payload.get("weather_slope_table")
     normalized_slope: list[dict[str, Any]] = []
@@ -230,6 +247,8 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
         "node_detail_layout": normalized_layout,
         "chip_rows": normalized_chips,
     }
+    if normalized_provider:
+        out["forecast_provider"] = normalized_provider
     if normalized_slope:
         out["weather_slope_table"] = normalized_slope
     elif slope_table is not None:
@@ -348,11 +367,15 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     allowed = {
         "schema_version", "layout", "artwork_mode", "entities", "sensor_groups",
         "node_detail_keys", "formats", "chip_kinds", "node_details",
-        "node_detail_layout", "chip_rows",
+        "node_detail_layout", "chip_rows", "weather_slope_table", "forecast_provider",
     }
     unknown = set(power_flow) - allowed
     if unknown:
         raise ValueError(f"unsupported power_flow fields in {source}: {sorted(unknown)}")
+    if "forecast_provider" in power_flow:
+        _validate_forecast_provider(power_flow.get("forecast_provider"), source)
+    if "weather_slope_table" in power_flow:
+        validate_power_flow_payload({"weather_slope_table": power_flow.get("weather_slope_table")})
     artwork_mode = str(power_flow.get("artwork_mode", "theme") or "theme").strip().lower()
     if artwork_mode not in _POWER_FLOW_ARTWORK_MODES:
         raise ValueError(f"unsupported power_flow artwork mode in {source}: {artwork_mode}")
@@ -510,6 +533,12 @@ def _document() -> dict[str, Any]:
             for group, rows in layout.items():
                 if isinstance(rows, list):
                     target.setdefault("node_detail_layout", {})[group] = rows
+        slope_table = power_flow.get("weather_slope_table")
+        if isinstance(slope_table, list):
+            target["weather_slope_table"] = slope_table
+        provider = str(power_flow.get("forecast_provider") or "").strip()
+        if provider:
+            target["forecast_provider"] = provider
     graphs = override.get("graphs")
     if isinstance(graphs, dict):
         merged["graphs"] = graphs

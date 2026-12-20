@@ -1,7 +1,7 @@
-# Deye Energy 0.8.2.8
+# Deye Energy 0.8.2.9
 
 Release date: 2026-12-18  
-Card resource revision: `v=0.8.2.8`  
+Card resource revision: `v=0.8.2.9`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
@@ -52,7 +52,7 @@ detail fix remains included.
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version (Python/custom-integration change).
-- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load updated Lovelace resources (`?v=0.8.2.8`).
+- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load updated Lovelace resources (`?v=0.8.2.9`).
 
 ## Notes
 
