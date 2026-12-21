@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.00-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.01-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.3.00:** corrects 7-day forecast hourly distribution when provider temperatures are partial or a selected fit is not weather-sensitive, and makes Today's remaining figure the sum of the remaining-hours profile with the re-forecasted total equal to actual so far + remaining. Also fixes Forecast chart day click/hover hit areas. The previous release added the pure-Python AI layer (backtested champion-challenger models, weather-provider weighting/blending, conformal P10/P90 confidence and hierarchical reconciliation) and model/confidence metadata. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.01:** corrects 7-day forecast hourly distribution when provider temperatures are partial or a selected fit is not weather-sensitive, and makes Today's remaining figure the sum of the remaining-hours profile with the re-forecasted total equal to actual so far + remaining. Also fixes Forecast chart day click/hover hit areas. The previous release added the pure-Python AI layer (backtested champion-challenger models, weather-provider weighting/blending, conformal P10/P90 confidence and hierarchical reconciliation) and model/confidence metadata. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -266,7 +266,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.00
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.01
       type: module
 ```
 

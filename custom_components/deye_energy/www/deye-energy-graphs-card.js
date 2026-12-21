@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.00
+// Resource revision: v=0.8.3.01
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
@@ -236,9 +236,15 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // Bridge sensors report sentinel temperatures (e.g. -50.025, -100) when a
+  // probe is absent; exclude implausible values from °C charts.
+  _plausibleTemp(v) {
+    return Number.isFinite(v) && v >= -40 && v <= 95;
+  }
+
   _chartSvg(chart) {
     const w = 640, h = 220, padL = 46, padR = 12, padT = 12, padB = 28;
-    const seriesData = chart.series.map(s => ({ ...s, points: (this._history[s.entity] || []).slice().sort((a, b) => a[0] - b[0]) }));
+    const seriesData = chart.series.map(s => ({ ...s, points: (this._history[s.entity] || []).filter(p => chart.unit !== '°C' || this._plausibleTemp(p[1])).slice().sort((a, b) => a[0] - b[0]) }));
     const all = seriesData.flatMap(s => s.points);
     if (!all.length) {
       return `<div style="height:${h}px;display:flex;align-items:center;justify-content:center;color:var(--g-muted);font-size:0.95em;border:1px dashed rgba(118,166,190,.22);border-radius:10px;background:rgba(255,255,255,.02);">No history data for selected range</div>`;

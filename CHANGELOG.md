@@ -4,6 +4,21 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.01] - 2026-12-21
+
+### Fixed
+- **Graphs card sentinel temperatures.** The Sunsynk/Deye multi bridge reports
+  sentinel temperatures (e.g. `-50.025 °C`, `-100 °C`) when a probe is absent.
+  Graph series with the `°C` unit now exclude implausible values (outside
+  `-40…95 °C`), so a missing probe no longer skews the temperature axis or the
+  chart shape.
+
+### Changed
+- Bumped the Deye Energy integration/card resource version to **0.8.3.01**.
+- Added `docs/ARCHITECTURE.md` and updated `README.md`, `INSTALL.md`,
+  `FUNCTIONALITY.md`, `AGENTS.md` and the release notes; refreshed the stale
+  hardcoded version string in the main card's diagnostics footer.
+
 ## [0.8.3.00] - 2026-12-20
 
 ### Fixed

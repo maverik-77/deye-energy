@@ -1,53 +1,41 @@
-# Deye Energy 0.8.3.00
+# Deye Energy 0.8.3.01
 
-Release date: 2026-12-20  
-Card resource revision: `v=0.8.3.00`  
+Release date: 2026-12-21  
+Card resource revision: `v=0.8.3.01`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-This release corrects the 7-day forecast hourly distribution and Today's
-remaining-day forecast, and fixes Forecast chart day click/hover hit areas.
+Documentation and polish release: the Graphs card now filters sentinel
+temperatures reported by the Sunsynk/Deye multi bridge, a new
+`docs/ARCHITECTURE.md` describes the codebase, and all version references are
+swept to 0.8.3.01. The forecast corrections from 0.8.3.00 are unchanged.
 
 ## Fixed
 
-- **Hourly distribution:** an item whose selected fit is not weather-sensitive
-  now spreads the daily forecast evenly across the 24 hours (a learned
-  time-of-use shape may still shape it). For weather-sensitive items, hours with
-  no forecast temperature use the mean of the known-temperature weights instead
-  of a flat `1.0`. Partial hourly temperature coverage can no longer inflate
-  particular hours or change the daily total.
-- **Today's remaining and re-forecasted total:** `forecast_remaining` is the sum
-  of the remaining hours of the corrected hourly profile, with no intraday
-  actual-vs-expected pace multiplier. The re-forecasted (`blended`) total is
-  `actual_so_far + forecast_remaining`, per device and in total.
-- **Forecast chart interaction:** day click/hover hit areas are rendered above
-  the bars and labels with explicit pointer events, and the cursor overlay is
-  `pointer-events: none`, so hovering or clicking a forecast day reliably opens
-  its 24-hour profile.
+- **Graphs card sentinel temperatures:** the Sunsynk/Deye multi add-on bridge
+  reports sentinel temperatures (e.g. `-50.025 °C`, `-100 °C`) when a probe is
+  absent. Graph series with the `°C` unit now drop implausible values (outside
+  `-40…95 °C`), so a missing probe no longer skews the temperature axis or the
+  chart shape.
 
-## Included from 0.8.2.9
+## Changed
 
-- Pure-Python forecast AI layer (backtested champion-challenger models,
-  weather-provider weighting/blending, conformal P10/P90 intervals, hierarchical
-  total reconciliation and adaptive bias).
-- Forecast model/confidence metadata on the payload/sensor and in the Forecast
-  card, with `AGENTS.md` for repo/agent guidance.
-
-## Tests / docs
-
-- Regression coverage for flat hourly profiles when temperatures are missing,
-  top-layer day hit areas/pointer events, and the actual + remaining Today
-  total.
-- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.01**.
+- Added `docs/ARCHITECTURE.md` (module map, data flow, card/backend split).
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md` and
+  `CHANGELOG.md`; refreshed the stale hardcoded version string in the main
+  card's diagnostics footer.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version (Python and
   custom-integration changes).
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the updated
-  Lovelace resource (`?v=0.8.3.00`).
+  Lovelace resource (`?v=0.8.3.01`).
 
 ## Notes
 
 - `CHANGELOG.md` remains the full release history.
+- An empty "New section" card was removed from the live `deye_comprehensive`
+  dashboard; that change lives in the dashboard, not in this repository.
