@@ -662,7 +662,12 @@ def test_build_power_forecast_dynamic_items_and_weather_flags():
     # opportunity: it is the flat mean.
     assert payload["devices"][1]["weather_sensitive"] is False
     assert payload["devices"][1]["slope"] == 0.0
-    assert payload["totals"]["server"] == pytest.approx(10.5, abs=0.1)
+    # The flat mean is 1.5 kWh/day, but the AI layer's total reconciliation
+    # scales the daily sums to the direct total model.
+    reconciliation = payload["model"]["reconciliation"]
+    assert payload["totals"]["server"] == pytest.approx(
+        10.5 * reconciliation["scale"], abs=0.1
+    )
     # Colder forecast days use more for the heater, fewer for the server flat line.
     cold_total = next(
         row["devices"]["hall_heater"] for row in payload["daily"] if row["date"] == fake_today.isoformat()
@@ -1084,6 +1089,52 @@ def test_hourly_usage_profile_sums_to_daily_total() -> None:
     assert sum(p["kwh"] for p in profile) == pytest.approx(12.0, abs=0.01)
     # colder hours (5C) should use more than milder hours (10C)
     assert profile[0]["kwh"] > profile[12]["kwh"]
+
+
+def test_hourly_usage_profile_non_weather_sensitive_partial_temps_stays_flat() -> None:
+    fit = forecast.FitResult(
+        slope=0.0,
+        intercept=10.0,
+        r2=0.0,
+        mae=1.0,
+        days_used=60,
+        mean_kwh=10.0,
+        weather_sensitive=False,
+    )
+    profile = forecast.hourly_usage_profile(
+        [10.0] + [None] * 23,
+        fit=fit,
+        daily_kwh=24.0,
+        table=forecast.DEFAULT_WEATHER_SLOPE_TABLE,
+    )
+    assert len(profile) == 24
+    assert sum(item["kwh"] for item in profile) == pytest.approx(24.0, abs=0.01)
+    # A non-weather-sensitive fit must not use a known hour's model value as a
+    # weight while unknown hours fall back to 1.0.
+    assert all(item["kwh"] == pytest.approx(1.0, abs=1e-6) for item in profile)
+
+
+def test_hourly_usage_profile_weather_sensitive_partial_temps_use_known_mean() -> None:
+    fit = forecast.FitResult(
+        slope=1.0,
+        intercept=2.0,
+        r2=0.8,
+        mae=0.1,
+        days_used=60,
+        mean_kwh=8.0,
+        weather_sensitive=True,
+    )
+    profile = forecast.hourly_usage_profile(
+        [0.0] + [None] * 23,
+        fit=fit,
+        daily_kwh=24.0,
+        table=forecast.DEFAULT_WEATHER_SLOPE_TABLE,
+    )
+    assert len(profile) == 24
+    assert sum(item["kwh"] for item in profile) == pytest.approx(24.0, abs=0.01)
+    # Missing temperatures use the mean known weight, so partial coverage must
+    # not make the one known hour dominate the profile.
+    assert all(item["kwh"] == pytest.approx(1.0, abs=1e-6) for item in profile)
 
 
 def test_build_power_forecast_includes_hourly_profile_when_available():

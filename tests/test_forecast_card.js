@@ -242,6 +242,22 @@ check((svg.match(/<rect /g) || []).length >= 30, "chart must stack a bar segment
 check(svg.includes("<circle"), "chart must draw the temperature markers");
 check(svg.includes("<polyline"), "chart must connect temperature markers");
 check(svg.includes('<g class="fc-cursor"'), "chart must provide a hover crosshair");
+check(
+  svg.includes('pointer-events:auto'),
+  "chart svg must opt into pointer events so day click/hover works in HA shadow DOM"
+);
+check(
+  (svg.match(/class="fc-hit-area" data-fc-day-index=/g) || []).length === 7,
+  "each forecast day must have a hit area"
+);
+check(
+  svg.indexOf('class="fc-hit-area"') > svg.indexOf('class="fc-axis-stamp"'),
+  "day hit areas must sit above labels/bars"
+);
+check(
+  svg.includes('<g class="fc-cursor" style="display:none" aria-hidden="true" pointer-events="none">'),
+  "cursor overlay must not swallow pointer events"
+);
 check(svg.includes('class="fc-tip"'), "chart must provide a hover tooltip");
 check(
   svg.includes("<defs>") && svg.includes("<clipPath id="),

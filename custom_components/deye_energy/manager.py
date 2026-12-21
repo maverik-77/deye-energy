@@ -4058,7 +4058,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.2.9", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.00", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -6213,7 +6213,6 @@ class DeyeEnergyRuntime:
                 rem_val: float | None = None
                 if has_hourly:
                     rem = 0.0
-                    expected_so_far = 0.0
                     for h in hourly:
                         try:
                             hr = int(h.get("hour"))
@@ -6222,27 +6221,15 @@ class DeyeEnergyRuntime:
                         devices_map = h.get("devices") if isinstance(h.get("devices"), dict) else {}
                         hour_kwh = float(devices_map.get(key) or 0.0)
                         if hr < current_hour:
-                            expected_so_far += hour_kwh
                             continue
                         if hr == current_hour:
                             minute_frac = max(0.0, min(1.0, (now.minute * 60 + now.second) / 3600.0))
-                            expected_so_far += hour_kwh * minute_frac
                             rem += hour_kwh * (1.0 - minute_frac)
                         else:
                             rem += hour_kwh
-                    # Phase 4 intraday nowcast: if actual-so-far is known, scale the
-                    # remaining forecast by the observed/expected ratio so the rest of
-                    # the day follows today's realised pace, not only the static model.
-                    if actual_val is not None and expected_so_far > 0.05 and elapsed_hours >= 1.0:
-                        ratio = max(0.5, min(1.8, float(actual_val) / expected_so_far))
-                        rem = rem * ratio
                     rem_val = round(max(0.0, rem), 3)
                 elif full_val_f is not None:
                     rem = max(0.0, full_val_f * (remaining_hours / 24.0))
-                    expected_so_far = max(0.0, full_val_f - rem)
-                    if actual_val is not None and expected_so_far > 0.05 and elapsed_hours >= 1.0:
-                        ratio = max(0.5, min(1.8, float(actual_val) / expected_so_far))
-                        rem = rem * ratio
                     rem_val = round(max(0.0, rem), 3)
                 actual_devices[key] = actual_val
                 remaining_devices[key] = rem_val

@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.9
+// Resource revision: v=0.8.3.00
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -709,6 +709,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     let bars = "";
     let barDefs = "";
     let labels = "";
+    let hitAreas = "";
     const clipSeq = this._chartClipSeq = (this._chartClipSeq || 0) + 1;
     rows.forEach((row, index) => {
       const x = padL + slot * index + (slot - barW) / 2;
@@ -740,9 +741,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" class="fc-axis${row.actual ? " fc-axis-actual" : ""}">${this._esc(row.weekday)}</text>`;
       const stamp = row.date.slice(5).replace("-", "/");
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" class="fc-axis-stamp">${this._esc(stamp)}</text>`;
-      // Clickable hit area for 24h profile (forecast days only).
+      // Clickable hit area for 24h profile (forecast days only). Drawn in a top
+      // layer so labels/bars never block hover/click.
       if (!row.actual) {
-        labels += `<rect data-fc-day-index="${index}" x="${(padL + slot * index).toFixed(2)}" y="${padT.toFixed(2)}" width="${slot.toFixed(2)}" height="${(plotH + padB).toFixed(2)}" fill="transparent" style="cursor:pointer"/>`;
+        hitAreas += `<rect class="fc-hit-area" data-fc-day-index="${index}" x="${(padL + slot * index).toFixed(2)}" y="${padT.toFixed(2)}" width="${slot.toFixed(2)}" height="${(plotH + padB).toFixed(2)}"/>`;
       }
     });
 
@@ -830,17 +832,18 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
     return `
       <div class="fc-chartbox">
-        <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage and the daily mean temperature">
+        <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage and the daily mean temperature" style="pointer-events:auto">
           <defs>${barDefs}</defs>
           ${grid}
           ${bars}
           ${tempMarkup}
           ${labels}
-          <g class="fc-cursor" style="display:none" aria-hidden="true">
-            <rect class="fc-cursor-col" x="${padL}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}"></rect>
-            <line class="fc-cursor-line" x1="0" y1="${padT}" x2="0" y2="${baseY}"></line>
-            <circle class="fc-cursor-dot" cx="0" cy="0" r="4" style="display:none"></circle>
-            <text class="fc-cursor-temp" x="0" y="0" text-anchor="middle" style="display:none"></text>
+          ${hitAreas}
+          <g class="fc-cursor" style="display:none" aria-hidden="true" pointer-events="none">
+            <rect class="fc-cursor-col" x="${padL}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}" pointer-events="none"></rect>
+            <line class="fc-cursor-line" x1="0" y1="${padT}" x2="0" y2="${baseY}" pointer-events="none"></line>
+            <circle class="fc-cursor-dot" cx="0" cy="0" r="4" style="display:none" pointer-events="none"></circle>
+            <text class="fc-cursor-temp" x="0" y="0" text-anchor="middle" style="display:none" pointer-events="none"></text>
           </g>
         </svg>
         <div class="fc-tip" aria-hidden="true" style="display:none"></div>
@@ -1303,7 +1306,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-pill-hint { margin-top: 5px; font-size: 10px; color: #9fe3a8; }
           .fc-chart { margin-top: 14px; }
           .fc-chartbox { position: relative; }
-          .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
+          .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; pointer-events: auto; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
+          .fc-hit-area { fill: transparent; cursor: pointer; pointer-events: all; }
           .fc-value { fill: #eef7ff; font-size: 11px; font-weight: 600; }
           .fc-value-actual { fill: #9fe3a8; }
           .fc-axis { fill: #9eb8c8; font-size: 9px; }

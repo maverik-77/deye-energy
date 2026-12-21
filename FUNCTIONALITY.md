@@ -501,7 +501,11 @@ Recorder statistics from the last 28 days also teach each item's normalised
 24-hour time-of-use shape, separately for weekdays and weekends, with smoothing
 toward a flat profile so a short history cannot overfit. That learned shape is
 multiplied by the weather-driven hourly factor when building the hourly forecast
-profile; it never changes the predicted daily total.
+profile; it never changes the predicted daily total. When a day has only partial
+hourly temperatures, known hours keep their weather factor and unknown hours use
+the mean known-temperature weight; a row whose selected fit is not
+weather-sensitive uses a flat hourly base. Missing hourly temperatures therefore
+cannot inflate cold/evening hours or change the predicted daily total.
 
 Daily values are sanitised before fitting: non-positive or non-finite changes,
 rows without a temperature (for weather-dependent items) and outliers beyond a
@@ -1010,7 +1014,7 @@ Features:
   table of each Home item's forecast, actual and signed difference with a
   status badge, a totals row and a summary naming every item that missed the
   forecast;
-- a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
+- a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
 - tomorrow and next-7-day headline pills;
 - per-item 7-day totals with fit quality (`R²` for weather-fitted items,
   `usage mean` for items not marked weather dependent, `flat mean` otherwise);

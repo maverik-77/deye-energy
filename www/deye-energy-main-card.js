@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.2.9
+// Resource revision: v=0.8.3.00
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};

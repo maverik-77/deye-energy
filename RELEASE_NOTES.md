@@ -1,58 +1,52 @@
-# Deye Energy 0.8.2.9
+# Deye Energy 0.8.3.00
 
-Release date: 2026-12-18  
-Card resource revision: `v=0.8.2.9`  
+Release date: 2026-12-20  
+Card resource revision: `v=0.8.3.00`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-This release polishes the 7-day Forecast chart and makes hover interaction cheaper.
-It also finishes the Weather slope tab work from 0.8.2.6/0.8.2.7 by moving that tab
-to the end of the Inverter configuration tab strip and replacing the whole-card
-rerender on graph hover with an in-place overlay. The previous release's Today
-detail fix remains included.
+This release corrects the 7-day forecast hourly distribution and Today's
+remaining-day forecast, and fixes Forecast chart day click/hover hit areas.
 
-## Changed
+## Fixed
 
-- **Forecast bars:** each day's stacked device segments now share one rounded clip
-  with a subtle top highlight, instead of each segment being an independently
-  rounded pill. Bars are slightly wider and numeric forecast-table headers are
-  right-aligned.
-- **Forecast line and axes:** the temperature line uses a thinner stroke (`1.3`),
-  legend lines are thinner, and the X/Y axis and temperature-axis labels are smaller.
-- **Weather slope tab:** moved after Graph config as the last top-level Inverter
-  configuration tab. Graph axis labels are smaller and the history temperature
-  sensor input is wider.
-- **Weather slope hover:** hovering the graph now updates an in-place overlay
-  instead of rerendering the whole card; leaving the graph clears the overlay.
+- **Hourly distribution:** an item whose selected fit is not weather-sensitive
+  now spreads the daily forecast evenly across the 24 hours (a learned
+  time-of-use shape may still shape it). For weather-sensitive items, hours with
+  no forecast temperature use the mean of the known-temperature weights instead
+  of a flat `1.0`. Partial hourly temperature coverage can no longer inflate
+  particular hours or change the daily total.
+- **Today's remaining and re-forecasted total:** `forecast_remaining` is the sum
+  of the remaining hours of the corrected hourly profile, with no intraday
+  actual-vs-expected pace multiplier. The re-forecasted (`blended`) total is
+  `actual_so_far + forecast_remaining`, per device and in total.
+- **Forecast chart interaction:** day click/hover hit areas are rendered above
+  the bars and labels with explicit pointer events, and the cursor overlay is
+  `pointer-events: none`, so hovering or clicking a forecast day reliably opens
+  its 24-hour profile.
 
-## Performance
+## Included from 0.8.2.9
 
-- **Forecast day profile:** hovering a chart day no longer rebuilds the 24-hour
-  profile SVG on every pointer move. It is rebuilt only when the hovered day
-  changes, and not while a day is pinned. The crosshair, tooltip and cursor still
-  follow the pointer.
-
-## Included from 0.8.2.7
-
-- The 7-day forecast sensor exposes `today_detail` (plus `today`, `tomorrow` and
-  `calc_mode`) so the Forecast card can show actual usage so far, remaining-day
-  forecast and projected (blended) total, with the Today detail overlay.
+- Pure-Python forecast AI layer (backtested champion-challenger models,
+  weather-provider weighting/blending, conformal P10/P90 intervals, hierarchical
+  total reconciliation and adaptive bias).
+- Forecast model/confidence metadata on the payload/sensor and in the Forecast
+  card, with `AGENTS.md` for repo/agent guidance.
 
 ## Tests / docs
 
-- Forecast card tests for the rounded bar clip, reduced line width and axis fonts,
-  and the no-rebuild-on-pointer-move behavior.
-- Inverter configuration tests for the top-level tab order and the in-place slope
-  hover overlay.
+- Regression coverage for flat hourly profiles when temperatures are missing,
+  top-layer day hit areas/pointer events, and the actual + remaining Today
+  total.
 - Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md` and `CHANGELOG.md`.
-- Release notes now cover the current release only; the obsolete release-note
-  file and its dedicated tests were removed.
 
 ## Upgrade notes
 
-- **Restart Home Assistant** after installing/syncing this version (Python/custom-integration change).
-- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load updated Lovelace resources (`?v=0.8.2.9`).
+- **Restart Home Assistant** after installing/syncing this version (Python and
+  custom-integration changes).
+- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the updated
+  Lovelace resource (`?v=0.8.3.00`).
 
 ## Notes
 

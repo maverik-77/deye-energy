@@ -1,6 +1,6 @@
-## Deye Energy 0.8.2.9 — installation and upgrade
+## Deye Energy 0.8.3.00 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.2.9.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.00.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.2.9
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.00
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.2.9`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.00`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,9 +74,9 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.2.9`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.00`.
 
-**0.8.2.9 behavior update — forecast AI accuracy/confidence.** The 7-day forecast now uses a pure-Python backtested champion-challenger model (HDD baseline vs ensemble) for weather-dependent items, blends/weights provider temperatures, adds conformal P10/P90 confidence, reconciles daily/weekly totals, and nowcasts remaining-today usage from actual-vs-expected pace. Forecast sensors/cards expose model/confidence metadata. Release notes now cover the current release only — `CHANGELOG.md` remains the full history.
+**0.8.3.00 behavior update — corrected hourly distribution and remaining-day forecast.** Non-weather-sensitive forecast items now spread the daily total evenly across hours (learned time-of-use may still shape it), and weather-sensitive items fill missing hourly temperatures with the mean known-temperature weight, so partial provider temperature coverage no longer inflates particular hours. Today's `forecast_remaining` is the sum of the remaining-hours hourly profile with no intraday pace multiplier, and the re-forecasted (`blended`) total is actual usage so far + remaining. The Forecast chart's day click/hover hit areas now sit above the chart layers with explicit pointer events. The previous release added the pure-Python AI layer (backtested champion-challenger models, provider weighting/blending, conformal P10/P90 confidence, total reconciliation) and model/confidence metadata. Release notes cover the current release only — `CHANGELOG.md` remains the full history.
 
 **0.8.2.7 behavior update — Today actual + remaining forecast UI (fix).**
 The 7-day forecast sensor now publishes `today_detail` attributes used by the Forecast card. The Today pill shows actual usage so far (primary), plus remaining-day forecast and projected/blended total. Click Today for the detail overlay (actual so far, remaining, full-day forecast, blended per device). After upgrading, restart Home Assistant and hard-refresh the browser.

@@ -4,6 +4,35 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.00] - 2026-12-20
+
+### Fixed
+- **Forecast hourly distribution.** Non-weather-sensitive items now use a flat
+  hourly base (learned time-of-use may still shape it), and weather-sensitive
+  items fill missing hourly temperatures with the mean of known-temperature
+  weights. Partial provider temperature coverage no longer inflates specific
+  hours or changes the daily total.
+- **Today's remaining forecast and re-forecasted total.**
+  `today_detail.forecast_remaining` is now the sum of the remaining hours in the
+  hourly profile, with no intraday actual-vs-expected pace multiplier.
+  `today_detail.blended` is `actual_so_far + forecast_remaining` per device and
+  in total.
+- **Forecast chart day click/hover.** Day hit areas are rendered in a top SVG
+  layer with explicit pointer events, and the crosshair overlay cannot swallow
+  pointer input.
+
+### Changed
+- Bumped the Deye Energy integration/card resource version to **0.8.3.00**.
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md` and release notes.
+
+### Tests
+- Added regression coverage for flat hourly profiles with missing temperatures,
+  top-layer day hit areas/pointer events, and the actual + remaining today total.
+
+### Notes
+- Synced the updated integration files to the installed integration. No Home
+  Assistant restart/reload was performed.
+
 ## [0.8.2.9] - 2026-12-20
 
 ### Added

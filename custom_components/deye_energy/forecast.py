@@ -301,20 +301,29 @@ def hourly_usage_profile(
     if not temps:
         return []
 
-    weights: list[float] = []
+    weights: list[float | None] = []
+    known_weights: list[float] = []
     for temp in temps:
-        if temp is None:
-            weights.append(1.0)
-            continue
-        if fit.weather_sensitive:
+        if fit.weather_sensitive and temp is not None:
             eff = weather_slope_energy(temp, table, base=base)
             if eff is None:
                 eff = heating_degree_days(temp, base)
             raw_kwh = fit.intercept + fit.slope * max(0.0, float(eff))
+            w = max(0.05, float(raw_kwh))
+            weights.append(w)
+            known_weights.append(w)
+        elif fit.weather_sensitive and temp is None:
+            # Unknown temperature: fill with the mean of known-temp weights so
+            # partial forecast temperature coverage does not skew distribution.
+            weights.append(None)
         else:
-            raw_kwh = fit.intercept
-        # weight by modelled demand (clamped small positive so distribution exists)
-        weights.append(max(0.05, float(raw_kwh)))
+            # Not weather-sensitive: flat baseline (time_of_use may shape it later).
+            w = 1.0
+            weights.append(w)
+            known_weights.append(w)
+    if any(w is None for w in weights):
+        fallback = (sum(known_weights) / len(known_weights)) if known_weights else 1.0
+        weights = [fallback if w is None else w for w in weights]
 
     if time_of_use is not None and len(time_of_use) >= len(weights):
         mean_weight = sum(weights) / len(weights) or 1.0
