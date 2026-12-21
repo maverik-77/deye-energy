@@ -4,6 +4,24 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.02] - 2026-12-21
+
+### Added
+- **Forecast card hourly detail.** The main chart draws one OpenMeteo hourly
+  temperature curve per forecast day, and a new 7×24 grid shows forecast kWh per
+  hour with temperature in each cell's tooltip. Hovering the chart reports the
+  hovered hour's temperature and the day's hourly temperature range.
+
+### Changed
+- Bumped the Deye Energy integration/card resource version to **0.8.3.02** so
+  browsers fetch the updated card instead of the cached 0.8.3.01 module.
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md` and the release notes.
+
+### Fixed
+- The forecast chart's accessible label now describes the hourly temperature
+  curve as well as the daily mean markers.
+
 ## [0.8.3.01] - 2026-12-21
 
 ### Fixed

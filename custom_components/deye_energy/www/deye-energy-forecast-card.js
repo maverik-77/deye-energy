@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.01
+// Resource revision: v=0.8.3.02
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -20,8 +20,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     this._hass = null;
     this._config = {};
     this._lastSig = "";
-    this._selectedDayIndex = null;
-    this._hoverDayIndex = null;
   }
 
   static getStubConfig() {
@@ -41,8 +39,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   disconnectedCallback() {
     this._lastSig = "";
     this._chartModel = null;
-    this._selectedDayIndex = null;
-    this._hoverDayIndex = null;
   }
 
   set hass(hass) {
@@ -636,7 +632,14 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       tempActual: null,
       devices: (row && row.devices) || {},
       hourly: Array.isArray(row && row.hourly) ? row.hourly : [],
-      hourlyTemps: Array.isArray(row && row.hourly_temps_c) ? row.hourly_temps_c : [],
+      hourlyTemps: Array.isArray(row && row.hourly_temps_c)
+        ? row.hourly_temps_c.map((value) => {
+            const number = Number(value);
+            return value === null || value === undefined || value === "" || !Number.isFinite(number)
+              ? null
+              : number;
+          })
+        : [],
       calcMode: String(row && row.calc_mode ? row.calc_mode : ""),
       actual: false,
     }));
@@ -689,8 +692,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       grid += `<text x="${padL - 8}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="8">${value.toFixed(1)}</text>`;
     }
 
+    const hasHourlyTemps = rows.some((row) => !row.actual && row.hourlyTemps.length > 0);
     const temps = rows
-      .flatMap((row) => [row.tempForecast, row.tempActual])
+      .flatMap((row) => [row.tempForecast, row.tempActual, ...row.hourlyTemps])
       .filter((value) => value !== null);
     const minT = temps.length ? Math.min(...temps) : 0;
     const maxT = temps.length ? Math.max(...temps) : 1;
@@ -709,7 +713,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     let bars = "";
     let barDefs = "";
     let labels = "";
-    let hitAreas = "";
     const clipSeq = this._chartClipSeq = (this._chartClipSeq || 0) + 1;
     rows.forEach((row, index) => {
       const x = padL + slot * index + (slot - barW) / 2;
@@ -741,39 +744,65 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" class="fc-axis${row.actual ? " fc-axis-actual" : ""}">${this._esc(row.weekday)}</text>`;
       const stamp = row.date.slice(5).replace("-", "/");
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" class="fc-axis-stamp">${this._esc(stamp)}</text>`;
-      // Clickable hit area for 24h profile (forecast days only). Drawn in a top
-      // layer so labels/bars never block hover/click.
-      if (!row.actual) {
-        hitAreas += `<rect class="fc-hit-area" data-fc-day-index="${index}" x="${(padL + slot * index).toFixed(2)}" y="${padT.toFixed(2)}" width="${slot.toFixed(2)}" height="${(plotH + padB).toFixed(2)}"/>`;
-      }
     });
 
     let tempMarkup = "";
     if (temps.length) {
-      // Forecast mean temperature (amber): solid line over the forecast days,
-      // and a hollow marker on yesterday when a forecast existed for that day.
-      let segment = [];
-      const flush = () => {
-        if (segment.length > 1) {
-          tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
-        }
-        segment = [];
-      };
+      // Hourly forecast temperatures (amber): one polyline per day, drawn
+      // across that day's bar slot so the OpenMeteo hourly curve is visible.
+      // Gaps such as today's already-elapsed hours split the line instead of
+      // inventing a value. Older payloads keep the daily-mean line.
+      if (hasHourlyTemps) {
+        rows.forEach((row, index) => {
+          if (row.actual || !row.hourlyTemps.length) return;
+          let points = [];
+          const flushHourly = () => {
+            if (points.length > 1) {
+              tempMarkup += `<polyline points="${points.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>`;
+            }
+            points = [];
+          };
+          row.hourlyTemps.forEach((value, hour) => {
+            if (value === null || hour > 23) {
+              flushHourly();
+              return;
+            }
+            const cx = padL + slot * index + slot * (hour + 0.5) / 24;
+            const cy = yTemp(value);
+            points.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
+          });
+          flushHourly();
+        });
+      } else {
+        let segment = [];
+        const flush = () => {
+          if (segment.length > 1) {
+            tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+          }
+          segment = [];
+        };
+        rows.forEach((row, index) => {
+          if (row.tempForecast === null) {
+            flush();
+            return;
+          }
+          const cx = padL + slot * index + slot / 2;
+          const cy = yTemp(row.tempForecast);
+          if (!row.actual) segment.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
+          else flush();
+        });
+        flush();
+      }
+      // Daily mean markers remain as a reference for the legend and tooltip.
       rows.forEach((row, index) => {
-        if (row.tempForecast === null) {
-          flush();
-          return;
-        }
+        if (row.tempForecast === null) return;
         const cx = padL + slot * index + slot / 2;
         const cy = yTemp(row.tempForecast);
-        if (!row.actual) segment.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
-        else flush();
         const fill = row.actual ? "#06131c" : "#ffd9a0";
         const stroke = row.actual ? "#ffd9a0" : "#06131c";
         const sw = row.actual ? 1.6 : 1.2;
         tempMarkup += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="3.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
       });
-      flush();
 
       // Measured actual mean temperature (cyan): yesterday only, when the probe
       // recorded a value for that day.
@@ -815,6 +844,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         total: row.total,
         tempForecast: row.tempForecast,
         tempActual: row.tempActual,
+        hourlyTemps: row.hourlyTemps,
         actual: row.actual,
         values: devices.map((device) => {
           const key = String(device && device.key ? device.key : "");
@@ -832,13 +862,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
     return `
       <div class="fc-chartbox">
-        <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage and the daily mean temperature" style="pointer-events:auto">
+        <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage, the hourly forecast temperature curve and daily mean temperature markers" style="pointer-events:auto">
           <defs>${barDefs}</defs>
           ${grid}
           ${bars}
           ${tempMarkup}
           ${labels}
-          ${hitAreas}
           <g class="fc-cursor" style="display:none" aria-hidden="true" pointer-events="none">
             <rect class="fc-cursor-col" x="${padL}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}" pointer-events="none"></rect>
             <line class="fc-cursor-line" x1="0" y1="${padT}" x2="0" y2="${baseY}" pointer-events="none"></line>
@@ -919,25 +948,11 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const cursor = svg && svg.querySelector ? svg.querySelector(".fc-cursor") : null;
     if (!box || !svg || !tip || !cursor || typeof svg.addEventListener !== "function") return;
     const show = (event) => this._hoverChart(event, box, svg, tip, cursor);
-    const hide = () => { this._hideChart(tip, cursor); this._hoverDayIndex = null; this._renderDayProfile(); };
-    const click = (event) => {
-      const model = this._chartModel;
-      if (!model || !model.rows.length) return;
-      const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
-      if (!rect || !rect.width) return;
-      const xView = ((event.clientX - rect.left) / rect.width) * model.width;
-      let index = Math.floor((xView - model.padL) / model.slot);
-      index = Math.max(0, Math.min(model.rows.length - 1, index));
-      const row = model.rows[index];
-      if (!row || row.actual) return;
-      this._selectedDayIndex = (this._selectedDayIndex === index) ? null : index;
-      this._renderDayProfile();
-    };
+    const hide = () => { this._hideChart(tip, cursor); };
     svg.addEventListener("pointermove", show);
     svg.addEventListener("pointerdown", show);
     svg.addEventListener("pointerleave", hide);
     svg.addEventListener("pointercancel", hide);
-    svg.addEventListener("click", click);
   }
 
   _hoverChart(event, box, svg, tip, cursor) {
@@ -950,12 +965,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     index = Math.max(0, Math.min(model.rows.length - 1, index));
     const row = model.rows[index];
     const centre = model.padL + model.slot * index + model.slot / 2;
-    if (this._hoverDayIndex !== index) {
-      this._hoverDayIndex = index;
-      // The day profile is a 24-hour SVG: rebuild it only when the hovered
-      // day changes, and never while a day is pinned (the pin always wins).
-      if (!Number.isFinite(this._selectedDayIndex)) this._renderDayProfile();
-    }
 
     const column = cursor.querySelector(".fc-cursor-col");
     if (column) {
@@ -969,7 +978,22 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     }
     const dot = cursor.querySelector(".fc-cursor-dot");
     const tempText = cursor.querySelector(".fc-cursor-temp");
-    const tempValue = row.tempActual !== null ? row.tempActual : row.tempForecast;
+    const hourlyTemps = row.hourlyTemps || [];
+    const hourlyValues = hourlyTemps.filter((value) => value !== null);
+    const hoverHour = Math.max(
+      0,
+      Math.min(23, Math.floor((xView - model.padL - model.slot * index) / (model.slot / 24)))
+    );
+    let hourlyValue = null;
+    for (let offset = 0; offset < 24 && hourlyValue === null; offset += 1) {
+      const forward = hourlyTemps[hoverHour + offset];
+      const backward = offset === 0 ? undefined : hourlyTemps[hoverHour - offset];
+      if (forward !== undefined && forward !== null) hourlyValue = forward;
+      else if (backward !== undefined && backward !== null) hourlyValue = backward;
+    }
+    const tempValue = hourlyValue !== null
+      ? hourlyValue
+      : (row.tempActual !== null ? row.tempActual : row.tempForecast);
     if (tempValue === null) {
       if (dot) dot.style.display = "none";
       if (tempText) tempText.style.display = "none";
@@ -985,6 +1009,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         tempText.setAttribute("x", labelX.toFixed(2));
         tempText.setAttribute("y", Math.max(model.padT + 10, cy - 10).toFixed(2));
         const parts = [];
+        if (hourlyValue !== null) {
+          parts.push(`${String(hoverHour).padStart(2, "0")}:00 ${hourlyValue.toFixed(1)} °C`);
+        }
         if (row.tempActual !== null) parts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
         if (row.tempForecast !== null) {
           parts.push(`${row.tempActual !== null ? "Forecast" : "Mean"} ${row.tempForecast.toFixed(1)} °C`);
@@ -1007,6 +1034,11 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       })
       .join("");
     const tempParts = [];
+    if (hourlyValues.length) {
+      tempParts.push(
+        `Hourly ${Math.min(...hourlyValues).toFixed(1)}–${Math.max(...hourlyValues).toFixed(1)} °C`
+      );
+    }
     if (row.tempActual !== null) tempParts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
     if (row.tempForecast !== null) {
       tempParts.push(
@@ -1043,6 +1075,65 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       tip.innerHTML = "";
     }
     if (cursor) cursor.style.display = "none";
+  }
+
+  _heatmap(payload) {
+    const days = (payload.daily || []).filter(
+      (row) => row && Array.isArray(row.hourly) && row.hourly.length > 0
+    );
+    if (!days.length) {
+      return `<div class="fc-heat">
+          <div class="fc-heat-head"><div class="fc-heat-title">Hourly kWh by day</div></div>
+          <div class="fc-heat-empty">Hourly detail is not available for these days yet.</div>
+        </div>`;
+    }
+    let maxKwh = 0;
+    days.forEach((row) => row.hourly.forEach((cell) => {
+      const value = Number(cell && cell.kwh);
+      if (Number.isFinite(value) && value > maxKwh) maxKwh = value;
+    }));
+    if (maxKwh <= 0) maxKwh = 1;
+    const todayIso = this._todayIso();
+    let header = `<div class="fc-heat-cell fc-heat-corner">Day</div>`;
+    for (let hour = 0; hour < 24; hour += 1) {
+      header += `<div class="fc-heat-cell fc-heat-hour">${hour % 3 === 0 ? String(hour).padStart(2, "0") : ""}</div>`;
+    }
+    const body = days.map((row) => {
+      const byHour = {};
+      row.hourly.forEach((cell) => {
+        const hour = Number(cell && cell.hour);
+        if (Number.isInteger(hour) && hour >= 0 && hour <= 23) byHour[hour] = cell;
+      });
+      const date = String(row.date || "");
+      const stamp = date.slice(5).replace("-", "/");
+      const dayLabel = `${String(row.weekday || "")}${stamp ? ` ${stamp}` : ""}`.trim();
+      let cells = `<div class="fc-heat-cell fc-heat-day${date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(dayLabel)}">${this._esc(dayLabel)}</div>`;
+      for (let hour = 0; hour < 24; hour += 1) {
+        const cell = byHour[hour];
+        const kwh = cell ? Number(cell.kwh) : NaN;
+        const hasValue = Number.isFinite(kwh) && kwh > 0;
+        const ratio = hasValue ? Math.max(0, Math.min(1, kwh / maxKwh)) : 0;
+        const alpha = hasValue ? (0.08 + 0.9 * ratio).toFixed(2) : "0.04";
+        const text = hasValue ? kwh.toFixed(1) : "·";
+        const rawTemp = cell ? cell.temp_c : null;
+        const temp = rawTemp !== null && rawTemp !== undefined && Number.isFinite(Number(rawTemp))
+          ? ` · ${Number(rawTemp).toFixed(1)} °C`
+          : "";
+        const kwhText = hasValue ? `${kwh.toFixed(2)} kWh` : "no forecast";
+        const title = `${dayLabel} · ${String(hour).padStart(2, "0")}:00 · ${kwhText}${temp}`;
+        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha})" title="${this._esc(title)}">${text}</div>`;
+      }
+      return cells;
+    }).join("");
+    return `
+      <div class="fc-heat">
+        <div class="fc-heat-head">
+          <div class="fc-heat-title">Hourly kWh by day</div>
+          <div class="fc-heat-scale"><i style="background:rgba(91,192,255,.1)"></i>low<i style="background:rgba(91,192,255,.95)"></i>high</div>
+        </div>
+        <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div></div>
+        <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · hover a cell for kWh and hourly temperature · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
+      </div>`;
   }
 
   _legend(payload) {
@@ -1095,130 +1186,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return `<div class="fc-footer">${this._esc(parts.join(" · "))}</div>`;
   }
 
-
-  _dayProfileRows() {
-    const model = this._chartModel;
-    if (!model || !model.rows) return [];
-    return model.rows;
-  }
-
-  _selectedOrHoverDay() {
-    const rows = this._dayProfileRows();
-    if (!rows.length) return null;
-    let idx = this._selectedDayIndex;
-    if (!Number.isFinite(idx)) idx = this._hoverDayIndex;
-    if (!Number.isFinite(idx)) {
-      // default to today or first forecast day
-      idx = rows.findIndex((r) => !r.actual && r.date === this._todayIso());
-      if (idx < 0) idx = rows.findIndex((r) => !r.actual);
-    }
-    if (!Number.isFinite(idx) || idx < 0 || idx >= rows.length) return null;
-    const row = rows[idx];
-    if (!row || row.actual) return null;
-    return { row, index: idx, pinned: this._selectedDayIndex === idx };
-  }
-
-  _renderDayProfile() {
-    const container = this.querySelector ? this.querySelector("#fc-day-profile") : null;
-    if (!container) return;
-    const sel = this._selectedOrHoverDay();
-    if (!sel) {
-      container.innerHTML = `<div class="fc-day-profile-empty">Hover a day to see 24-hour forecast. Click a day to pin its hourly profile.</div>`;
-      return;
-    }
-    const { row, pinned } = sel;
-    const hourly = Array.isArray(row.hourly) ? row.hourly : [];
-    const temps = Array.isArray(row.hourlyTemps) ? row.hourlyTemps : [];
-    const hasHourly = hourly.length > 0;
-    const titleDate = row.date ? row.date.slice(5).replace("-", "/") : "";
-    const modeLabel = row.calcMode === "hourly" ? "24-hour temperature-based" : "daily-mean estimate";
-    const pinLabel = pinned ? " (pinned — click day again to unpin)" : " (hover preview — click day to pin)";
-
-    if (!hasHourly) {
-      container.innerHTML = `
-        <div class="fc-day-profile-card">
-          <div class="fc-day-profile-head">
-            <div><span class="fc-day-profile-title">${this._esc(row.weekday)} ${this._esc(titleDate)}</span><span class="fc-day-profile-sub"> · ${this._esc(modeLabel)}${this._esc(pinLabel)}</span></div>
-            <div class="fc-day-profile-total">${this._fixed(row.total, 2)} kWh</div>
-          </div>
-          <div class="fc-day-profile-empty">No hourly temperature profile available for this day (daily mean used).</div>
-        </div>`;
-      return;
-    }
-
-    const width = 720;
-    const height = 180;
-    const padL = 42;
-    const padR = 42;
-    const padT = 18;
-    const padB = 30;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
-    const maxKwh = Math.max(0.001, ...hourly.map((h) => Number(h.kwh) || 0)) * 1.2;
-    const tempVals = hourly.map((h) => (h.temp_c === null || h.temp_c === undefined ? null : Number(h.temp_c))).filter((v) => v !== null && Number.isFinite(v));
-    const tMin = tempVals.length ? Math.min(...tempVals) : 0;
-    const tMax = tempVals.length ? Math.max(...tempVals) : 1;
-    const tSpan = Math.max(1, tMax - tMin);
-    const tLo = tMin - tSpan * 0.2;
-    const tHi = tMax + tSpan * 0.2;
-    const n = hourly.length;
-    const slot = plotW / Math.max(1, n);
-    const barW = Math.max(2, slot * 0.72);
-    const yKwh = (v) => padT + plotH * (1 - (Number(v) || 0) / maxKwh);
-    const yTemp = (v) => padT + plotH * (1 - (Number(v) - tLo) / (tHi - tLo));
-
-    let grid = "";
-    for (let i = 0; i <= 3; i += 1) {
-      const v = (maxKwh * i) / 3;
-      const y = yKwh(v);
-      grid += `<line x1="${padL}" y1="${y.toFixed(2)}" x2="${width - padR}" y2="${y.toFixed(2)}" stroke="rgba(158,184,200,.12)" stroke-dasharray="3 4"/>`;
-      grid += `<text x="${padL - 6}" y="${(y + 4).toFixed(2)}" text-anchor="end" fill="#9eb8c8" font-size="9">${v.toFixed(2)}</text>`;
-    }
-
-    let bars = "";
-    let tempPoints = [];
-    let xLabels = "";
-    hourly.forEach((h, i) => {
-      const kwh = Number(h.kwh) || 0;
-      const x = padL + slot * i + (slot - barW) / 2;
-      const y = yKwh(kwh);
-      const bh = Math.max(0, padT + plotH - y);
-      bars += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${bh.toFixed(2)}" rx="1.5" fill="#5bc0ff" fill-opacity="0.72"><title>${String(i).padStart(2,"0")}:00  ${kwh.toFixed(3)} kWh${h.temp_c!==null&&h.temp_c!==undefined?`  ${Number(h.temp_c).toFixed(1)}°C`:''}</title></rect>`;
-      if (h.temp_c !== null && h.temp_c !== undefined && Number.isFinite(Number(h.temp_c))) {
-        const cx = padL + slot * i + slot / 2;
-        tempPoints.push(`${cx.toFixed(2)},${yTemp(Number(h.temp_c)).toFixed(2)}`);
-      }
-      if (i % 3 === 0 || i === n - 1) {
-        xLabels += `<text x="${(padL + slot * i + slot / 2).toFixed(2)}" y="${(height - 6).toFixed(2)}" text-anchor="middle" fill="#9eb8c8" font-size="9">${String(i).padStart(2,"0")}:00</text>`;
-      }
-    });
-
-    const tempLine = tempPoints.length > 1 ? `<polyline points="${tempPoints.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` : "";
-    const tempDots = hourly.map((h, i) => {
-      if (h.temp_c === null || h.temp_c === undefined || !Number.isFinite(Number(h.temp_c))) return "";
-      const cx = padL + slot * i + slot / 2;
-      const cy = yTemp(Number(h.temp_c));
-      return `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="2.2" fill="#ffd9a0" stroke="#06131c" stroke-width="0.8"><title>${String(i).padStart(2,"0")}:00 ${Number(h.temp_c).toFixed(1)}°C</title></circle>`;
-    }).join("");
-
-    container.innerHTML = `
-      <div class="fc-day-profile-card">
-        <div class="fc-day-profile-head">
-          <div><span class="fc-day-profile-title">${this._esc(row.weekday)} ${this._esc(titleDate)}</span><span class="fc-day-profile-sub"> · 24-hour forecast (${this._esc(modeLabel)})${this._esc(pinLabel)}</span></div>
-          <div class="fc-day-profile-total">${this._fixed(row.total, 2)} kWh</div>
-        </div>
-        <div class="fc-day-profile-legend"><span class="fc-leg"><span class="fc-swatch" style="background:#5bc0ff"></span>Hourly usage (kWh)</span><span class="fc-leg"><span class="fc-swatch" style="background:#ffd9a0"></span>Temperature (°C)</span></div>
-        <svg class="fc-day-profile-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hourly forecast for ${this._esc(row.weekday)}">
-          ${grid}
-          ${bars}
-          ${tempLine}
-          ${tempDots}
-          ${xLabels}
-          <text x="${padL}" y="12" fill="#9eb8c8" font-size="9">kWh/h</text>
-          <text x="${width - padR}" y="12" text-anchor="end" fill="#ffd9a0" font-size="9">°C</text>
-        </svg>
-      </div>`;
-  }
   _render() {
     if (!this._hass) return;
     const payload = this._payload();
@@ -1228,6 +1195,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       generated: payload ? payload.generated_at : "",
       provider: payload ? payload.forecast_provider : "",
       daily: payload ? payload.daily.map((row) => `${row.date}:${row.total}:${row.p10_total || ""}:${row.p90_total || ""}`).join(",") : "",
+      hourly: payload ? payload.daily.map((row) => `${row.date}:${(row.hourly_temps_c || []).join(",")}:${(row.hourly || []).map((cell) => cell && cell.kwh).join(",")}`).join("|") : "",
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
       today: this._todayIso(),
@@ -1307,7 +1275,21 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-chart { margin-top: 14px; }
           .fc-chartbox { position: relative; }
           .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; pointer-events: auto; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
-          .fc-hit-area { fill: transparent; cursor: pointer; pointer-events: all; }
+
+          .fc-heat { margin-top: 14px; }
+          .fc-heat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+          .fc-heat-title { font-size: 12px; font-weight: 600; color: #cfe3f0; }
+          .fc-heat-scale { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6f8798; }
+          .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
+          .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
+          .fc-heat-grid { display: grid; grid-template-columns: 58px repeat(24, minmax(16px, 1fr)); gap: 2px; min-width: 560px; }
+          .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 8px; font-variant-numeric: tabular-nums; color: #eef7ff; }
+          .fc-heat-corner, .fc-heat-hour { background: transparent; color: #6f8798; }
+          .fc-heat-day { justify-content: flex-start; color: #9eb8c8; font-size: 9px; white-space: nowrap; }
+          .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
+          .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
+          .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
+
           .fc-value { fill: #eef7ff; font-size: 11px; font-weight: 600; }
           .fc-value-actual { fill: #9fe3a8; }
           .fc-axis { fill: #9eb8c8; font-size: 9px; }
@@ -1368,16 +1350,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-chip-value { color: #9eb8c8; }
           .fc-chip-yesterday { color: #9fe3a8; }
           .fc-chip-fit { color: #6f8798; }
-          .fc-day-profile { margin-top: 12px; }
-          .fc-day-profile-card { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.18); }
-          .fc-day-profile-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; flex-wrap:wrap; margin-bottom:8px; }
-          .fc-day-profile-title { font-size: 13px; font-weight: 700; color: #eef7ff; }
-          .fc-day-profile-sub { font-size: 11px; color: #9eb8c8; }
-          .fc-day-profile-total { font-size: 14px; font-weight: 700; color: #ffd9a0; }
-          .fc-day-profile-empty { font-size: 11px; color: #9eb8c8; padding: 8px 2px; }
-          .fc-day-profile-legend { display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:#9eb8c8; margin-bottom:6px; }
-          .fc-leg { display:flex; align-items:center; gap:6px; }
-          .fc-day-profile-svg { width:100%; height:auto; display:block; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 10px; border: 1px solid rgba(118,166,190,.12); }
           .fc-footer { margin-top: 12px; font-size: 11px; color: #6f8798; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
@@ -1390,7 +1362,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
               <div class="fc-title">${this._esc((this._config && this._config.title) || "Deye Energy Forecast")}</div>
-              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.forecast_provider || payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover/click a day for hourly usage.</div>
+              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.forecast_provider || payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover a day or an hourly cell for detail.</div>
               ${modelNote ? `<div class="fc-sub">${modelNote}</div>` : ""}
             </div>
           </div>
@@ -1402,7 +1374,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             ${this._pill("Next 7 days", payload.week_total, confNote || "sum of daily bars")}
           </div>
           <div class="fc-chart">${this._chart(payload)}</div>
-          <div class="fc-day-profile" id="fc-day-profile"></div>
+          ${this._heatmap(payload)}
           <div class="fc-legend">${this._legend(payload)}</div>
           ${errors}
           ${this._footer(payload)}

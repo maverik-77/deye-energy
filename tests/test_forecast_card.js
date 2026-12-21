@@ -29,7 +29,6 @@ function loadCardSource(src) {
         if (selector === ".fc-root") {
           return this._inner.includes("fc-root") ? {} : null;
         }
-        if (selector === "#fc-day-profile") return { innerHTML: "" };
         return null;
       }
       addEventListener(type, fn) { this._listeners.push({ type, fn }); }
@@ -244,15 +243,11 @@ check(svg.includes("<polyline"), "chart must connect temperature markers");
 check(svg.includes('<g class="fc-cursor"'), "chart must provide a hover crosshair");
 check(
   svg.includes('pointer-events:auto'),
-  "chart svg must opt into pointer events so day click/hover works in HA shadow DOM"
+  "chart svg must opt into pointer events so day hover works in HA shadow DOM"
 );
 check(
-  (svg.match(/class="fc-hit-area" data-fc-day-index=/g) || []).length === 7,
-  "each forecast day must have a hit area"
-);
-check(
-  svg.indexOf('class="fc-hit-area"') > svg.indexOf('class="fc-axis-stamp"'),
-  "day hit areas must sit above labels/bars"
+  !(svg.match(/class="fc-hit-area" data-fc-day-index=/g) || []).length,
+  "the chart must no longer emit click-to-pin hit areas"
 );
 check(
   svg.includes('<g class="fc-cursor" style="display:none" aria-hidden="true" pointer-events="none">'),
@@ -312,9 +307,9 @@ check(
 // Missing temperature breaks the line instead of inventing a value.
 check(svg.includes("polyline"), "temperature polyline must still render around the gap");
 
-// --- Hover performance -----------------------------------------------------
-// The 24-hour day profile is an SVG with a bar/dot per hour. Rebuilding it on
-// every pointer move is wasteful; it only changes when the hovered day changes.
+// --- Hover -------------------------------------------------------------------
+// The day-profile panel is gone; hovering the chart only moves the crosshair and
+// fills the tooltip, so there is no per-day rebuild to guard against any more.
 card._chart(payload);
 const hoverRect = () => ({ left: 0, top: 0, width: 720, height: 300 });
 const hoverBox = { getBoundingClientRect: hoverRect };
@@ -322,30 +317,16 @@ const hoverSvg = { getBoundingClientRect: hoverRect, querySelector: () => null }
 const hoverTip = { style: {}, innerHTML: "", offsetWidth: 0, offsetHeight: 0 };
 const hoverNode = () => ({ style: {}, setAttribute() {}, textContent: "" });
 const hoverCursor = { style: {}, querySelector: () => hoverNode() };
-let profileRenders = 0;
-const baseQuerySelector = card.querySelector.bind(card);
-card.querySelector = (selector) => {
-  if (selector === "#fc-day-profile") {
-    profileRenders += 1;
-    return { innerHTML: "" };
-  }
-  return baseQuerySelector(selector);
-};
 const dayX = (index) => card._chartModel.padL + card._chartModel.slot * index + card._chartModel.slot / 2;
 const hoverAt = (index, y) => card._hoverChart(
   { clientX: dayX(index) + 1, clientY: y }, hoverBox, hoverSvg, hoverTip, hoverCursor
 );
 hoverAt(1, 100);
-check(profileRenders === 1, "first hover renders the day profile once");
-hoverAt(1, 110);
-check(profileRenders === 1, "pointer moves within a day must not rebuild the 24-hour profile");
+check(hoverTip.innerHTML.includes("fc-tip-head"), "hovering a day fills the chart tooltip");
+check(card._selectedDayIndex === undefined, "the pinned-day state must be gone with the day profile panel");
 hoverAt(2, 100);
-check(profileRenders === 2, "moving to another day rebuilds the profile once");
-card._selectedDayIndex = 2;
-hoverAt(3, 100);
-check(profileRenders === 2, "hovering while a day is pinned must not rebuild the profile");
-card._selectedDayIndex = null;
-card.querySelector = baseQuerySelector;
+hoverAt(1, 100);
+check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following the hovered day");
 
 // --- Legend ---------------------------------------------------------------
 const legend = card._legend(payload);

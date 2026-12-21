@@ -1,41 +1,41 @@
-# Deye Energy 0.8.3.01
+# Deye Energy 0.8.3.02
 
 Release date: 2026-12-21  
-Card resource revision: `v=0.8.3.01`  
+Card resource revision: `v=0.8.3.02`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Documentation and polish release: the Graphs card now filters sentinel
-temperatures reported by the Sunsynk/Deye multi bridge, a new
-`docs/ARCHITECTURE.md` describes the codebase, and all version references are
-swept to 0.8.3.01. The forecast corrections from 0.8.3.00 are unchanged.
+Forecast card release: the chart now plots the OpenMeteo hourly temperature
+curve for each of the seven days, and a new 7×24 grid exposes the hourly kWh
+forecast with per-hour temperature on hover. The resource revision is swept to
+0.8.3.02 so browsers reload the updated module instead of a cached copy.
 
-## Fixed
+## Added
 
-- **Graphs card sentinel temperatures:** the Sunsynk/Deye multi add-on bridge
-  reports sentinel temperatures (e.g. `-50.025 °C`, `-100 °C`) when a probe is
-  absent. Graph series with the `°C` unit now drop implausible values (outside
-  `-40…95 °C`), so a missing probe no longer skews the temperature axis or the
-  chart shape.
+- **Hourly temperature polyline:** one amber curve per forecast day, drawn across
+  that day's chart slot from the 24 OpenMeteo hourly temperatures. Missing hours
+  (for example already-elapsed hours today) break the line instead of being
+  invented. Daily mean markers remain as a reference.
+- **Hourly kWh heatmap:** a 7×24 grid below the chart, colour-scaled by kWh with
+  a kWh and °C tooltip per cell. Today's row is outlined.
+- **Hourly hover detail:** the crosshair labels the hovered hour's temperature;
+  the tooltip includes the day's hourly temperature range.
 
 ## Changed
 
-- Bumped the Deye Energy integration/card resource version to **0.8.3.01**.
-- Added `docs/ARCHITECTURE.md` (module map, data flow, card/backend split).
-- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md` and
-  `CHANGELOG.md`; refreshed the stale hardcoded version string in the main
-  card's diagnostics footer.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.02**.
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md` and `CHANGELOG.md`.
+- The forecast chart's accessible label now names the hourly temperature curve.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version (Python and
-  custom-integration changes).
-- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the updated
-  Lovelace resource (`?v=0.8.3.01`).
+  custom-integration changes, including the new resource revision).
+- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new Lovelace
+  resource (`?v=0.8.3.02`).
 
 ## Notes
 
 - `CHANGELOG.md` remains the full release history.
-- An empty "New section" card was removed from the live `deye_comprehensive`
-  dashboard; that change lives in the dashboard, not in this repository.
