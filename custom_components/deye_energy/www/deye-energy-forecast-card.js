@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.02
+// Resource revision: v=0.8.3.03
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -74,14 +74,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const devices = Array.isArray(attrs.devices) ? attrs.devices : [];
     const yesterday =
       attrs.yesterday && typeof attrs.yesterday === "object" ? attrs.yesterday : null;
-    const model = attrs.model && typeof attrs.model === "object" ? attrs.model : null;
     return {
       status: String(attrs.status || "unavailable"),
-      generated_at: attrs.generated_at || "",
-      weather_entity: attrs.weather_entity || "",
-      forecast_provider: attrs.forecast_provider || attrs.weather_entity || "",
-      temperature_entity: attrs.temperature_entity || "",
-      fit_days: attrs.fit_days,
       daily,
       devices,
       totals: attrs.totals || {},
@@ -97,7 +91,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       week_p10_kwh: Number.isFinite(Number(attrs.week_p10_kwh)) ? Number(attrs.week_p10_kwh) : null,
       week_p90_kwh: Number.isFinite(Number(attrs.week_p90_kwh)) ? Number(attrs.week_p90_kwh) : null,
       confidence: attrs.confidence || "",
-      model,
       today_total: this._number(ids.today),
       tomorrow_total: this._number(ids.tomorrow),
       errors: Array.isArray(attrs.errors) ? attrs.errors : [],
@@ -1094,9 +1087,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     }));
     if (maxKwh <= 0) maxKwh = 1;
     const todayIso = this._todayIso();
-    let header = `<div class="fc-heat-cell fc-heat-corner">Day</div>`;
+    let header = `<div class="fc-heat-cell fc-heat-corner">Day</div><div class="fc-heat-cell fc-heat-total-head">Total</div>`;
     for (let hour = 0; hour < 24; hour += 1) {
-      header += `<div class="fc-heat-cell fc-heat-hour">${hour % 3 === 0 ? String(hour).padStart(2, "0") : ""}</div>`;
+      header += `<div class="fc-heat-cell fc-heat-hour">${String(hour).padStart(2, "0")}</div>`;
     }
     const body = days.map((row) => {
       const byHour = {};
@@ -1107,7 +1100,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const date = String(row.date || "");
       const stamp = date.slice(5).replace("-", "/");
       const dayLabel = `${String(row.weekday || "")}${stamp ? ` ${stamp}` : ""}`.trim();
-      let cells = `<div class="fc-heat-cell fc-heat-day${date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(dayLabel)}">${this._esc(dayLabel)}</div>`;
+      const dayTotal = Number.isFinite(Number(row.total)) && Number(row.total) > 0
+        ? Number(row.total)
+        : row.hourly.reduce((sum, cell) => sum + (Number.isFinite(Number(cell && cell.kwh)) ? Number(cell.kwh) : 0), 0);
+      let cells = `<div class="fc-heat-cell fc-heat-day${date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(dayLabel)}">${this._esc(dayLabel)}</div><div class="fc-heat-cell fc-heat-total" title="${this._esc(dayLabel)} · forecast total ${dayTotal.toFixed(2)} kWh">${dayTotal.toFixed(2)}</div>`;
       for (let hour = 0; hour < 24; hour += 1) {
         const cell = byHour[hour];
         const kwh = cell ? Number(cell.kwh) : NaN;
@@ -1173,34 +1169,18 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       .join("");
   }
 
-  _footer(payload) {
-    const parts = [];
-    if (payload.fit_days) parts.push(`${payload.fit_days}-day fit`);
-    if (payload.weather_entity) parts.push(payload.weather_entity);
-    if (payload.temperature_entity) parts.push(`probe ${payload.temperature_entity}`);
-    if (payload.generated_at) {
-      const stamp = new Date(payload.generated_at);
-      if (!Number.isNaN(stamp.getTime())) parts.push(`Updated ${stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
-    }
-    if (!parts.length) return "";
-    return `<div class="fc-footer">${this._esc(parts.join(" · "))}</div>`;
-  }
-
   _render() {
     if (!this._hass) return;
     const payload = this._payload();
     const signature = JSON.stringify({
       title: this._config && this._config.title ? this._config.title : "",
       status: payload ? payload.status : "missing",
-      generated: payload ? payload.generated_at : "",
-      provider: payload ? payload.forecast_provider : "",
       daily: payload ? payload.daily.map((row) => `${row.date}:${row.total}:${row.p10_total || ""}:${row.p90_total || ""}`).join(",") : "",
       hourly: payload ? payload.daily.map((row) => `${row.date}:${(row.hourly_temps_c || []).join(",")}:${(row.hourly || []).map((cell) => cell && cell.kwh).join(",")}`).join("|") : "",
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
       today: this._todayIso(),
       confidence: payload ? `${payload.week_p10_kwh}|${payload.week_p90_kwh}|${payload.confidence || ""}` : "",
-      model: payload && payload.model ? JSON.stringify(payload.model) : "",
     });
     if (signature === this._lastSig && this.querySelector(".fc-root")) return;
     this._lastSig = signature;
@@ -1242,19 +1222,11 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const confNote = (Number.isFinite(payload.week_p10_kwh) && Number.isFinite(payload.week_p90_kwh))
       ? `P10–P90 ${this._fixed(payload.week_p10_kwh, 1)}–${this._fixed(payload.week_p90_kwh, 1)} kWh${confidence ? ` · ${confidence} confidence` : ""}`
       : "";
-    const model = payload.model || {};
-    const modelItems = Array.isArray(model.items) ? model.items : [];
-    const aiItems = modelItems.filter((item) => String(item.model || "").includes("ensemble")).length;
-    const modelNote = model && model.version
-      ? `AI ${this._esc(model.version)}${aiItems ? ` · ${aiItems} item${aiItems === 1 ? "" : "s"} blended` : " · HDD baseline"}${model.reconciliation && model.reconciliation.scale ? ` · reconciled ×${this._fixed(model.reconciliation.scale, 3)}` : ""}`
-      : "";
-
     this.innerHTML = `
       <ha-card style="${this._cardStyle()}">
         <style>
           .fc-root { font-family: Roboto,Arial,sans-serif; font-size: 14px; color: #eef7ff; }
           .fc-title { font-size: 20px; font-weight: 700; color: #eef7ff; }
-          .fc-sub { color: #9eb8c8; font-size: 12px; margin-top: 4px; }
           .fc-banner { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: rgba(255,183,77,.12); border: 1px solid rgba(255,183,77,.35); color: #ffd9a0; font-size: 12px; }
           .fc-errors { margin-top: 8px; color: #9eb8c8; font-size: 11px; }
           .fc-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
@@ -1282,10 +1254,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-scale { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6f8798; }
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
-          .fc-heat-grid { display: grid; grid-template-columns: 58px repeat(24, minmax(16px, 1fr)); gap: 2px; min-width: 560px; }
+          .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 8px; font-variant-numeric: tabular-nums; color: #eef7ff; }
-          .fc-heat-corner, .fc-heat-hour { background: transparent; color: #6f8798; }
+          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.08); color: #eef7ff; font-size: 9px; font-weight: 700; }
+          .fc-heat-hour { border-bottom: 1px solid rgba(91,192,255,.35); }
           .fc-heat-day { justify-content: flex-start; color: #9eb8c8; font-size: 9px; white-space: nowrap; }
+          .fc-heat-total { background: rgba(91,192,255,.12); border: 1px solid rgba(91,192,255,.35); color: #eef7ff; font-size: 10px; font-weight: 700; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
           .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
           .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
@@ -1350,7 +1324,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-chip-value { color: #9eb8c8; }
           .fc-chip-yesterday { color: #9fe3a8; }
           .fc-chip-fit { color: #6f8798; }
-          .fc-footer { margin-top: 12px; font-size: 11px; color: #6f8798; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           @media (max-width: 520px) {
@@ -1362,8 +1335,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
               <div class="fc-title">${this._esc((this._config && this._config.title) || "Deye Energy Forecast")}</div>
-              <div class="fc-sub">Next 7 days · ${payload.devices.length} Home items · 24h hourly-temperature forecast · weather from ${this._esc(payload.forecast_provider || payload.weather_entity || "the weather forecast")}${payload.temperature_entity ? ` · history probe ${this._esc(payload.temperature_entity)}` : ""}. Hover a day or an hourly cell for detail.</div>
-              ${modelNote ? `<div class="fc-sub">${modelNote}</div>` : ""}
             </div>
           </div>
           ${banner}
@@ -1377,7 +1348,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           ${this._heatmap(payload)}
           <div class="fc-legend">${this._legend(payload)}</div>
           ${errors}
-          ${this._footer(payload)}
         </div>
       </ha-card>
       ${this._todayModal(payload)}

@@ -4,6 +4,22 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.03] - 2026-12-23
+
+### Changed
+- **Forecast card cleanup.** Removed the header subtitle ("Next 7 days …",
+  weather provider / history probe) and the AI model note, and the bottom
+  fit/weather footer, along with the code that fed them (`model`,
+  `generated_at`, `weather_entity`, `forecast_provider`, `temperature_entity`
+  and `fit_days` are no longer read into the card payload).
+- **Hourly kWh heatmap.** Added a daily-total column immediately after Day
+  (from `total`, falling back to the sum of the day's hourly kWh), and made
+  the day/time header more prominent with all 24 hours labelled.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.03** so
+  browsers fetch the updated card instead of the cached 0.8.3.02 module.
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md` and the release notes.
+
 ## [0.8.3.02] - 2026-12-21
 
 ### Added

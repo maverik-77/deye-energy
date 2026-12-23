@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.02 — installation and upgrade
+## Deye Energy 0.8.3.03 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.02.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.03.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -44,7 +44,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.02
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.03
       type: module
 ```
 
@@ -55,7 +55,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.02`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.03`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,9 +74,9 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.02`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.03`.
 
-**0.8.3.02 behavior update — hourly forecast detail in the card.** The Forecast chart now plots the OpenMeteo hourly temperature curve for each day instead of only daily-mean markers, and a 7×24 grid below the chart shows forecast kWh per hour with temperature in each cell's tooltip. Hovering the chart reports the hovered hour's temperature and the day's hourly range. The card resource revision moves to `v=0.8.3.02`; restart Home Assistant and hard-refresh the browser after upgrading.
+**0.8.3.03 behavior update — Forecast card cleanup.** The header subtitle (next 7 days / weather provider) and AI model note and the bottom fit/weather footer are removed from the Forecast card. The 7×24 hourly kWh heatmap gains a daily-total column immediately after Day, and its header is more prominent and shows all 24 hours. The hourly temperature curve, hourly hover detail, and per-hour kWh tooltips from 0.8.3.02 are unchanged. The card resource revision moves to `v=0.8.3.03`; restart Home Assistant and hard-refresh the browser after upgrading.
 
 **0.8.3.01 behavior update — corrected hourly distribution and remaining-day forecast.** Non-weather-sensitive forecast items now spread the daily total evenly across hours (learned time-of-use may still shape it), and weather-sensitive items fill missing hourly temperatures with the mean known-temperature weight, so partial provider temperature coverage no longer inflates particular hours. Today's `forecast_remaining` is the sum of the remaining-hours hourly profile with no intraday pace multiplier, and the re-forecasted (`blended`) total is actual usage so far + remaining. The Forecast chart's day click/hover hit areas now sit above the chart layers with explicit pointer events. The previous release added the pure-Python AI layer (backtested champion-challenger models, provider weighting/blending, conformal P10/P90 confidence, total reconciliation) and model/confidence metadata. Release notes cover the current release only — `CHANGELOG.md` remains the full history.
 

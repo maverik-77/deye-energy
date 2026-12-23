@@ -228,6 +228,15 @@ check(
   "payload yesterday hindcast total"
 );
 check(payload.errors.length === 0, "payload errors");
+check(
+  payload.weather_entity === undefined
+    && payload.temperature_entity === undefined
+    && payload.fit_days === undefined
+    && payload.generated_at === undefined
+    && payload.forecast_provider === undefined
+    && payload.model === undefined,
+  "payload must not feed the removed header/footer texts",
+);
 
 // --- Value formatting ------------------------------------------------------
 check(card._fixed(12.345, 1) === "12.3", "fixed formatting");
@@ -454,11 +463,52 @@ check(html.includes("fc-yesterday-modal"), "render must include the device detai
 check(html.includes("Yesterday: actual vs forecast"), "render must include the overlay table");
 check(html.includes(">Item<"), "overlay must list the items");
 check(html.includes("Tomorrow"), "render must show the tomorrow pill");
-check(html.includes("Next 7 days"), "render must show the week pill");
 check(html.includes("82.7"), "render must show the week total");
-check(html.includes("weather.home"), "render must name the weather entity");
-check(html.includes("sensor.apollo_probe"), "render must name the history temperature probe");
+check(!html.includes("fc-sub"), "render must not include the removed header subtitle");
+check(!html.includes("fc-footer"), "render must not include the removed footer");
+check(!html.includes("weather.home"), "render must not name the weather entity in removed header/footer");
+check(!html.includes("sensor.apollo_probe"), "render must not name the history temperature probe");
+check(!html.includes("60-day fit"), "render must not include the removed fit footer text");
 check(html.includes("fc-chart"), "render must include the chart");
+
+// --- Heatmap ---------------------------------------------------------------
+const heatPayload = {
+  daily: [
+    {
+      date: "2026-12-11",
+      weekday: "Fri",
+      total: 12.5,
+      hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 4 + hour * 0.1, kwh: 0.5 })),
+    },
+    {
+      date: "2026-12-12",
+      weekday: "Sat",
+      total: 0,
+      hourly: [
+        { hour: 0, temp_c: 5, kwh: 1.25 },
+        { hour: 1, temp_c: 5.1, kwh: 2.5 },
+      ],
+    },
+  ],
+};
+const heatHtml = card._heatmap(heatPayload);
+check(
+  heatHtml.includes('<div class="fc-heat-cell fc-heat-total-head">Total</div>'),
+  "heatmap header must include a Total column",
+);
+check(
+  Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"))
+    .every((label) => heatHtml.includes(`<div class="fc-heat-cell fc-heat-hour">${label}</div>`)),
+  "heatmap header must show all 24 hours",
+);
+check(
+  heatHtml.indexOf(">Day<") < heatHtml.indexOf('fc-heat-total-head')
+    && heatHtml.indexOf('fc-heat-total-head') < heatHtml.indexOf('fc-heat-hour">00<'),
+  "heatmap Total column must sit after Day and before the hour columns",
+);
+check(heatHtml.includes('class="fc-heat-cell fc-heat-total"') && heatHtml.includes(">12.50<"), "heatmap row must show the daily total from row.total");
+check(heatHtml.includes(">3.75<"), "heatmap row must fall back to summing hourly kWh for the daily total");
+check(!card._heatmap({ daily: [] }).includes("fc-heat-total-head"), "empty heatmap must not show a Total column");
 check(!html.includes("undefined"), "render must not emit undefined");
 
 // Status banner for a partial state.
@@ -538,4 +588,4 @@ card._lastSig = "";
 card._render();
 check(card.innerHTML.includes("fc-root"), "unavailable state must still render");
 
-console.log("forecast card: 137 checks passed");
+console.log("forecast card: 146 checks passed");
