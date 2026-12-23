@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.06
+// Resource revision: v=0.8.3.07
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -1096,18 +1096,21 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const hour = Number(cell.getAttribute("data-fc-h-hour"));
     const kwh = Number(cell.getAttribute("data-fc-h-kwh"));
     const temp = cell.getAttribute("data-fc-h-temp");
+    const kind = cell.getAttribute("data-fc-h-kind") || "forecast";
+    const tempKind = cell.getAttribute("data-fc-h-temp-kind") || "forecast";
     const hourNum = Number.isInteger(hour) ? hour : 0;
     const range = `${String(hourNum).padStart(2, "0")}:00–${String((hourNum + 1) % 24).padStart(2, "0")}:00`;
     const hasKwh = Number.isFinite(kwh) && kwh > 0;
-    const valueText = hasKwh ? `${kwh.toFixed(2)} kWh` : "no forecast";
+    const isActual = kind === "actual";
+    const tempLabel = tempKind === "actual" ? "Actual temp" : "Temperature";
     const tempText = temp !== null && temp !== undefined && temp !== "" && Number.isFinite(Number(temp))
-      ? `<div class="fc-tip-row"><span class="fc-tip-name">Temperature</span><span class="fc-tip-val">${Number(temp).toFixed(1)} °C</span></div>`
+      ? `<div class="fc-tip-row"><span class="fc-tip-name">${tempLabel}</span><span class="fc-tip-val">${Number(temp).toFixed(1)} °C</span></div>`
       : "";
     const muted = hasKwh ? "" : " fc-tip-row-muted";
+    const kindLabel = isActual ? "Actual" : "Forecast";
     tip.innerHTML = `
-      <div class="fc-tip-head"><span>${this._esc(dayLabel)}</span><span>${this._esc(valueText)}</span></div>
-      <div class="fc-tip-row${muted}"><span class="fc-tip-name">${range}</span></div>
-      ${hasKwh ? `<div class="fc-tip-row"><span class="fc-tip-name">Forecast</span><span class="fc-tip-val">${kwh.toFixed(2)} kWh</span></div>` : ""}
+      <div class="fc-tip-head"><span>${this._esc(dayLabel)}</span><span>${this._esc(range)}</span></div>
+      ${hasKwh ? `<div class="fc-tip-row${muted}"><span class="fc-tip-name">${kindLabel}</span><span class="fc-tip-val">${kwh.toFixed(2)} kWh</span></div>` : `<div class="fc-tip-row fc-tip-row-muted"><span class="fc-tip-name">${kindLabel}</span><span class="fc-tip-val">${isActual ? "no actual" : "no forecast"}</span></div>`}
       ${tempText}`;
     tip.style.display = "block";
     const boxRect = box.getBoundingClientRect();
@@ -1140,6 +1143,30 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     }));
     if (maxKwh <= 0) maxKwh = 1;
     const todayIso = this._todayIso();
+    const detail = payload.today_detail && typeof payload.today_detail === "object" ? payload.today_detail : null;
+    const actualByHour = {};
+    const actualTempByHour = {};
+    if (detail && String(detail.date || "") === todayIso && Array.isArray(detail.hourly_actual)) {
+      detail.hourly_actual.forEach((item) => {
+        const hour = Number(item && item.hour);
+        const kwh = Number(item && item.kwh);
+        if (Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isFinite(kwh)) {
+          actualByHour[hour] = kwh;
+        }
+      });
+    }
+    if (detail && String(detail.date || "") === todayIso && detail.hourly_actual_temp && typeof detail.hourly_actual_temp === "object") {
+      Object.entries(detail.hourly_actual_temp).forEach(([key, value]) => {
+        const hour = Number(key);
+        const temp = Number(value);
+        if (Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isFinite(temp)) {
+          actualTempByHour[hour] = temp;
+        }
+      });
+    }
+    const currentHour = detail && String(detail.date || "") === todayIso && Number.isInteger(Number(detail.current_hour))
+      ? Number(detail.current_hour)
+      : null;
     let header = `<div class="fc-heat-cell fc-heat-corner">Day</div><div class="fc-heat-cell fc-heat-total-head">Total</div>`;
     for (let hour = 0; hour < 24; hour += 1) {
       header += `<div class="fc-heat-cell fc-heat-hour">${String(hour).padStart(2, "0")}</div>`;
@@ -1159,17 +1186,36 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       let cells = `<div class="fc-heat-cell fc-heat-day${date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(dayLabel)}">${this._esc(dayLabel)}</div><div class="fc-heat-cell fc-heat-total" title="${this._esc(dayLabel)} · forecast total ${dayTotal.toFixed(2)} kWh">${dayTotal.toFixed(2)}</div>`;
       for (let hour = 0; hour < 24; hour += 1) {
         const cell = byHour[hour];
-        const kwh = cell ? Number(cell.kwh) : NaN;
+        const forecastKwh = cell ? Number(cell.kwh) : NaN;
+        const hasForecast = Number.isFinite(forecastKwh) && forecastKwh > 0;
+        const isToday = date === todayIso;
+        const isPast = isToday && currentHour !== null && hour < currentHour;
+        const actualKwh = isPast ? Number(actualByHour[hour]) : NaN;
+        const hasActual = Number.isFinite(actualKwh);
+        const useActual = isPast && hasActual;
+        const kwh = useActual ? actualKwh : forecastKwh;
         const hasValue = Number.isFinite(kwh) && kwh > 0;
         const ratio = hasValue ? Math.max(0, Math.min(1, kwh / maxKwh)) : 0;
         const alpha = hasValue ? (0.08 + 0.9 * ratio).toFixed(2) : "0.04";
         const text = hasValue ? kwh.toFixed(1) : "·";
-        const txtColor = !hasValue ? "#5f7889" : (ratio >= 0.55 ? "#07202c" : "#eef7ff");
-        const rawTemp = cell ? cell.temp_c : null;
-        const hasTemp = rawTemp !== null && rawTemp !== undefined && Number.isFinite(Number(rawTemp));
-        const tempAttr = hasTemp ? Number(rawTemp).toFixed(1) : "";
-        const kwhAttr = hasValue ? kwh.toFixed(2) : "";
-        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha});color:${txtColor}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}">${text}</div>`;
+        let bg = `rgba(91,192,255,${alpha})`;
+        let txtColor = !hasValue ? "#5f7889" : (ratio >= 0.55 ? "#07202c" : "#eef7ff");
+        let kind = "forecast";
+        if (useActual) {
+          kind = "actual";
+          bg = hasValue ? "rgba(120,138,152,0.30)" : "rgba(120,138,152,0.12)";
+          txtColor = hasValue ? "#c7d6df" : "#6f8798";
+        }
+        const rawForecastTemp = cell ? cell.temp_c : null;
+        const forecastTemp = rawForecastTemp !== null && rawForecastTemp !== undefined && Number.isFinite(Number(rawForecastTemp))
+          ? Number(rawForecastTemp)
+          : NaN;
+        const actualTemp = useActual ? Number(actualTempByHour[hour]) : NaN;
+        const displayTemp = Number.isFinite(actualTemp) ? actualTemp : forecastTemp;
+        const tempAttr = Number.isFinite(displayTemp) ? displayTemp.toFixed(1) : "";
+        const tempKind = Number.isFinite(actualTemp) ? "actual" : (Number.isFinite(forecastTemp) ? "forecast" : "");
+        const kwhAttr = Number.isFinite(kwh) ? Number(kwh).toFixed(2) : "";
+        cells += `<div class="fc-heat-cell fc-heat-kwh${useActual ? " fc-heat-past" : ""}" style="background:${bg};color:${txtColor}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}" data-fc-h-temp-kind="${tempKind}" data-fc-h-kind="${kind}">${text}</div>`;
       }
       return cells;
     }).join("");
@@ -1186,40 +1232,48 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   }
 
   _legend(payload) {
-    const colors = this._colors(payload.devices);
-    if (!payload.devices.length) {
-      return `<div class="fc-empty">No forecast devices are configured.</div>`;
-    }
-    return payload.devices
-      .map((device) => {
-        const key = String(device && device.key ? device.key : "");
-        const total = Number(payload.totals[key]);
-        const actualValue =
-          payload.yesterday && payload.yesterday.devices
-            ? payload.yesterday.devices[key]
-            : null;
-        const actual =
-          actualValue === null || actualValue === undefined
-            ? "Yest. –"
-            : `Yest. ${this._fixed(actualValue, 1)} kWh`;
-        let fit = "usage mean";
-        if (device && device.weather_dependent === false) {
-          fit = "usage mean";
-        } else if (device && device.weather_sensitive) {
-          fit = `R² ${this._fixed(device.r2, 2)}`;
-        } else {
-          fit = "flat mean";
-        }
-        return `
-          <div class="fc-chip" title="${this._esc(device.energy_entity || "")}">
-            <span class="fc-swatch" style="background:${this._esc(colors[key] || "#5bc0ff")};"></span>
-            <span class="fc-chip-name">${this._esc(device.label || key)}</span>
-            <span class="fc-chip-value">${Number.isFinite(total) ? total.toFixed(1) : "–"} kWh</span>
-            <span class="fc-chip-yesterday">${this._esc(actual)}</span>
-            <span class="fc-chip-fit">${this._esc(fit)}</span>
-          </div>`;
-      })
-      .join("");
+    const daily = Array.isArray(payload && payload.daily) ? payload.daily : [];
+    const meanTemps = [];
+    const hourlyTemps = [];
+    daily.forEach((row) => {
+      const rawMean = row && row.mean_temp;
+      const mean = (rawMean === null || rawMean === undefined || rawMean === "") ? NaN : Number(rawMean);
+      if (Number.isFinite(mean)) meanTemps.push(mean);
+      const hourly = Array.isArray(row && row.hourly_temps_c) ? row.hourly_temps_c : [];
+      hourly.forEach((v) => {
+        if (v === null || v === undefined || v === "") return;
+        const n = Number(v);
+        if (Number.isFinite(n)) hourlyTemps.push(n);
+      });
+    });
+    const tempsForRange = hourlyTemps.length ? hourlyTemps : meanTemps;
+    const low = tempsForRange.length ? Math.min(...tempsForRange) : null;
+    const high = tempsForRange.length ? Math.max(...tempsForRange) : null;
+    const mean = meanTemps.length ? (meanTemps.reduce((a, b) => a + b, 0) / meanTemps.length) : null;
+    const usage = Number(payload && payload.week_total);
+    const fmtTemp = (value) => Number.isFinite(value) ? `${this._fixed(value, 1)}<span class="fc-pill-unit">°C</span>` : "—";
+    const fmtKwh = (value) => Number.isFinite(value) ? `${this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span>` : "—";
+    return `
+      <div class="fc-pill">
+        <div class="fc-pill-label">Forecasted usage</div>
+        <div class="fc-pill-value">${fmtKwh(usage)}</div>
+        <div class="fc-pill-note">next 7 days</div>
+      </div>
+      <div class="fc-pill">
+        <div class="fc-pill-label">Mean temp</div>
+        <div class="fc-pill-value">${fmtTemp(mean)}</div>
+        <div class="fc-pill-note">7-day average</div>
+      </div>
+      <div class="fc-pill">
+        <div class="fc-pill-label">Lowest temp</div>
+        <div class="fc-pill-value">${fmtTemp(low)}</div>
+        <div class="fc-pill-note">forecast low</div>
+      </div>
+      <div class="fc-pill">
+        <div class="fc-pill-label">Highest temp</div>
+        <div class="fc-pill-value">${fmtTemp(high)}</div>
+        <div class="fc-pill-note">forecast high</div>
+      </div>`;
   }
 
   _render() {
@@ -1373,12 +1427,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             .fc-bar-today { animation: none; }
           }
           .fc-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-          .fc-chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.16); font-size: 12px; }
-          .fc-swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-          .fc-chip-name { color: #eef7ff; }
-          .fc-chip-value { color: #9eb8c8; }
-          .fc-chip-yesterday { color: #9fe3a8; }
-          .fc-chip-fit { color: #6f8798; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           @media (max-width: 520px) {

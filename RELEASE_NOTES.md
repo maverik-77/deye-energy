@@ -1,33 +1,53 @@
-# Deye Energy 0.8.3.06
+# Deye Energy 0.8.3.07
 
 Release date: 2026-12-23  
-Card resource revision: `v=0.8.3.06`  
+Card resource revision: `v=0.8.3.07`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Small cleanup for the hourly kWh heatmap: the hour-cell hover tooltip no longer
-shows the full ISO date next to the day label — the row label next to the grid
-already reads `Wed 12/23`, so the tooltip now just shows that short label plus
-the kWh value. Everything else from 0.8.3.02–0.8.3.05 (recolour, hover tooltip
-behaviour, sticky Day/Total columns, intensity-aware text) is unchanged. The
-resource revision is swept to 0.8.3.06 so browsers reload the updated module.
+Refines the Forecast card's hourly heatmap and bottom summary. On the current
+day, elapsed hours in the 7×24 "Hourly kWh by day" heatmap are greyed out and
+show actual recorded kWh (from recorder hourly statistics) instead of forecast
+values, with the hover tooltip compacted and showing recorded actual temperature
+for past hours. The per-device "Yest." chips below the heatmap are replaced with
+summary pills for 7-day forecasted usage, mean temperature, lowest temperature
+and highest temperature. The resource revision is swept to 0.8.3.07 so browsers
+reload the updated module.
 
 ## Changed
 
-- **Simplified hour-cell tooltip:** the full date (`2026-12-23`) is removed
-  from the hover tooltip head; it now shows only the short day label
-  (`Wed 12/23`) and the kWh value.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.06**.
-- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
-  `docs/ARCHITECTURE.md` and `CHANGELOG.md`.
+- **Today's elapsed hours show actuals:** for the current day row in the hourly
+  kWh heatmap, fully elapsed hours (`hour < current hour`) are greyed out and
+  display actual recorded kWh from recorder hourly statistics; the in-progress
+  current hour and future hours remain forecast (blue) cells. If no actual is
+  available for an elapsed hour, the forecast value is shown as a safe fallback.
+- **Compacted hover tooltip:** the hour-cell hover now uses 2 rows — the header
+  shows the day + hour range (e.g. `Wed 12/23  05:00–06:00`) and the second row
+  shows `Actual`/`Forecast` with the kWh value (the redundant kWh was removed
+  from the header and the separate time row removed).
+- **Actual temperature on past hours:** for elapsed past hours the tooltip shows
+  the recorded actual hourly temperature (labelled `Actual temp`) when
+  available, falling back to the forecast temperature; future/current hours show
+  the forecast `Temperature`.
+- **Bottom summary pills:** replaced the per-device "Yest." legend chips below
+  the heatmap with four summary pills — **Forecasted usage** (next 7 days),
+  **Mean temp** (7-day average), **Lowest temp** and **Highest temp** (forecast
+  range).
+- **Backend:** `today_detail` now includes `hourly_actual` (per-hour actual kWh
+  for today) and `hourly_actual_temp` (per-hour recorded mean temperature for
+  today), sourced from recorder hourly statistics; wiring is backward-compatible.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.07**.
+- Updated `README.md`, `FUNCTIONALITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`
+  and `CHANGELOG.md`.
 
 ## Upgrade notes
 
-- **Restart Home Assistant** after installing/syncing this version (Python and
-  custom-integration changes, including the new resource revision).
+- **Restart Home Assistant** (or reload the Deye Energy integration) after
+  installing/syncing this version so the backend publishes `today_detail.hourly_actual`
+  / `hourly_actual_temp` and the new resource revision is registered.
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new Lovelace
-  resource (`?v=0.8.3.06`).
+  resource (`?v=0.8.3.07`).
 
 ## Notes
 

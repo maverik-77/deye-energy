@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.06**.
+Assistant integration as of version **0.8.3.07**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -78,7 +78,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.06
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.07
       type: module
 ```
 
@@ -1007,17 +1007,15 @@ Features:
 - daily mean-temperature overlay derived from the weather forecast high/low;
 - a **Yesterday** pill with the previous day's recorded actual total, styled
   separately from the forecast pills, the total that was forecast for the same
-  day and whether the actual came in higher, lower or in line with it; each Home
-  item's yesterday actual appears in its legend chip (`Yest. x.x kWh`, or `–`
-  when no day was recorded);
+  day and whether the actual came in higher, lower or in line with it;
 - clicking or tapping the Yesterday pill opens a **device detail overlay**: a
   table of each Home item's forecast, actual and signed difference with a
   status badge, a totals row and a summary naming every item that missed the
   forecast;
 - a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
 - tomorrow and next-7-day headline pills;
-- per-item 7-day totals with fit quality (`R²` for weather-fitted items,
-  `usage mean` for items not marked weather dependent, `flat mean` otherwise);
+- below the 7×24 **Hourly kWh by day** heatmap, summary pills show **Forecasted usage** (next 7 days), **Mean temp** (7-day average), **Lowest temp** and **Highest temp** (forecast range);
+- **Hourly kWh by day** actuals: for the current day, fully elapsed hours are greyed out and show actual recorded kWh (from recorder hourly statistics) instead of forecast values; the current in-progress hour and future hours remain forecast cells. The hover tooltip is compact (2 rows): day + hour range on the header row, then `Actual`/`Forecast` with the kWh value. For elapsed past hours the tooltip shows recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast temperature; future/current hours show forecast `Temperature`;
 - the configured weather entity and history temperature probe in the subtitle;
 - refit/no-weather/error banner and an unavailable state before the first
   publication;

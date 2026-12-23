@@ -339,23 +339,16 @@ hoverAt(2, 100);
 hoverAt(1, 100);
 check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following the hovered day");
 
-// --- Legend ---------------------------------------------------------------
+// --- Bottom summary pills (replaced device legend) ------------------------
 const legend = card._legend(payload);
-check(legend.includes("Left AC"), "legend must list each device");
-check(legend.includes("usage mean"), "items not marked weather dependent read usage mean");
-check(legend.includes("R² 0.71"), "sensitive devices must show R²");
-check(legend.includes("Yest. 9.8 kWh"), "legend must show each item's yesterday actual");
-check(legend.includes("&lt;AC&gt;"), "legend must escape device labels");
-
-const flatLegend = card._legend({
-  devices: [{ key: "x", label: "X", weather_dependent: true, weather_sensitive: false, r2: 0.1 }],
-  totals: { x: 1 },
-});
-check(flatLegend.includes("flat mean"), "weather items without a signal must read flat mean");
-check(flatLegend.includes("Yest. –"), "items without a recorded yesterday show a dash");
-
-const emptyLegend = card._legend({ devices: [], totals: {} });
-check(emptyLegend.includes("No forecast devices"), "empty legend message");
+check(legend.includes("Forecasted usage"), "bottom summary must show forecasted usage pill");
+check(legend.includes("82.70"), "bottom summary must show 7-day forecasted usage total");
+check(legend.includes("Mean temp"), "bottom summary must show mean temperature pill");
+check(legend.includes("Lowest temp"), "bottom summary must show lowest temperature pill");
+check(legend.includes("Highest temp"), "bottom summary must show highest temperature pill");
+check(legend.includes("3.0"), "bottom summary must show lowest forecast temperature");
+check(legend.includes("8.0"), "bottom summary must show highest forecast temperature");
+check(legend.includes("5.3"), "bottom summary must show mean forecast temperature");
 
 // --- Yesterday versus forecast --------------------------------------------
 const comparison = card._yesterdayComparison(payload);

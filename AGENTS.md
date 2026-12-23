@@ -7,7 +7,7 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.06` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.07` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, Solcast/forecast analysis, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
@@ -125,7 +125,7 @@ Notes:
 - `forecast_ai.py` = deterministic pure-Python ML/backtest helpers (no external ML deps, no threads).
 - `manager.py` builds `power_forecast` payload (status, daily/totals, yesterday, today/today_detail, confidence/model metadata).
 - `sensor.py` exposes payload attributes for cards/entities.
-- `www/*forecast-card.js` renders chart/legend/today-yesterday detail; keep hover interactions cheap (no full rerender per pointer move unless necessary).
+- `www/*forecast-card.js` renders chart/heatmap/today-yesterday detail and 7-day summary pills; keep hover interactions cheap (no full rerender per pointer move unless necessary).
 - When changing forecast behavior, update tests + `FUNCTIONALITY.md`/`README.md`/`CHANGELOG.md`/`RELEASE_NOTES.md` as appropriate for the release policy.
 
 ## 10) Release/versioning touchpoints (only when requested)
