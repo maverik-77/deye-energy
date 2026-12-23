@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.05
+// Resource revision: v=0.8.3.06
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -1105,7 +1105,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       : "";
     const muted = hasKwh ? "" : " fc-tip-row-muted";
     tip.innerHTML = `
-      <div class="fc-tip-head"><span>${this._esc(dayLabel)}<span class="fc-tip-date">${this._esc(date)}</span></span><span>${this._esc(valueText)}</span></div>
+      <div class="fc-tip-head"><span>${this._esc(dayLabel)}</span><span>${this._esc(valueText)}</span></div>
       <div class="fc-tip-row${muted}"><span class="fc-tip-name">${range}</span></div>
       ${hasKwh ? `<div class="fc-tip-row"><span class="fc-tip-name">Forecast</span><span class="fc-tip-val">${kwh.toFixed(2)} kWh</span></div>` : ""}
       ${tempText}`;

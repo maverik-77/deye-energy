@@ -4,6 +4,17 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.06] - 2026-12-23
+
+### Changed
+- **Hour-cell hover tooltip simplification.** The tooltip that appears when
+  hovering an hour cell no longer repeats the full ISO date (e.g.
+  `2026-12-23`) next to the day label — the row label already shows the short
+  form (`Wed 12/23`), so the tooltip now reads just `Wed 12/23` plus the kWh
+  value. The chart's daily tooltip (short `12/23` stamp) is unchanged.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.06** so
+  browsers fetch the updated card instead of the cached 0.8.3.05 module.
+
 ## [0.8.3.05] - 2026-12-23
 
 ### Changed
