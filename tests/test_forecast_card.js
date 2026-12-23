@@ -339,16 +339,18 @@ hoverAt(2, 100);
 hoverAt(1, 100);
 check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following the hovered day");
 
-// --- Bottom summary pills (replaced device legend) ------------------------
+// --- Bottom per-day summary pills (replaced device legend) ----------------
 const legend = card._legend(payload);
-check(legend.includes("Forecasted usage"), "bottom summary must show forecasted usage pill");
-check(legend.includes("82.70"), "bottom summary must show 7-day forecasted usage total");
-check(legend.includes("Mean temp"), "bottom summary must show mean temperature pill");
-check(legend.includes("Lowest temp"), "bottom summary must show lowest temperature pill");
-check(legend.includes("Highest temp"), "bottom summary must show highest temperature pill");
-check(legend.includes("3.0"), "bottom summary must show lowest forecast temperature");
-check(legend.includes("8.0"), "bottom summary must show highest forecast temperature");
-check(legend.includes("5.3"), "bottom summary must show mean forecast temperature");
+check((legend.match(/fc-day-pill/g) || []).length === 7, "one summary pill per forecast day");
+check(legend.includes("Fri 12/11"), "per-day pill shows day label");
+check(legend.includes("Usage"), "per-day pill shows usage metric");
+check(legend.includes("Mean"), "per-day pill shows mean metric");
+check(legend.includes("Low"), "per-day pill shows low metric");
+check(legend.includes("High"), "per-day pill shows high metric");
+check(legend.includes("12.50 kWh"), "per-day pill shows day usage");
+check(legend.includes("4.2°C"), "per-day pill shows day mean temp");
+check(legend.includes("3.0°C"), "per-day pill shows day low temp");
+check(legend.includes("8.0°C"), "per-day pill shows day high temp");
 
 // --- Yesterday versus forecast --------------------------------------------
 const comparison = card._yesterdayComparison(payload);

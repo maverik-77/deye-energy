@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.07-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.08-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.3.07:** refines the Forecast card — past (elapsed) hours on today's row of the 7×24 hourly kWh heatmap are greyed out and show actual recorded kWh, the hover tooltip is compacted to two rows (day+time header, then Forecast/Actual kWh) and shows recorded actual temperature for past hours, and the bottom per-device "Yest." chips are replaced with summary pills for 7-day forecasted usage, mean temperature, lowest temperature and highest temperature. The resource revision moves to `v=0.8.3.07`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.08:** refines the Forecast card — past (elapsed) hours on today's row of the 7×24 hourly kWh heatmap are greyed out and show actual recorded kWh, the hover tooltip is compacted to two rows (day+time header, then Forecast/Actual kWh) and shows recorded actual temperature for past hours, and the bottom of the heatmap shows 7 flat per-day pills (one per forecast day) with usage, mean temperature, low and high. Also fixes the heatmap's left edge being clipped. The resource revision moves to `v=0.8.3.08`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -266,7 +266,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.07
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.08
       type: module
 ```
 

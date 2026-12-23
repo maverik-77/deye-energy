@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.07**.
+Assistant integration as of version **0.8.3.08**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -78,7 +78,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.07
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.08
       type: module
 ```
 
@@ -1014,7 +1014,7 @@ Features:
   forecast;
 - a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
 - tomorrow and next-7-day headline pills;
-- below the 7×24 **Hourly kWh by day** heatmap, summary pills show **Forecasted usage** (next 7 days), **Mean temp** (7-day average), **Lowest temp** and **Highest temp** (forecast range);
+- below the 7×24 **Hourly kWh by day** heatmap, 7 flat per-day pills (one per forecast day) show **Usage**, **Mean**, **Low** and **High** for that day;
 - **Hourly kWh by day** actuals: for the current day, fully elapsed hours are greyed out and show actual recorded kWh (from recorder hourly statistics) instead of forecast values; the current in-progress hour and future hours remain forecast cells. The hover tooltip is compact (2 rows): day + hour range on the header row, then `Actual`/`Forecast` with the kWh value. For elapsed past hours the tooltip shows recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast temperature; future/current hours show forecast `Temperature`;
 - the configured weather entity and history temperature probe in the subtitle;
 - refit/no-weather/error banner and an unavailable state before the first

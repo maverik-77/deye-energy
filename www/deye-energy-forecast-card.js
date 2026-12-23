@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.07
+// Resource revision: v=0.8.3.08
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -1233,47 +1233,36 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
   _legend(payload) {
     const daily = Array.isArray(payload && payload.daily) ? payload.daily : [];
-    const meanTemps = [];
-    const hourlyTemps = [];
-    daily.forEach((row) => {
+    const fmtTemp = (value) => Number.isFinite(value) ? `${this._fixed(value, 1)}°C` : "—";
+    const fmtKwh = (value) => Number.isFinite(value) ? `${this._fixed(value, 2)} kWh` : "—";
+    if (!daily.length) {
+      return `<div class="fc-empty">No forecast days available.</div>`;
+    }
+    return daily.map((row) => {
+      const date = String(row && row.date ? row.date : "");
+      const stamp = date.slice(5).replace("-", "/");
+      const label = `${String(row && row.weekday ? row.weekday : "")}${stamp ? ` ${stamp}` : ""}`.trim() || "Day";
+      const usage = Number(row && row.total);
       const rawMean = row && row.mean_temp;
       const mean = (rawMean === null || rawMean === undefined || rawMean === "") ? NaN : Number(rawMean);
-      if (Number.isFinite(mean)) meanTemps.push(mean);
       const hourly = Array.isArray(row && row.hourly_temps_c) ? row.hourly_temps_c : [];
-      hourly.forEach((v) => {
-        if (v === null || v === undefined || v === "") return;
-        const n = Number(v);
-        if (Number.isFinite(n)) hourlyTemps.push(n);
-      });
-    });
-    const tempsForRange = hourlyTemps.length ? hourlyTemps : meanTemps;
-    const low = tempsForRange.length ? Math.min(...tempsForRange) : null;
-    const high = tempsForRange.length ? Math.max(...tempsForRange) : null;
-    const mean = meanTemps.length ? (meanTemps.reduce((a, b) => a + b, 0) / meanTemps.length) : null;
-    const usage = Number(payload && payload.week_total);
-    const fmtTemp = (value) => Number.isFinite(value) ? `${this._fixed(value, 1)}<span class="fc-pill-unit">°C</span>` : "—";
-    const fmtKwh = (value) => Number.isFinite(value) ? `${this._fixed(value, 2)}<span class="fc-pill-unit">kWh</span>` : "—";
-    return `
-      <div class="fc-pill">
-        <div class="fc-pill-label">Forecasted usage</div>
-        <div class="fc-pill-value">${fmtKwh(usage)}</div>
-        <div class="fc-pill-note">next 7 days</div>
-      </div>
-      <div class="fc-pill">
-        <div class="fc-pill-label">Mean temp</div>
-        <div class="fc-pill-value">${fmtTemp(mean)}</div>
-        <div class="fc-pill-note">7-day average</div>
-      </div>
-      <div class="fc-pill">
-        <div class="fc-pill-label">Lowest temp</div>
-        <div class="fc-pill-value">${fmtTemp(low)}</div>
-        <div class="fc-pill-note">forecast low</div>
-      </div>
-      <div class="fc-pill">
-        <div class="fc-pill-label">Highest temp</div>
-        <div class="fc-pill-value">${fmtTemp(high)}</div>
-        <div class="fc-pill-note">forecast high</div>
+      const hourlyNums = hourly
+        .filter((v) => v !== null && v !== undefined && v !== "")
+        .map((v) => Number(v))
+        .filter((v) => Number.isFinite(v));
+      const low = hourlyNums.length ? Math.min(...hourlyNums) : (Number.isFinite(mean) ? mean : null);
+      const high = hourlyNums.length ? Math.max(...hourlyNums) : (Number.isFinite(mean) ? mean : null);
+      return `
+      <div class="fc-pill fc-day-pill" title="${this._esc(date)}">
+        <div class="fc-pill-label">${this._esc(label)}</div>
+        <div class="fc-day-metrics">
+          <div class="fc-day-metric"><span class="fc-day-metric-label">Usage</span><span class="fc-day-metric-value">${this._esc(fmtKwh(usage))}</span></div>
+          <div class="fc-day-metric"><span class="fc-day-metric-label">Mean</span><span class="fc-day-metric-value">${this._esc(fmtTemp(mean))}</span></div>
+          <div class="fc-day-metric"><span class="fc-day-metric-label">Low</span><span class="fc-day-metric-value">${this._esc(fmtTemp(low))}</span></div>
+          <div class="fc-day-metric"><span class="fc-day-metric-label">High</span><span class="fc-day-metric-value">${this._esc(fmtTemp(high))}</span></div>
+        </div>
       </div>`;
+    }).join("");
   }
 
   _render() {
@@ -1360,7 +1349,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-title { font-size: 12px; font-weight: 600; color: #cfe3f0; }
           .fc-heat-scale { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6f8798; }
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
-          .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
+          .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding: 1px 1px 2px 3px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; font-variant-numeric: tabular-nums; color: #eef7ff; }
           .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.28); color: #ffffff; font-size: 9px; font-weight: 700; }
@@ -1426,7 +1415,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           @media (prefers-reduced-motion: reduce) {
             .fc-bar-today { animation: none; }
           }
-          .fc-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+          .fc-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+          .fc-day-pill { padding: 8px 10px; }
+          .fc-day-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 6px; }
+          .fc-day-metric { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 1.3; }
+          .fc-day-metric-label { color: #9eb8c8; }
+          .fc-day-metric-value { color: #eef7ff; font-variant-numeric: tabular-nums; white-space: nowrap; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           @media (max-width: 520px) {
