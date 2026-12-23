@@ -4,6 +4,26 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.04] - 2026-12-23
+
+### Changed
+- **Hourly kWh heatmap recolour.** The 7×24 grid gets a brighter colour scheme:
+  the day/time header row is a translucent blue band with pure-white text, the
+  Day column is highlighted in bold light blue, and the daily Total column is
+  amber.
+- **Hour-cell hover tooltip.** Hour cells no longer use the plain browser
+  `title` tooltip; hovering one now shows a styled tooltip (matching the main
+  chart's) with the day and date, the hour range (e.g. "14:00–15:00"), the
+  forecast kWh for that hour ("no forecast" when missing), and the hourly
+  temperature. The tooltip is edge-clamped within the heatmap. Day and Total
+  cells keep their native tooltips.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.04** so
+  browsers fetch the updated card instead of the cached 0.8.3.03 module.
+- Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md` and the release notes.
+- Forecast card tests now count their checks dynamically and cover the new
+  heatmap hover behaviour (161 checks).
+
 ## [0.8.3.03] - 2026-12-23
 
 ### Changed

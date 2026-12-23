@@ -7,7 +7,9 @@ const source = fs.readFileSync(
   "utf8",
 );
 
+let checkCount = 0;
 function check(condition, message) {
+  checkCount += 1;
   if (!condition) throw new Error(message);
 }
 
@@ -509,6 +511,46 @@ check(
 check(heatHtml.includes('class="fc-heat-cell fc-heat-total"') && heatHtml.includes(">12.50<"), "heatmap row must show the daily total from row.total");
 check(heatHtml.includes(">3.75<"), "heatmap row must fall back to summing hourly kWh for the daily total");
 check(!card._heatmap({ daily: [] }).includes("fc-heat-total-head"), "empty heatmap must not show a Total column");
+check(heatHtml.includes('<div class="fc-tip" aria-hidden="true" style="display:none"></div>'), "heatmap must contain a styled tooltip div");
+check(
+  heatHtml.includes('data-fc-h-day="Fri 12/11" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
+  "hour cells must carry the hover data attributes",
+);
+check(heatHtml.includes('data-fc-h-hour="2" data-fc-h-kwh=""'), "hours without a forecast must carry an empty kWh attribute");
+const heatHoverCell = (attrs) => ({ getAttribute: (name) => attrs[name] });
+const heatHoverBox = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 300 }) };
+const heatHoverTip = { style: {}, innerHTML: "", offsetWidth: 180, offsetHeight: 60 };
+card._hoverHeat(
+  { clientX: 300, clientY: 120 },
+  heatHoverBox,
+  heatHoverTip,
+  heatHoverCell({
+    "data-fc-h-day": "Fri 12/11",
+    "data-fc-h-date": "2026-12-11",
+    "data-fc-h-hour": "14",
+    "data-fc-h-kwh": "0.50",
+    "data-fc-h-temp": "5.4",
+  })
+);
+check(heatHoverTip.innerHTML.includes("fc-tip-head"), "hovering an hour cell fills the heatmap tooltip");
+check(heatHoverTip.innerHTML.includes("14:00–15:00"), "heatmap tooltip must show the hour range");
+check(heatHoverTip.innerHTML.includes("0.50 kWh"), "heatmap tooltip must show the forecast kWh");
+check(heatHoverTip.innerHTML.includes("5.4 °C"), "heatmap tooltip must show the hourly temperature");
+check(heatHoverTip.style.display === "block" && heatHoverTip.style.left && heatHoverTip.style.top, "heatmap tooltip must be positioned and shown");
+card._hoverHeat(
+  { clientX: 300, clientY: 120 },
+  heatHoverBox,
+  heatHoverTip,
+  heatHoverCell({
+    "data-fc-h-day": "Sat 12/12",
+    "data-fc-h-date": "2026-12-12",
+    "data-fc-h-hour": "2",
+    "data-fc-h-kwh": "",
+    "data-fc-h-temp": "",
+  })
+);
+check(heatHoverTip.innerHTML.includes("no forecast"), "hours without a forecast must say so in the tooltip");
+check(!heatHoverTip.innerHTML.includes("°C"), "hours without a temperature must omit it from the tooltip");
 check(!html.includes("undefined"), "render must not emit undefined");
 
 // Status banner for a partial state.
@@ -588,4 +630,4 @@ card._lastSig = "";
 card._render();
 check(card.innerHTML.includes("fc-root"), "unavailable state must still render");
 
-console.log("forecast card: 146 checks passed");
+console.log(`forecast card: ${checkCount} checks passed`);

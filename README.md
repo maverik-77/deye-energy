@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.03-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.04-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -14,7 +14,7 @@ statistics in a family of Lovelace cards. It is adapted to a Deye inverter
 exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
 tariff.
 
-> **Release 0.8.3.03:** cleans up the Forecast card — the header subtitle and AI model note and the bottom fit/weather footer are removed, and the 7×24 hourly kWh heatmap gains a daily-total column after Day with a prominent header showing all 24 hours. Release 0.8.3.02 plots the OpenMeteo hourly temperature curve for each forecast day on the main chart and adds the 7×24 hourly kWh grid with per-hour temperature on hover. The resource revision moves to `v=0.8.3.03`, so browsers fetch the updated card instead of the cached 0.8.3.02 module. Release 0.8.3.01 corrected the 7-day hourly distribution and Today's remaining figure; earlier releases added the pure-Python AI layer (backtested champion-challenger models, provider weighting/blending, conformal P10/P90 confidence and hierarchical reconciliation) and model/confidence metadata. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.04:** polishes the 7×24 hourly kWh heatmap — a brighter recolour with a prominent blue header row, highlighted Day column and amber daily Total — and replaces the hour cells' native browser tooltips with a styled hover tooltip showing the date, hour range, forecast kWh and hourly temperature. Release 0.8.3.03 cleaned up the Forecast card (header/footer removed, heatmap daily-total column). Release 0.8.3.02 plots the OpenMeteo hourly temperature curve for each forecast day on the main chart and adds the 7×24 hourly kWh grid. The resource revision moves to `v=0.8.3.04`, so browsers fetch the updated card instead of the cached 0.8.3.03 module. Release 0.8.3.01 corrected the 7-day hourly distribution and Today's remaining figure; earlier releases added the pure-Python AI layer (backtested champion-challenger models, provider weighting/blending, conformal P10/P90 confidence and hierarchical reconciliation) and model/confidence metadata. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -266,7 +266,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.03
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.04
       type: module
 ```
 

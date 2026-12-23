@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.03
+// Resource revision: v=0.8.3.04
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -874,6 +874,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
   _wire() {
     this._wireChart();
+    this._wireHeatmap();
     this._wireYesterdayModal();
     this._wireTodayModal();
   }
@@ -946,6 +947,24 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     svg.addEventListener("pointerdown", show);
     svg.addEventListener("pointerleave", hide);
     svg.addEventListener("pointercancel", hide);
+  }
+
+  _wireHeatmap() {
+    const box = this.querySelector ? this.querySelector(".fc-heat") : null;
+    const tip = box && box.querySelector ? box.querySelector(".fc-tip") : null;
+    const grid = box && box.querySelector ? box.querySelector(".fc-heat-grid") : null;
+    if (!box || !tip || !grid || typeof grid.addEventListener !== "function") return;
+    const show = (event) => {
+      const target = event && event.target;
+      const cell = target && typeof target.closest === "function" ? target.closest(".fc-heat-kwh") : null;
+      if (cell) this._hoverHeat(event, box, tip, cell);
+      else this._hideChart(tip);
+    };
+    const hide = () => { this._hideChart(tip); };
+    grid.addEventListener("pointermove", show);
+    grid.addEventListener("pointerdown", show);
+    grid.addEventListener("pointerleave", hide);
+    grid.addEventListener("pointercancel", hide);
   }
 
   _hoverChart(event, box, svg, tip, cursor) {
@@ -1070,6 +1089,40 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     if (cursor) cursor.style.display = "none";
   }
 
+  _hoverHeat(event, box, tip, cell) {
+    if (!box || !tip || !cell) return;
+    const dayLabel = cell.getAttribute("data-fc-h-day") || "";
+    const date = cell.getAttribute("data-fc-h-date") || "";
+    const hour = Number(cell.getAttribute("data-fc-h-hour"));
+    const kwh = Number(cell.getAttribute("data-fc-h-kwh"));
+    const temp = cell.getAttribute("data-fc-h-temp");
+    const hourNum = Number.isInteger(hour) ? hour : 0;
+    const range = `${String(hourNum).padStart(2, "0")}:00–${String((hourNum + 1) % 24).padStart(2, "0")}:00`;
+    const hasKwh = Number.isFinite(kwh) && kwh > 0;
+    const valueText = hasKwh ? `${kwh.toFixed(2)} kWh` : "no forecast";
+    const tempText = temp !== null && temp !== undefined && temp !== "" && Number.isFinite(Number(temp))
+      ? `<div class="fc-tip-row"><span class="fc-tip-name">Temperature</span><span class="fc-tip-val">${Number(temp).toFixed(1)} °C</span></div>`
+      : "";
+    const muted = hasKwh ? "" : " fc-tip-row-muted";
+    tip.innerHTML = `
+      <div class="fc-tip-head"><span>${this._esc(dayLabel)}<span class="fc-tip-date">${this._esc(date)}</span></span><span>${this._esc(valueText)}</span></div>
+      <div class="fc-tip-row${muted}"><span class="fc-tip-name">${range}</span></div>
+      ${hasKwh ? `<div class="fc-tip-row"><span class="fc-tip-name">Forecast</span><span class="fc-tip-val">${kwh.toFixed(2)} kWh</span></div>` : ""}
+      ${tempText}`;
+    tip.style.display = "block";
+    const boxRect = box.getBoundingClientRect();
+    const cellRect = typeof cell.getBoundingClientRect === "function" ? cell.getBoundingClientRect() : boxRect;
+    const tipW = tip.offsetWidth || 0;
+    const tipH = tip.offsetHeight || 0;
+    const pointerX = event && Number.isFinite(event.clientX) ? event.clientX - boxRect.left : 0;
+    const pointerY = event && Number.isFinite(event.clientY) ? event.clientY - boxRect.top : cellRect.top - boxRect.top;
+    let left = pointerX + 16;
+    if (left + tipW > boxRect.width - 4) left = Math.max(4, pointerX - tipW - 16);
+    const top = Math.max(4, Math.min(pointerY - tipH / 2, boxRect.height - tipH - 4));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
   _heatmap(payload) {
     const days = (payload.daily || []).filter(
       (row) => row && Array.isArray(row.hourly) && row.hourly.length > 0
@@ -1112,12 +1165,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const alpha = hasValue ? (0.08 + 0.9 * ratio).toFixed(2) : "0.04";
         const text = hasValue ? kwh.toFixed(1) : "·";
         const rawTemp = cell ? cell.temp_c : null;
-        const temp = rawTemp !== null && rawTemp !== undefined && Number.isFinite(Number(rawTemp))
-          ? ` · ${Number(rawTemp).toFixed(1)} °C`
-          : "";
-        const kwhText = hasValue ? `${kwh.toFixed(2)} kWh` : "no forecast";
-        const title = `${dayLabel} · ${String(hour).padStart(2, "0")}:00 · ${kwhText}${temp}`;
-        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha})" title="${this._esc(title)}">${text}</div>`;
+        const hasTemp = rawTemp !== null && rawTemp !== undefined && Number.isFinite(Number(rawTemp));
+        const tempAttr = hasTemp ? Number(rawTemp).toFixed(1) : "";
+        const kwhAttr = hasValue ? kwh.toFixed(2) : "";
+        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha})" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}">${text}</div>`;
       }
       return cells;
     }).join("");
@@ -1128,6 +1179,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div class="fc-heat-scale"><i style="background:rgba(91,192,255,.1)"></i>low<i style="background:rgba(91,192,255,.95)"></i>high</div>
         </div>
         <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div></div>
+        <div class="fc-tip" aria-hidden="true" style="display:none"></div>
         <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · hover a cell for kWh and hourly temperature · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
       </div>`;
   }
@@ -1248,7 +1300,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-chartbox { position: relative; }
           .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; pointer-events: auto; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
 
-          .fc-heat { margin-top: 14px; }
+          .fc-heat { margin-top: 14px; position: relative; }
           .fc-heat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
           .fc-heat-title { font-size: 12px; font-weight: 600; color: #cfe3f0; }
           .fc-heat-scale { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6f8798; }
@@ -1256,10 +1308,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 8px; font-variant-numeric: tabular-nums; color: #eef7ff; }
-          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.08); color: #eef7ff; font-size: 9px; font-weight: 700; }
-          .fc-heat-hour { border-bottom: 1px solid rgba(91,192,255,.35); }
-          .fc-heat-day { justify-content: flex-start; color: #9eb8c8; font-size: 9px; white-space: nowrap; }
-          .fc-heat-total { background: rgba(91,192,255,.12); border: 1px solid rgba(91,192,255,.35); color: #eef7ff; font-size: 10px; font-weight: 700; }
+          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.28); color: #ffffff; font-size: 9px; font-weight: 700; }
+          .fc-heat-hour { border-bottom: 1px solid rgba(91,192,255,.6); }
+          .fc-heat-day { justify-content: flex-start; color: #eef7ff; font-weight: 700; font-size: 9px; white-space: nowrap; }
+          .fc-heat-total { background: rgba(255,209,102,.14); border: 1px solid rgba(255,209,102,.45); color: #ffd166; font-size: 10px; font-weight: 700; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
           .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
           .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
