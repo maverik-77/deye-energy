@@ -4,6 +4,22 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.05] - 2026-12-23
+
+### Changed
+- **Hourly kWh heatmap readability pass.**
+  - Hour-cell text grows from 8px to 9px.
+  - Cell text colour is now intensity-aware: bright cells (≥ 55% of the weekly
+    peak) get dark navy text, darker cells keep light text, and zero/missing
+    cells show a muted grey `·` instead of bright white.
+  - The Day and Total columns are sticky when the 24-hour grid scrolls
+    horizontally, with opaque backgrounds so scrolled cells don't show through;
+    the "Day"/"Total" header corners stick with them.
+  - The daily Total box border is softened (.45 → .3) and its background made
+    opaque for the sticky stack.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.05** so
+  browsers fetch the updated card instead of the cached 0.8.3.04 module.
+
 ## [0.8.3.04] - 2026-12-23
 
 ### Changed

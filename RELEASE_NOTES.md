@@ -1,41 +1,40 @@
-# Deye Energy 0.8.3.04
+# Deye Energy 0.8.3.05
 
 Release date: 2026-12-23  
-Card resource revision: `v=0.8.3.04`  
+Card resource revision: `v=0.8.3.05`  
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Forecast card polish release for the 7×24 hourly kWh heatmap: a brighter
-recolour with a prominent blue header row, highlighted Day column and amber
-daily Total, plus a styled hover tooltip on the hour cells replacing the plain
-browser tooltips. The hourly temperature curve, heatmap layout and daily-total
-column from 0.8.3.02/0.8.3.03 are unchanged. The resource revision is swept to
-0.8.3.04 so browsers reload the updated module instead of a cached copy.
+Readability pass for the 7×24 hourly kWh heatmap: intensity-aware cell text,
+slightly larger cell font, muted zero markers, and sticky Day/Total columns so
+the row labels stay visible while scrolling the 24-hour grid horizontally. The
+heatmap recolour, hover tooltip, temperature curve and layout from 0.8.3.02–
+0.8.3.04 are unchanged. The resource revision is swept to 0.8.3.05 so browsers
+reload the updated module instead of a cached copy.
 
 ## Changed
 
-- **Heatmap recolour:** the day/time header row is now a translucent blue band
-  with pure-white text, the Day column is bold light blue (`#eef7ff`), and the
-  daily Total column is amber (`#ffd166`) on a soft amber background.
-- **Hour-cell hover tooltip:** hour cells no longer use the native `title`
-  tooltip. Hovering one shows a styled tooltip matching the main chart's —
-  day and date, hour range (e.g. "14:00–15:00"), forecast kWh for that hour
-  ("no forecast" when missing), and the hourly temperature. The tooltip is
-  edge-clamped within the heatmap so it never overflows. Day and Total cells
-  keep their native tooltips.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.04**.
+- **Intensity-aware heatmap text:** hour cells at ≥ 55% of the weekly peak get
+  dark navy text (`#07202c`) on the bright blue fill for contrast; darker cells
+  keep light text; zero/missing cells show a muted grey `·` instead of bright
+  white.
+- **Larger cell font:** hour-cell text grows from 8px to 9px.
+- **Sticky Day and Total columns:** both columns (and the "Day"/"Total" header
+  corners) stay pinned to the left edge when the 24-hour grid scrolls
+  horizontally, with opaque backgrounds so scrolled cells don't show through.
+- **Softened Total box:** the daily Total border drops from .45 to .3 opacity
+  and its background becomes opaque (`#221a0e`) for the sticky stack.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.05**.
 - Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
   `docs/ARCHITECTURE.md` and `CHANGELOG.md`.
-- Forecast card tests now count their checks dynamically and cover the new
-  heatmap hover behaviour (161 checks).
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version (Python and
   custom-integration changes, including the new resource revision).
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new Lovelace
-  resource (`?v=0.8.3.04`).
+  resource (`?v=0.8.3.05`).
 
 ## Notes
 

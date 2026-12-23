@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.04
+// Resource revision: v=0.8.3.05
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -1164,11 +1164,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const ratio = hasValue ? Math.max(0, Math.min(1, kwh / maxKwh)) : 0;
         const alpha = hasValue ? (0.08 + 0.9 * ratio).toFixed(2) : "0.04";
         const text = hasValue ? kwh.toFixed(1) : "·";
+        const txtColor = !hasValue ? "#5f7889" : (ratio >= 0.55 ? "#07202c" : "#eef7ff");
         const rawTemp = cell ? cell.temp_c : null;
         const hasTemp = rawTemp !== null && rawTemp !== undefined && Number.isFinite(Number(rawTemp));
         const tempAttr = hasTemp ? Number(rawTemp).toFixed(1) : "";
         const kwhAttr = hasValue ? kwh.toFixed(2) : "";
-        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha})" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}">${text}</div>`;
+        cells += `<div class="fc-heat-cell fc-heat-kwh" style="background:rgba(91,192,255,${alpha});color:${txtColor}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}">${text}</div>`;
       }
       return cells;
     }).join("");
@@ -1307,11 +1308,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding-bottom: 2px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
-          .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 8px; font-variant-numeric: tabular-nums; color: #eef7ff; }
+          .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; font-variant-numeric: tabular-nums; color: #eef7ff; }
           .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.28); color: #ffffff; font-size: 9px; font-weight: 700; }
+          .fc-heat-corner { position: sticky; left: 0; z-index: 3; }
+          .fc-heat-total-head { position: sticky; left: 58px; z-index: 3; }
           .fc-heat-hour { border-bottom: 1px solid rgba(91,192,255,.6); }
-          .fc-heat-day { justify-content: flex-start; color: #eef7ff; font-weight: 700; font-size: 9px; white-space: nowrap; }
-          .fc-heat-total { background: rgba(255,209,102,.14); border: 1px solid rgba(255,209,102,.45); color: #ffd166; font-size: 10px; font-weight: 700; }
+          .fc-heat-day { justify-content: flex-start; color: #eef7ff; font-weight: 700; font-size: 9px; white-space: nowrap; background: #0a1b27; position: sticky; left: 0; z-index: 2; }
+          .fc-heat-total { background: #221a0e; border: 1px solid rgba(255,209,102,.3); color: #ffd166; font-size: 10px; font-weight: 700; position: sticky; left: 58px; z-index: 2; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
           .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
           .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
