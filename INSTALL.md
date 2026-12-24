@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.14 — installation and upgrade
+## Deye Energy 0.8.3.15 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.14.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.15.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.15
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.14`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.15`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,21 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.14`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.15`.
+
+**0.8.3.15 behavior update — point-mode daily totals, SVG artwork, segmented
+SOC bar.** Home items with `usage_mode: point` (switch-on/switch-off
+appliances such as Washing and Dryer) now forecast their full daily total at
+day level with no per-hour distribution; `24h` items keep their hourly
+profile and both types combine into each day's total. The forecast card
+follows the same Artwork source as the power-flow card (theme or
+sunrise/sunset) for bar colours, the temperature line, the heatmap theme and
+hover tones, and the Today overlay is wider so its table fits without
+horizontal scroll on desktop. Power-flow node artwork moves from PNG to SVG,
+the battery widget drops the redundant Charging/Discharging text (the watts
+sign shows direction) and shows a code-drawn 10-segment SOC bar coloured by
+percentage band, and the Power | Today toggle sits in a single segmented pill
+track. Restart Home Assistant and hard-refresh the browser after upgrading.
 
 **0.8.3.14 behavior update — smoother hover and per-device heatmap detail.**
 The chart crosshair and temperature dot now follow the pointer continuously,

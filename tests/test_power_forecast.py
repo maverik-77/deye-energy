@@ -440,7 +440,7 @@ def test_build_power_forecast_payload_shape():
     assert payload["temperature_entity"] == runtime.power_forecast_temperature_entity()
 
 
-def test_build_power_forecast_point_mode_forecasts_only_current_hour():
+def test_build_power_forecast_point_mode_forecasts_daily_total_without_hourly_profile():
     runtime = _runtime_with_weather()
     fake_today = date(2026, 7, 18)
     point_item = _items(("washer", "Washer", False))[0]
@@ -465,21 +465,25 @@ def test_build_power_forecast_point_mode_forecasts_only_current_hour():
     assert metadata["washer"]["usage_mode"] == "point"
     assert metadata["fridge"]["usage_mode"] == "24h"
 
-    today_row = payload["daily"][0]
-    point_kwh = today_row["devices"]["washer"]
-    full_day_kwh = today_row["devices"]["fridge"]
-    assert point_kwh > 0
-    # Both items have the same flat fitted daily total, so point mode reports
-    # just the current-hour share of that total rather than the whole day.
-    assert point_kwh == pytest.approx(full_day_kwh / 24.0, abs=0.01)
-
-    point_profile = [hour["devices"]["washer"] for hour in today_row["hourly"]]
-    full_profile = [hour["devices"]["fridge"] for hour in today_row["hourly"]]
-    assert len(point_profile) == 24
-    assert point_profile[12] == pytest.approx(point_kwh, abs=0.01)
-    assert all(value == 0 for hour, value in enumerate(point_profile) if hour != 12)
-    assert all(value > 0 for value in full_profile)
-    assert today_row["calc_mode"] == "hourly"
+    for row in payload["daily"]:
+        # Both items have the same flat fitted daily total: point mode now
+        # reports the full daily total at day level (so the bar chart shows
+        # it), while keeping every hourly cell at zero — no per-hour
+        # forecast for a switch-on/switch-off appliance.
+        assert row["devices"]["washer"] == pytest.approx(row["devices"]["fridge"], abs=0.01)
+        assert row["devices"]["washer"] > 0
+        point_profile = [hour["devices"]["washer"] for hour in row["hourly"]]
+        full_profile = [hour["devices"]["fridge"] for hour in row["hourly"]]
+        assert len(point_profile) == 24
+        assert all(value == 0 for value in point_profile)
+        assert all(value > 0 for value in full_profile)
+        # The day total combines both types: hourly sum (24h item only)
+        # plus the point item's full daily total.
+        assert row["total"] == pytest.approx(
+            round(sum(hour["kwh"] for hour in row["hourly"]) + row["devices"]["washer"], 3),
+            abs=1e-9,
+        )
+        assert row["calc_mode"] == "hourly"
 
 
 def test_build_power_forecast_daily_total_matches_hourly_cells():
@@ -1335,6 +1339,49 @@ def test_build_power_forecast_today_detail_blends_actual_and_remaining_hourly():
     assert rem == pytest.approx(full / 2.0, abs=0.2)
     assert blended == pytest.approx(2.0 + rem, abs=0.01)
     assert detail["calc_mode"] == "hourly"
+
+
+def test_build_power_forecast_today_detail_point_item_remaining_is_full_day_less_actual():
+    fake_today = date(2026, 6, 11)
+    from datetime import timezone, datetime as dt
+    fake_now = dt(2026, 6, 11, 12, 0, 0, tzinfo=timezone.utc)
+
+    runtime = make_runtime()
+    items = [
+        {
+            "key": "washer",
+            "label": "Washer",
+            "entity_id": "sensor.washer",
+            "weather_dependent": False,
+            "usage_mode": "point",
+        },
+    ]
+    samples = {
+        "washer": [
+            DailySample(fake_today - timedelta(days=10 - i), 10.0 + i, 10.0)
+            for i in range(10)
+        ]
+    }
+    hourly = [10.0] * 24
+    weather_days = [{"date": fake_today, "mean_temp": 10.0, "condition": "cloudy", "hourly_temps_c": hourly}]
+    with mock.patch.object(manager_module, "ha_now", return_value=fake_now):
+        payload = runtime.build_power_forecast(
+            items,
+            samples,
+            weather_days,
+            today_actual_devices={"washer": 2.0},
+            today_actual_temp=10.0,
+        )
+    detail = payload["today_detail"]
+    full = detail["forecast_full_day"]["devices"]["washer"]
+    rem = detail["forecast_remaining"]["devices"]["washer"]
+    blended = detail["blended"]["devices"]["washer"]
+    assert full > 0
+    # No hourly profile for a point item: remaining is the full-day
+    # forecast less actual so far, so the blend stays on the full day.
+    assert rem == pytest.approx(full - 2.0, abs=0.01)
+    assert blended == pytest.approx(full, abs=0.01)
+    assert all(hour["devices"]["washer"] == 0 for hour in payload["daily"][0]["hourly"])
 
 
 def test_statistic_partial_day_kwh_uses_local_midnight_for_mean_power():

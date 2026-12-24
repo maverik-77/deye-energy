@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.14**.
+Assistant integration as of version **0.8.3.15**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.15
       type: module
 ```
 
@@ -946,8 +946,11 @@ Rendering features:
 - summary chips;
 - node detail rows;
 - consumer tiles including optional untracked `rest` load;
-- battery SOC vault gauge with one-decimal SOC and theme-aware or sun-driven
-  node artwork (`theme` or `sun`);
+- battery SOC shown as an opaque, code-drawn 10-segment bar (each segment
+  10%, coloured red 0–20%, amber 20–50%, green 50–100%) covering the
+  artwork's own battery fill, with one-decimal SOC and theme-aware or
+  sun-driven node artwork (`theme` or `sun`); the battery node shows no
+  Charging/Discharging text — the sign of the watts value shows direction;
 - inverter temperature/status rows centered in the inverter ring;
 - `hass-more-info` on node/value clicks;
 - warning list for missing or unavailable core entities.
@@ -957,12 +960,14 @@ Periods are restricted to:
 - Power
 - Today
 
-At widths of 640 px or less the period row flows above the SVG inside the same
-frame instead of being absolutely positioned, so both pills stay visible and
-full-size on phones. The desktop offsets and the left-to-right centring
-transform are reset in that layout, and the row carries inner padding so it
-does not sit flush against the frame edge. Both the `cross` and `left_right`
-layouts use the same mobile rule.
+The Power and Today buttons sit in a single subtle segmented pill track
+(translucent background, hairline border, 4px padding) that reads as one
+segmented control. At widths of 640 px or less the period row flows above the
+SVG inside the same frame instead of being absolutely positioned, so both
+pills stay visible and full-size on phones. The desktop offsets and the
+left-to-right centring transform are reset in that layout, and the row is
+margined off the frame edge. Both the `cross` and `left_right` layouts use
+the same mobile rule.
 
 Summary chips include:
 
@@ -1027,9 +1032,17 @@ Features:
 - theme-aware bar colours: each Home item's **Dark colour** and **Light colour**
   are editable in Power Flow -> Home ("Additional data shown in the home node")
   and the stacked bars (and legend, tooltip and overlays) pick the one matching
-  `hass.themes.darkMode`; defaults are Left AC `#38BDF8`/`#0284C7`, Right AC
+  the artwork source — Power Flow -> General -> Node artwork -> Artwork source
+  (`theme` follows `hass.themes.darkMode`; `sun` follows sunrise/sunset, falling
+  back to the theme when `sun.sun` is unavailable). The heatmap theme,
+  temperature line and hover tones use the same artwork source; defaults are
+  Left AC `#38BDF8`/`#0284C7`, Right AC
   `#6366F1`/`#4F46E5`, UniFi `#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706`
   and Dryer `#FB7185`/`#E11D48`;
+- usage modes combine at day level: `24h` items are distributed hourly via the
+  learned time-of-use profile, while `point` items (switch-on/switch-off
+  appliances) forecast their full fitted daily total with every hourly cell
+  at zero; each day's total is the hourly sum plus point items' daily totals;
 - temperature markers: forecast mean line for forecast days, and on yesterday
   the measured actual mean alongside the mean that was forecast for that day;
 - day labels follow the Power Flow `date_format` setting (`DD/MM/YYYY` default,

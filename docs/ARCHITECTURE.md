@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.14` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.15` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -22,7 +22,7 @@ repo so you don't have to re-derive the module map.
 | Path | Purpose |
 | --- | --- |
 | `custom_components/deye_energy/` | The integration as installed into HA (backend + packaged `www/`). |
-| `www/` | Top-level copies of card JS used by tests/dev. **Must stay byte-identical** to `custom_components/deye_energy/www/` for the same card files. (The packaged copy additionally carries `pf-*.png` power-flow assets.) |
+| `www/` | Top-level copies of card JS used by tests/dev. **Must stay byte-identical** to `custom_components/deye_energy/www/` for the same card files. (The packaged copy additionally carries `pf-*.svg` power-flow assets.) |
 | `tests/` | 41 Python (`unittest`/pytest-style) + 39 JS (plain Node scripts) tests. |
 | `dashboard/energy_manager.yaml` | Sample dashboard. |
 | `docs/` | Assets (`banner.svg`) and this file. |
@@ -50,7 +50,7 @@ Backend totals 20,983 lines of Python (27 modules).
 | `__init__.py` | 753 | Integration setup, config-entry/runtime wiring, config migrations. |
 | `inverter_provider.py` | 599 | Provider-specific behavior. |
 | `sensor.py` | 361 | Forecast/schedule/status sensors exposing runtime payloads. |
-| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.14"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
+| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.15"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
 | `performance.py` | 322 | Performance helpers. |
 | `config_backup.py` | 312 | Config backup/restore via HA storage helpers. |
 | `const.py` | 283 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
@@ -265,8 +265,9 @@ Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
 - Re-forecasted total = `actual_so_far + forecast_remaining`.
 - Difference = `(actual_so_far + forecast_remaining) - full-day forecast`.
 - Status uses Yesterday tolerance logic.
-- `point` = current hour at dashboard view time; `24h` keeps the whole-day model
-  with hourly distribution.
+- `point` = full daily total with no hourly distribution (switch-on/switch-off
+  appliances); `24h` keeps the whole-day model with hourly distribution. The
+  daily total combines both: hourly sum plus point items' daily totals.
 
 ---
 
@@ -279,7 +280,7 @@ Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
   `deye-energy-graphs-card.js`, `deye-energy-inverter-config-card.js`,
   `deye-energy-main-card.js`, `deye-energy-power-flow-card.js`,
   `deye-energy-trigger-logs-card.js`.
-- The packaged `www/` additionally carries `pf-*.png` power-flow assets
+- The packaged `www/` additionally carries `pf-*.svg` power-flow assets
   (dark/light variants for battery, grid, home, inverter, solar-pv).
 - Mirror equality check:
   `cmp -s www/deye-energy-<card>.js custom_components/deye_energy/www/deye-energy-<card>.js`

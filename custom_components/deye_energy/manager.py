@@ -4092,7 +4092,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.14", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.15", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5159,8 +5159,9 @@ class DeyeEnergyRuntime:
         renaming, reordering or removing an item redefines the forecast.  A
         ``weather_dependent`` flag on a row decides whether its history is
         regressed against heating degree days or reduced to a flat mean.  A
-        ``usage_mode`` of ``point`` forecasts only the current hour's share
-        instead of spreading the item across the whole day.
+        ``usage_mode`` of ``point`` forecasts the item's full daily total
+        without spreading it across hours; ``24h`` items are distributed
+        hourly and both types combine into the daily total.
         """
         display = entity_map.power_flow_display()
         rows: list[Any] = []
@@ -6002,24 +6003,13 @@ class DeyeEnergyRuntime:
                     if isinstance(candidate, list) and len(candidate) == 24:
                         learned_shape = candidate
                 if usage_mode == "point":
-                    # A point-in-time item is forecast only for the hour at
-                    # which the dashboard is being viewed.  Its hourly share
-                    # already carries that hour's temperature through the
-                    # hourly usage profile; every other hour is zero.
+                    # A point-in-time item can be switched on or off at any
+                    # hour, so it gets a full daily total but no per-hour
+                    # forecast: every hourly cell stays zero and the daily
+                    # total is combined with the 24h items at day level
+                    # (see the single-source-of-truth total below).
                     full_temps = (list(hourly_temps) if hourly_temps else [])[:24]
                     full_temps += [None] * (24 - len(full_temps))
-                    shape = hourly_usage_profile(
-                        full_temps,
-                        fit=fit,
-                        daily_kwh=full_day_kwh,
-                        table=weather_slope_table,
-                        time_of_use=learned_shape,
-                    )
-                    point_kwh = (
-                        float(shape[forecast_hour].get("kwh") or 0.0)
-                        if forecast_hour < len(shape)
-                        else full_day_kwh / 24.0
-                    )
                     profile = [
                         {
                             "hour": hour,
@@ -6028,11 +6018,11 @@ class DeyeEnergyRuntime:
                                 if hour < len(full_temps) and full_temps[hour] is not None
                                 else None
                             ),
-                            "kwh": round(point_kwh, 4) if hour == forecast_hour else 0.0,
+                            "kwh": 0.0,
                         }
                         for hour in range(24)
                     ]
-                    predicted_kwh = round(max(0.0, point_kwh), 3)
+                    predicted_kwh = round(max(0.0, full_day_kwh), 3)
                 else:
                     predicted_kwh = round(full_day_kwh, 3)
                     profile = hourly_usage_profile(
@@ -6267,12 +6257,22 @@ class DeyeEnergyRuntime:
         # Single source of truth: when a day has a complete 24-hour profile,
         # publish its total as the exact sum of the published hourly cells.
         # Device-level rounding otherwise lets the heatmap Total column and
-        # the per-day pills drift by a few hundredths of a kWh.
+        # the per-day pills drift by a few hundredths of a kWh.  Point-in-time
+        # items have no hourly cells, so their full daily totals are added
+        # on top of the hourly sum to combine both forecast types per day.
+        point_keys = {
+            str(item.get("key") or "")
+            for item in items
+            if str(item.get("usage_mode") or "24h").strip().lower() == "point"
+        }
         for day in daily:
             hourly = day.get("hourly") if isinstance(day.get("hourly"), list) else []
             if len(hourly) == 24 and {cell.get("hour") for cell in hourly if isinstance(cell, dict)} == set(range(24)):
+                day_devices = day.get("devices") if isinstance(day.get("devices"), dict) else {}
                 day["total"] = round(
-                    sum(float(cell.get("kwh") or 0.0) for cell in hourly if isinstance(cell, dict)), 3
+                    sum(float(cell.get("kwh") or 0.0) for cell in hourly if isinstance(cell, dict))
+                    + sum(float(day_devices.get(key) or 0.0) for key in point_keys),
+                    3,
                 )
         # Add per-day confidence intervals from per-item conformal residuals.
         for index, row in enumerate(daily):
@@ -6320,7 +6320,16 @@ class DeyeEnergyRuntime:
                 full_val = full_devices.get(key)
                 full_val_f = round(float(full_val), 3) if full_val is not None else None
                 rem_val: float | None = None
-                if has_hourly:
+                if key in point_keys:
+                    # No hourly forecast for point-in-time items: what is
+                    # left of the day is the full-day forecast less what has
+                    # already been used (or its pro-rata share when the
+                    # actual is not known yet).
+                    if full_val_f is not None and actual_val is not None:
+                        rem_val = round(max(0.0, full_val_f - actual_val), 3)
+                    elif full_val_f is not None:
+                        rem_val = round(max(0.0, full_val_f * (remaining_hours / 24.0)), 3)
+                elif has_hourly:
                     rem = 0.0
                     for h in hourly:
                         try:

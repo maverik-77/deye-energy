@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.14-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.15-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.14:** Forecast chart hover and heatmap polish — the crosshair and temperature dot follow the pointer continuously with the temperature interpolated between hourly points (no more stepping), Actual/Forecast hover text is smaller, day kWh labels are smaller, and the tooltip steers clear of the on-chart temperature readout. The legend strip sits inside the chart surround, the Hourly kWh by day heatmap gets its own bordered surround with fully bordered header cells, and the footnote between the table and the daily pills is removed. Hovering an elapsed heatmap hour now lists per-device actual consumption below the totals, with the same legend colours and names as the bar chart. The resource revision moves to `v=0.8.3.14`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.15:** Forecast and power-flow polish — `point` usage-mode items (Washing, Dryer) now forecast their full daily total at day level with no per-hour distribution, and the two forecast types combine into each day's total. The forecast card follows the same Artwork source as the power-flow card (theme or sunrise/sunset) for bar colours, the temperature line, the heatmap theme and hover tones, and the Today overlay is wider so its table fits without horizontal scroll on desktop. Power-flow node artwork moves from PNG to SVG, the battery widget drops the redundant Charging/Discharging text (the watts sign shows direction) and shows a code-drawn 10-segment SOC bar coloured by percentage band, and the Power | Today toggle sits in a single segmented pill track. The resource revision moves to `v=0.8.3.15`, so browsers fetch the updated cards instead of cached modules. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -277,7 +277,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.14
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.15
       type: module
 ```
 

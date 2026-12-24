@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.14
+// Resource revision: v=0.8.3.15
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -124,7 +124,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   }
 
   _colors(devices) {
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const dark = this._isDarkMode();
     const mode = dark ? "dark" : "light";
     const field = dark ? "color_dark" : "color_light";
     const colors = {};
@@ -141,8 +141,28 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return colors;
   }
 
+  _powerFlowDisplay() {
+    const states = this._hass?.states || {};
+    const entry = Object.entries(states).find(
+      ([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display
+    );
+    const source = entry?.[1]?.attributes?.power_flow_display;
+    return source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  }
+
+  // Same artwork source as the power-flow card: Inverter Configuration ->
+  // Power Flow -> General -> Node artwork -> Artwork source. "sun" follows
+  // sunrise/sunset; anything else follows the Home Assistant theme, and a
+  // missing sun.sun state falls back to the theme.
   _isDarkMode() {
-    return !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const display = this._powerFlowDisplay();
+    const mode = String(display.artwork_mode || "theme").toLowerCase();
+    const themeDark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    if (mode !== "sun") return themeDark;
+    const sunState = String(this._hass?.states?.["sun.sun"]?.state || "").toLowerCase();
+    if (sunState === "above_horizon") return false;
+    if (sunState === "below_horizon") return true;
+    return themeDark;
   }
 
   _esc(value) {
@@ -559,7 +579,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return `
       <div class="fc-modal fc-today-modal" id="fc-today-modal" role="dialog" aria-modal="true" aria-labelledby="fc-today-title" hidden>
         <div class="fc-modal-backdrop" data-fc-today-close="1"></div>
-        <div class="fc-modal-panel" role="document">
+        <div class="fc-modal-panel fc-modal-panel-today" role="document">
           <div class="fc-modal-head">
             <div>
               <div class="fc-modal-title" id="fc-today-title">Today: actual so far + forecast for remaining day</div>
@@ -1259,7 +1279,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const showBothTemp = isActual && tempKind === "actual"
       && temp !== null && temp !== "" && Number.isFinite(Number(temp))
       && fcTemp !== null && fcTemp !== "" && Number.isFinite(Number(fcTemp));
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const dark = this._isDarkMode();
     let tone = "";
     if (showBothKwh && fcKwh !== kwh) {
       const under = fcKwh < kwh;
@@ -1367,7 +1387,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const days = (payload.daily || []).filter(
       (row) => row && Array.isArray(row.hourly) && row.hourly.length > 0
     );
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const dark = this._isDarkMode();
     const theme = dark ? "fc-heat-dark" : "fc-heat-light";
     const missingBg = dark ? "#162330" : "#F1F5F9";
     const missingColor = dark ? "#9eb8c8" : "#64748B";
@@ -1546,7 +1566,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
       today: this._todayIso(),
-      dark: !!(this._hass.themes && this._hass.themes.darkMode),
+      dark: this._isDarkMode(),
       confidence: payload ? `${payload.week_p10_kwh}|${payload.week_p90_kwh}|${payload.confidence || ""}` : "",
     });
     if (signature === this._lastSig && this.querySelector(".fc-root")) return;
@@ -1681,6 +1701,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-modal[hidden] { display: none; }
           .fc-modal-backdrop { position: absolute; inset: 0; background: rgba(2,9,19,.74); }
           .fc-modal-panel { position: relative; width: min(680px, 100%); max-height: min(84vh, 640px); overflow: auto; background: linear-gradient(180deg,#06131c,#040d14); border: 1px solid rgba(118,166,190,.4); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6); color: #eef7ff; }
+          .fc-modal-panel-today { width: min(920px, 100%); }
           .fc-modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; background: linear-gradient(180deg,#071620,rgba(7,22,32,.92)); border-bottom: 1px solid rgba(118,166,190,.22); }
           .fc-modal-title { font-size: 16px; font-weight: 700; }
           .fc-modal-sub { font-size: 11px; color: #9eb8c8; margin-top: 2px; }

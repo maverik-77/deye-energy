@@ -4,6 +4,48 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.15] - 2026-12-24
+
+### Changed
+- **Point-mode items forecast a full daily total.** Home items with
+  `usage_mode: point` (Washing, Dryer) previously published only the current
+  hour's share, so their bars were invisible. They now publish the fitted
+  full daily total at day level with every hourly cell at zero — no per-hour
+  forecast for switch-on/switch-off appliances — and the day total combines
+  both types as the hourly sum plus point items' daily totals. Today's
+  "forecasted remaining" for point items is the full-day forecast less
+  actual so far.
+- **Forecast follows the artwork source.** The forecast card now uses the
+  same Artwork source as the power-flow card (Power Flow -> General -> Node
+  artwork): `theme` follows `hass.themes.darkMode`, `sun` follows
+  sunrise/sunset with a theme fallback. Bar colours, the temperature line,
+  the heatmap theme and hover tones all follow it, and the render signature
+  re-renders on sunrise/sunset crossings.
+- **Today overlay is wider.** The Today panel is `min(920px, 100%)` instead
+  of the shared 680px modal panel, so its six columns fit without horizontal
+  scroll on desktop; the Yesterday overlay is unchanged.
+- **SVG power-flow artwork.** Node artwork (battery, grid, home, inverter,
+  solar-pv, light/dark) moves from `pf-*.png` to `pf-*.svg` (same 256x256
+  viewBox, so the battery gauge window is unchanged) and the PNG assets are
+  removed.
+- **Battery widget.** The redundant Charging/Discharging/Idle text is
+  removed — the sign of the watts value shows direction. The translucent
+  single-fill gauge overlay is replaced by an opaque, code-drawn 10-segment
+  SOC bar covering the artwork's own battery fill, each segment coloured by
+  its percentage band (red 0–20%, amber 20–50%, green 50–100%).
+- **Power | Today toggle.** The two buttons sit in a single subtle segmented
+  pill track (translucent background, hairline border, 4px padding) instead
+  of floating independently; inactive buttons are borderless inside the
+  track.
+- **Tests and docs:** Forecast card tests cover the artwork source and the
+  wider Today panel; power-flow tests cover the segmented SOC bar and pill
+  track; power-forecast tests cover point-mode daily totals and Today's
+  point-item remaining. Updated `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md`
+  and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.15** so
+  browsers fetch the updated cards instead of the cached 0.8.3.14 modules.
+
 ## [0.8.3.14] - 2026-12-24
 
 ### Changed

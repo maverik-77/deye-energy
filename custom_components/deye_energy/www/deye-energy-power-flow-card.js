@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.14
+// Resource revision: v=0.8.3.15
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -576,7 +576,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   }
 
   _nodeIconSrc(key) {
-    return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.png`;
+    return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.svg`;
   }
 
   _nodeIcon(key) {
@@ -585,18 +585,25 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
 
   _batteryNodeIcon(soc) {
     const pct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
-    const color = pct == null ? '#9eb8c8' : (pct < 20 ? '#ff5d70' : pct < 50 ? '#ffb020' : '#7ee22d');
-    const fill = pct == null ? 0 : pct;
     const dark = this._artworkDark();
-    // Vault gauge window measured from the 256x256 pf-battery*.png artwork.
+    // Vault gauge window measured from the 256x256 pf-battery*.svg artwork.
+    // The artwork's own battery fill is covered by an opaque code-drawn
+    // segmented bar (10 x 10% segments) instead of a translucent overlay.
     const g = dark
       ? { left: 35.2, top: 47.7, width: 12.1, height: 23 }
       : { left: 34.4, top: 47.3, width: 10.9, height: 21.9 };
+    const bandColor = (upper) => (upper <= 20 ? '#ff5d70' : upper <= 50 ? '#ffb020' : '#7ee22d');
+    const topFilled = pct == null || pct < 10 ? -1 : Math.min(9, Math.floor(pct / 10) - 1);
+    let segments = '';
+    for (let i = 0; i < 10; i += 1) {
+      const filled = pct != null && pct >= (i + 1) * 10;
+      const bg = filled ? bandColor((i + 1) * 10) : '#334155';
+      const glow = filled && i === topFilled ? `box-shadow:0 0 4px ${bg};` : '';
+      segments += `<span class="pf-soc-seg" data-soc-seg="${i}" data-filled="${filled ? 1 : 0}" style="flex:1 1 0;min-height:0;border-radius:1px;background:${bg};${glow}"></span>`;
+    }
     return `<span style="position:relative;display:block;width:64px;height:64px;max-width:100%;box-sizing:border-box;">
         <img src="${this._nodeIconSrc('battery')}" alt="" style="width:100%;height:100%;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">
-        <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:rgba(2,9,19,.58);">
-          <span style="position:absolute;left:0;right:0;bottom:0;height:${fill}%;min-height:${fill > 0 ? 2 : 0}px;background:${color};box-shadow:0 0 6px ${color};"></span>
-        </span>
+        <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:#0a1420;display:flex;flex-direction:column-reverse;gap:1px;padding:1px;">${segments}</span>
       </span>`;
   }
 
@@ -830,14 +837,15 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     else flows.push(this._flow('pf-batt-inv', battToInv, '#7ee22d', 0, 0));
 
     const gridLabel = gridImport > 0 ? 'Importing' : gridExport > 0 ? 'Exporting' : 'Idle';
-    const battLabel = battDischarge > (isPower?10:0.01) ? 'Discharging' : battCharge > (isPower?10:0.01) ? 'Charging' : 'Idle';
+    // No Charging/Discharging label on the battery node: the sign of the
+    // watts value already shows the direction.
     const socText = soc != null ? `SOC ${this._fmtNum(soc, 1, '%')}` : '';
     const unavailable = [e.pv,e.grid,e.battery,e.battery_soc,e.load,e.inverter].filter(id => !this._hass?.states?.[id]);
     const warn = unavailable.length ? `<div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(255,170,0,.10);border:1px solid rgba(255,170,0,.28);color:#ffd38a;font-size:12px;">Missing/unavailable entities: ${unavailable.map(x => this._esc(x)).join(', ')}</div>` : '';
 
     const periodBtns = periods.map(p => {
       const active = p === period;
-      return `<button class="pf-period" data-period="${this._esc(p)}" style="cursor:pointer;padding:7px 12px;border-radius:999px;border:1px solid ${active?'rgba(126,226,45,.55)':'rgba(118,166,190,.20)'};background:${active?'rgba(126,226,45,.14)':'rgba(255,255,255,.03)'};color:${active?'#d9ffb0':'#9eb8c8'};font-size:12px;font-weight:700;">${this._esc(this._periodLabel(p))}</button>`;
+      return `<button class="pf-period" data-period="${this._esc(p)}" style="cursor:pointer;padding:7px 12px;border-radius:999px;border:1px solid ${active?'rgba(126,226,45,.55)':'transparent'};background:${active?'rgba(126,226,45,.16)':'transparent'};color:${active?'#d9ffb0':'#9eb8c8'};font-size:12px;font-weight:700;">${this._esc(this._periodLabel(p))}</button>`;
     }).join('');
 
     const summaryChips = [
@@ -880,7 +888,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       inv_status: () => this._detailLine('Status', invP!=null||!isPower?'Online':'—'),
     }, ['inv_temperature', 'inv_status']), { centerIcon: true, centerDetails: true });
     const homeNode = this._node(pos.home[0],pos.home[1],this._nodeIcon('home'),'Home',fmtVal(loadVal,loadE), isPower?(loadVal>10?'Consuming':'Idle'):this._periodLabel(period),'#ff8a4c',(isPower?loadVal>10:loadVal>0.01),e.load,homeDetails, { nodeW: SZ.home.w, nodeH: SZ.home.h, nodeX: entityNodeX('home') });
-    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), battLabel,'#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: entityNodeX('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
+    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), '','#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: entityNodeX('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
 
     const consumerHtml = displayConsumers.length ? `
       <div style="margin-top:14px;padding:14px;border-radius:18px;border:1px solid rgba(118,166,190,.18);background:rgba(255,255,255,.02);">
@@ -920,7 +928,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
           .pf-value-click{cursor:pointer;text-decoration:underline dotted rgba(158,184,200,.45);text-underline-offset:3px}
           .pf-value-click:hover{text-decoration-color:currentColor}
           @media (max-width:640px){
-            .pf-periods{position:static!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;margin:0!important;padding:12px 12px 6px!important;max-width:none!important;justify-content:flex-start!important}
+            .pf-periods{position:static!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;margin:12px 12px 6px!important;padding:4px!important;justify-content:flex-start!important}
             .pf-diagram{aspect-ratio:auto!important}
             .pf-diagram svg{height:auto!important;aspect-ratio:${W} / ${H}}}
         </style>
@@ -935,7 +943,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${summaryChips}</div>
           <div class="pf-diagram" style="width:100%;aspect-ratio:${W} / ${H};margin-top:14px;border-radius:20px;overflow:hidden;border:1px solid rgba(118,166,190,.18);background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));position:relative;">
-            <div class="pf-periods" style="position:absolute;top:12px;${layout === 'left_right' ? 'left:50%;transform:translateX(-50%);justify-content:center;' : 'right:12px;justify-content:flex-end;'}z-index:2;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 24px);">${periodBtns}</div>
+            <div class="pf-periods" style="position:absolute;top:12px;${layout === 'left_right' ? 'left:50%;transform:translateX(-50%);justify-content:center;' : 'right:12px;justify-content:flex-end;'}z-index:2;display:flex;gap:2px;padding:4px;background:rgba(255,255,255,.04);border:1px solid rgba(118,166,190,.18);border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);">${periodBtns}</div>
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" style="width:100%;height:100%;display:block;">
               <defs>
                 <linearGradient id="pf-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="rgba(77,163,255,.10)"/><stop offset="100%" stop-color="rgba(126,226,45,.04)"/></linearGradient>

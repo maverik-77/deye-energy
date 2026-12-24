@@ -1,56 +1,69 @@
-# Deye Energy 0.8.3.14
+# Deye Energy 0.8.3.15
 
 Release date: 2026-12-24
-Card resource revision: `v=0.8.3.14`
+Card resource revision: `v=0.8.3.15`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Forecast chart hover and heatmap polish: the crosshair and temperature dot
-follow the pointer continuously with the temperature interpolated between
-hourly points, Actual/Forecast hover text is smaller, day kWh labels are
-smaller, and the tooltip steers clear of the on-chart temperature readout.
-The legend strip sits inside the chart surround, the Hourly kWh by day
-heatmap gets its own bordered surround with fully bordered header cells,
-and the footnote between the table and the daily pills is removed. Hovering
-an elapsed heatmap hour now lists per-device actual consumption below the
-totals, with the same legend colours and names as the bar chart. The
-resource revision is swept to 0.8.3.14 so browsers reload the updated
-module.
+Forecast and power-flow polish: `point` usage-mode items (Washing, Dryer)
+now forecast their full daily total at day level with no per-hour
+distribution, and the two forecast types combine into each day's total. The
+forecast card follows the same Artwork source as the power-flow card (theme
+or sunrise/sunset) for bar colours, the temperature line, the heatmap theme
+and hover tones, and the Today overlay is wider so its table fits without
+horizontal scroll on desktop. Power-flow node artwork moves from PNG to SVG,
+the battery widget drops the redundant Charging/Discharging text (the watts
+sign shows direction) and shows a code-drawn 10-segment SOC bar coloured by
+percentage band, and the Power | Today toggle sits in a single segmented pill
+track. The resource revision is swept to 0.8.3.15 so browsers reload the
+updated modules.
 
 ## Changed
 
-- **Smooth chart hover.** The crosshair line and temperature dot now follow
-  the pointer continuously instead of snapping to the day centre, and the
-  temperature is linearly interpolated between neighbouring hourly points
-  instead of stepping hour to hour. The tooltip contents are rebuilt only
-  when the hovered day changes.
-- **Smaller hover text and collision avoidance.** The on-chart hover readout
-  shrinks to 8px, the tooltip temperature row to 10px, and day kWh labels
-  to 9px. The tooltip now estimates the temperature readout's footprint and
-  picks the first placement (right, left, above, below) that fits inside
-  the chart and does not cover it.
-- **Surrounds.** The legend strip moves inside the chart's bordered
-  surround, and the Hourly kWh by day heatmap gets its own bordered
-  surround with fully bordered header cells (top and sides included). The
-  footnote between the heatmap and the per-day pills is removed.
-- **Per-device actuals in elapsed-hour hover.** Hovering an elapsed
-  heatmap hour now lists each device's actual consumption below the
-  totals, with the same legend colours and names as the bar chart, taken
-  from `today_detail.hourly_actual[].devices`.
-- **Tests and docs:** Forecast card tests cover interpolation, crosshair
-  tracking, tooltip collision avoidance, the surround wrapping and the
-  per-device hover breakdown. `FUNCTIONALITY.md`, `README.md`,
-  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md`
-  are updated.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.14**.
+- **Point-mode items forecast a full daily total.** Home items with
+  `usage_mode: point` (Washing, Dryer) previously published only the current
+  hour's share, so their bars were invisible. They now publish the fitted
+  full daily total at day level with every hourly cell at zero — no per-hour
+  forecast for switch-on/switch-off appliances — and the day total combines
+  both types as the hourly sum plus point items' daily totals. Today's
+  "forecasted remaining" for point items is the full-day forecast less
+  actual so far.
+- **Forecast follows the artwork source.** The forecast card now uses the
+  same Artwork source as the power-flow card (Power Flow -> General -> Node
+  artwork): `theme` follows `hass.themes.darkMode`, `sun` follows
+  sunrise/sunset with a theme fallback. Bar colours, the temperature line,
+  the heatmap theme and hover tones all follow it, and the render signature
+  re-renders on sunrise/sunset crossings.
+- **Today overlay is wider.** The Today panel is `min(920px, 100%)` instead
+  of the shared 680px modal panel, so its six columns fit without horizontal
+  scroll on desktop; the Yesterday overlay is unchanged.
+- **SVG power-flow artwork.** Node artwork (battery, grid, home, inverter,
+  solar-pv, light/dark) moves from `pf-*.png` to `pf-*.svg` (same 256x256
+  viewBox, so the battery gauge window is unchanged) and the PNG assets are
+  removed.
+- **Battery widget.** The redundant Charging/Discharging/Idle text is
+  removed — the sign of the watts value shows direction. The translucent
+  single-fill gauge overlay is replaced by an opaque, code-drawn 10-segment
+  SOC bar covering the artwork's own battery fill, each segment coloured by
+  its percentage band (red 0–20%, amber 20–50%, green 50–100%).
+- **Power | Today toggle.** The two buttons sit in a single subtle segmented
+  pill track (translucent background, hairline border, 4px padding) instead
+  of floating independently; inactive buttons are borderless inside the
+  track.
+- **Tests and docs:** Forecast card tests cover the artwork source and the
+  wider Today panel; power-flow tests cover the segmented SOC bar and pill
+  track; power-forecast tests cover point-mode daily totals and Today's
+  point-item remaining. `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`,
+  `AGENTS.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md` are updated.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.15**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version so the
-  new resource revision is loaded.
+  new resource revision (and the point-mode forecast logic) is loaded.
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new
-  Lovelace resource (`?v=0.8.3.14`).
+  Lovelace resources (`?v=0.8.3.15`).
 
 ## Notes
 

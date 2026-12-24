@@ -365,6 +365,43 @@ check(lightColors.washing_machine === "#D97706", "light mode falls back to the w
 check(lightColors.dryer === "#abcdef", "light mode ignores an invalid dark colour");
 check(card._colors([{ key: "unknown" }]).unknown === "#5bc0ff", "unknown devices keep the palette fallback");
 delete card._hass.themes;
+
+// Artwork source follows the power-flow setting (theme vs sunrise/sunset),
+// exactly like the power-flow card's node artwork.
+const artworkDisplay = (mode) => {
+  card._hass.states["sensor.deye_energy_dashboard_state"] = {
+    entity_id: "sensor.deye_energy_dashboard_state",
+    state: "ok",
+    attributes: { power_flow_display: { artwork_mode: mode } },
+  };
+};
+const artworkSun = (state) => {
+  if (state) card._hass.states["sun.sun"] = { state };
+  else delete card._hass.states["sun.sun"];
+};
+const probeColors = () => card._colors([{ key: "left_ac", color_dark: "#111111", color_light: "#222222" }]).left_ac;
+artworkDisplay("sun");
+card._hass.themes = { darkMode: true };
+artworkSun("above_horizon");
+check(card._isDarkMode() === false && probeColors() === "#222222", "sun artwork above horizon uses light colours even in a dark theme");
+card._hass.themes = { darkMode: false };
+artworkSun("below_horizon");
+check(card._isDarkMode() === true && probeColors() === "#111111", "sun artwork below horizon uses dark colours even in a light theme");
+artworkSun(null);
+card._hass.themes = { darkMode: true };
+check(card._isDarkMode() === true, "sun artwork without sun.sun falls back to the theme");
+artworkDisplay("theme");
+card._hass.themes = { darkMode: false };
+artworkSun("below_horizon");
+check(card._isDarkMode() === false, "theme artwork ignores the sun state");
+delete card._hass.themes;
+artworkSun(null);
+delete card._hass.states["sensor.deye_energy_dashboard_state"];
+check(card._isDarkMode() === false, "no artwork setting falls back to a light theme default");
+const heatArtwork = card._heatmap({
+  daily: [{ date: "2026-12-11", weekday: "Fri", total: 12.5, hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 4, kwh: 0.5 })) }],
+});
+check(heatArtwork.includes('class="fc-heat fc-heat-light"'), "heatmap theme follows the artwork source (light by default)");
 const model = card._chartModel;
 check(model && model.rows.length === 8, "chart model must add yesterday to the seven forecast days");
 const yesterdayRow = model.rows[0];
@@ -1132,6 +1169,11 @@ check(
 
 const todayModal = card._todayModal(todayDetailPayload);
 check(todayModal.includes("Today: actual so far + forecast for remaining day"), "today overlay title");
+check(
+  todayModal.includes('class="fc-modal-panel fc-modal-panel-today"')
+    && source.includes(".fc-modal-panel-today { width: min(920px, 100%); }"),
+  "today overlay panel is wider than the shared modal panel so its six columns fit without horizontal scroll on desktop",
+);
 check(
   todayModal.includes("Item")
     && todayModal.includes("Full Day Forecast")
