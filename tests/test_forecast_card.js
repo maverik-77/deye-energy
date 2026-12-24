@@ -283,9 +283,27 @@ check(
   "chart adds a rounded right-hand temperature axis with °C labels",
 );
 check(
-  svg.includes(`<line x1="${720 - 46}" y1="24" x2="${720 - 46}" y2="248" stroke="#334155" stroke-opacity="0.24"`),
+  svg.includes(`<line x1="${720 - 46}" y1="24" x2="${720 - 46}" y2="188" stroke="#334155" stroke-opacity="0.24"`),
   "right-hand temperature axis draws a subtle vertical spine in the light-mode temperature colour",
 );
+check(
+  svg.includes(`<text x="${46 - 8}" y="${24 - 10}" text-anchor="end" fill="#9eb8c8" fill-opacity="0.7" font-size="7">kWh</text>`)
+    && svg.includes('class="fc-axis-kwh"')
+    && (svg.match(/<line x1="42"[^>]*stroke-opacity="0.4"/g) || []).length === 5,
+  "left kWh axis mirrors the right temperature axis with tick marks and a kWh header",
+);
+check(
+  svg.includes('r="2" fill="#334155"') && svg.includes('r="2.4" fill="#8fd0ff"')
+    && !svg.includes('r="3.2"') && !svg.includes('r="3.8"'),
+  "actual and forecast mean markers are tiny",
+);
+check(
+  source.includes(".fc-tip-row { display: flex; align-items: center; gap: 6px; line-height: 1.55; font-size: 11px; }")
+    && source.includes(".fc-value { fill: #eef7ff; font-size: 10px;")
+    && source.includes(".fc-cursor-temp { fill: var(--fc-temp, #FEF3C7); font-size: 9px;"),
+  "hover overlay keeps its font size while chart fonts shrink",
+);
+check(svg.includes('viewBox="0 0 720 240"'), "chart is 20% shorter than the original 300px height");
 check(
   svg.includes('class="fc-inline-legend"')
     && ["Left AC", "Right &lt;AC&gt; &amp; &quot;co&quot;", "UniFi", "Washing machine", "Dryer", "Temperature"]
@@ -293,6 +311,15 @@ check(
   "chart includes a compact inline legend for device colours and the temperature line",
 );
 check(svg.includes('class="fc-leg-line"'), "inline legend shows a cream swatch for the temperature line");
+check(
+  svg.indexOf('class="fc-inline-legend"') > svg.indexOf("</svg>"),
+  "inline legend sits at the bottom of the chart box, below the SVG",
+);
+check(
+  source.includes(".fc-leg-item i { display: inline-block; width: 12px; height: 12px;")
+    && source.includes(".fc-inline-legend { display: flex; flex-wrap: wrap; justify-content: center;"),
+  "legend swatches are enlarged and the legend is centred",
+);
 check(
   (svg.match(/stroke="#06131c" stroke-width="1"\/>/g) || []).length >= 30,
   "bar segments carry a 1px chart-background stroke for crisp edges",
@@ -370,6 +397,26 @@ check(
 
 // Missing temperature breaks the line instead of inventing a value.
 check(svg.includes("polyline"), "temperature polyline must still render around the gap");
+check(source.includes("const barW = Math.min(56, slot * 0.54);"), "bars use a narrower 0.54 slot fraction");
+const continuousSvg = card._chart({
+  devices: payload.devices,
+  daily: ["2026-12-24", "2026-12-25"].map((date, index) => ({
+    date,
+    weekday: ["Thu", "Fri"][index],
+    total: 10,
+    mean_temp: 10,
+    devices: { left_ac: 10 },
+    hourly_temps_c: Array(24).fill(10),
+    hourly: [],
+    calc_mode: "hourly",
+  })),
+  yesterday: null,
+});
+const polylines = [...continuousSvg.matchAll(/<polyline points="([^"]*)"/g)].map((m) => m[1].split(" "));
+check(
+  polylines.length === 1 && polylines[0].length === 48,
+  "temperature line is one continuous polyline across day boundaries",
+);
 
 // --- Hover -------------------------------------------------------------------
 // The day-profile panel is gone; hovering the chart only moves the crosshair and
@@ -720,6 +767,52 @@ check(
 check(
   actualHeatHtml.includes('data-fc-h-hour="10" data-fc-h-kwh="0.50" data-fc-h-temp="6.0" data-fc-h-temp-kind="forecast" data-fc-h-kind="forecast"'),
   "the current hour must stay forecast",
+);
+const currentHourNoTempHtml = card._heatmap({
+  daily: [{
+    date: todayIso,
+    weekday: "Mon",
+    total: 0,
+    mean_temp: 9,
+    hourly: Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      temp_c: hour === 10 ? null : 10,
+      kwh: 0.5,
+    })),
+  }],
+  today_detail: { date: todayIso, current_hour: 10 },
+});
+const currentCell = currentHourNoTempHtml.match(/<div class="fc-heat-cell fc-heat-kwh fc-heat-current"[^>]*>/);
+check(currentCell !== null, "the current-hour cell carries the active fc-heat-current marker");
+check(
+  currentCell && currentCell[0].includes(`background:${card._heatTempColor(10)}`),
+  "a current hour without a forecast temperature still gets a temperature background",
+);
+check(
+  source.includes(".fc-heat-current { animation: fc-heat-current-pulse"),
+  "the current-hour cell pulses to show it is active",
+);
+check(
+  card._dayTotal({ total: 17.221, hourly: [{ kwh: 0.1 }] }) === 17.221
+    && Math.abs(card._dayTotal({ hourly: [{ kwh: 0.1 }, { kwh: 0.2 }] }) - 0.3) < 1e-9
+    && Number.isNaN(card._dayTotal({})),
+  "_dayTotal prefers the published total and falls back to the hourly sum",
+);
+const agreementPayload = {
+  daily: [{
+    date: todayIso,
+    weekday: "Thu",
+    total: 17.221,
+    mean_temp: 11,
+    hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 10, kwh: 0.7166 })),
+  }],
+};
+const agreementHeat = card._heatmap(agreementPayload);
+const agreementLegend = card._legend(agreementPayload);
+check(
+  agreementHeat.includes('class="fc-heat-cell fc-heat-total" title=') && agreementHeat.includes(">17.22<")
+    && agreementLegend.includes(">17.22<"),
+  "heatmap Total column and bottom pills show the same 2-decimal day total",
 );
 check(!html.includes("undefined"), "render must not emit undefined");
 

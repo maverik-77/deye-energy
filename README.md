@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.12-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.13-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.12:** Forecast chart readability — a subtle right-hand °C axis and a compact inline legend for the stacked item colours and temperature line, a Today progress bar (actual so far vs projected), larger 10px heatmap cells, a heatmap caption corrected to `cell colour = hourly temperature · hover for exact °C`, per-day pills shortened to `9.7°C–12.3°C · avg 11°C` so all seven stay level, 1px chart-background borders for crisp stacked segment edges, and a temperature line in cream `#FEF3C7` (dark mode) / deep slate `#334155` (light mode). Bar colours are now editable per Home item — **Dark colour** and **Light colour** pickers in Inverter Configuration → Power Flow → Home ("Additional data shown in the home node"), picked up automatically by the chart. The resource revision moves to `v=0.8.3.12`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.13:** Forecast chart polish — the bar chart is 20% shorter (240px), bars are narrower (54% of each day slot) with the temperature line still spread over the full width and joined continuously across days (no gaps), chart fonts are slightly smaller (hover overlay unchanged), actual/forecast mean dots are tiny, and the left kWh axis now mirrors the right °C axis with tick marks and a `kWh` header. The bottom legend strip is centred under the chart with larger 12px swatches. The current-hour heatmap cell takes its temperature from the weather provider's live current temperature and pulses with a glowing ring, and day totals are now published as the exact sum of the hourly cells so the heatmap Total column and bottom pills always agree. The resource revision moves to `v=0.8.3.13`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -277,7 +277,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.12
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.13
       type: module
 ```
 

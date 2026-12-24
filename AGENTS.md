@@ -9,7 +9,7 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.12` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.13` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, Solcast/forecast analysis, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 

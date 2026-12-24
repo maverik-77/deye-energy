@@ -482,6 +482,29 @@ def test_build_power_forecast_point_mode_forecasts_only_current_hour():
     assert today_row["calc_mode"] == "hourly"
 
 
+def test_build_power_forecast_daily_total_matches_hourly_cells():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items()
+    samples = {item["key"]: _daily_samples() for item in items}
+    weather = [
+        {
+            "date": fake_today + timedelta(days=offset),
+            "mean_temp": 10.0,
+            "condition": "sunny",
+            "hourly_temps_c": [10.0] * 24,
+        }
+        for offset in range(7)
+    ]
+    payload = runtime.build_power_forecast(items, samples, weather)
+    assert payload["status"] == "ok"
+    for row in payload["daily"]:
+        assert len(row["hourly"]) == 24
+        assert row["total"] == pytest.approx(
+            round(sum(hour["kwh"] for hour in row["hourly"]), 3), abs=1e-9
+        )
+
+
 def test_build_power_forecast_without_yesterday_sample_reports_none():
     runtime = _runtime_with_weather()
     fake_today = date(2026, 7, 18)
@@ -1101,6 +1124,29 @@ def test_weather_forecast_rows_parse_dates_and_means():
     assert rows[0]["mean_temp"] == pytest.approx(15.0)
     assert rows[1]["condition"] == "rainy"
     assert "hourly_temps_c" in rows[0]
+
+
+def test_weather_days_backfill_current_hour_from_live_temperature():
+    # ha_now() is patched to 2026-07-18 12:00 UTC; the hourly forecast only
+    # starts at 13:00, so hour 12 must come from the live weather state.
+    runtime = _runtime_with_weather()
+    class _LiveWeather:
+        entity_id = "weather.home"
+        state = "rainy"
+        attributes = {"temperature": 11.4}
+
+    runtime.hass.states.values["weather.home"] = _LiveWeather()
+    runtime.weather_forecast = [
+        {"datetime": "2026-07-18T13:00:00+00:00", "temperature": 11.9},
+        {"datetime": "2026-07-18T14:00:00+00:00", "temperature": 12.2},
+    ]
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 12.3, "templow": 10.7, "condition": "rainy"},
+    ]
+    rows = runtime.power_forecast_weather_days
+    assert len(rows) == 1
+    assert rows[0]["hourly_temps_c"][12] == pytest.approx(11.4)
+    assert rows[0]["hourly_temps_c"][13] == pytest.approx(11.9)
 
 
 def test_daily_effective_hdd_from_hourly_uses_24h_profile() -> None:

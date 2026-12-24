@@ -4,6 +4,39 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.13] - 2026-12-24
+
+### Changed
+- **Shorter, tidier Forecast bar chart.** The chart height drops from 300px
+  to 240px (20% shorter) and bars narrow from 62% to 54% of each day slot,
+  while the temperature line still spreads over the full slot width. The
+  hourly temperature polyline is now a single continuous line joined across
+  day boundaries (previously one polyline per day left a gap between days);
+  today's elapsed hours still break the line rather than inventing values.
+- **Smaller chart fonts and tiny mean dots.** Chart fonts shrink slightly
+  (bar values 11→10px, weekday labels 9→8px, axis labels 8→7px, hover
+  readout 10→9px) except the hover overlay, which keeps its size. Actual
+  and forecast mean-temperature dots shrink to r 2.4 / r 2.0, and the left
+  kWh axis now mirrors the right °C axis with tick marks and a `kWh` header.
+- **Legend at the bottom middle.** The device/temperature legend moves from
+  above the chart to centred below it, with larger 12px swatches.
+- **Current-hour heatmap cell.** The current hour takes its temperature from
+  the weather provider's live current temperature (the hourly forecast
+  starts at the next hour) and pulses with a glowing ring, styled like its
+  temperature neighbours instead of as missing data.
+- **Consistent day totals.** A day's published `total` is now the exact sum
+  of its published hourly cells for complete 24-hour profiles, and both the
+  heatmap Total column and the per-day pills read through one `_dayTotal`
+  helper, so the two displays always agree.
+- **Tests and docs:** Forecast card tests cover the 240px height, 0.54 bar
+  fraction, continuous polyline, kWh axis, tiny dots, current-hour cell and
+  day-total agreement; Python tests cover the hourly-cell total and the
+  current-hour temperature backfill. Updated `FUNCTIONALITY.md`,
+  `README.md`, `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`,
+  `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.13** so
+  browsers fetch the updated card instead of the cached 0.8.3.12 module.
+
 ## [0.8.3.12] - 2026-12-24
 
 ### Changed

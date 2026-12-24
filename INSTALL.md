@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.12 — installation and upgrade
+## Deye Energy 0.8.3.13 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.12.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.13.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.12
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.13
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.12`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.13`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,21 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.12`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.13`.
+
+**0.8.3.13 behavior update — shorter, tidier Forecast chart.** The stacked
+bar chart is now 240px tall (20% shorter) with narrower bars (54% of each
+day slot); the temperature line still spreads over the full width of each
+slot and is now drawn as one continuous polyline joined across days, with no
+gap between days. Chart fonts are slightly smaller (the hover overlay keeps
+its size), the actual/forecast mean dots are tiny, and the left kWh axis
+mirrors the right °C axis with tick marks and a `kWh` header. The legend
+strip sits centred below the chart with larger 12px swatches. The
+current-hour heatmap cell takes its temperature from the weather provider's
+live current temperature and pulses with a glowing ring, and each day's
+published total is the exact sum of its hourly cells, so the heatmap Total
+column and the bottom per-day pills always agree. Restart Home Assistant
+and hard-refresh the browser after upgrading.
 
 **0.8.3.12 behavior update — Forecast chart readability and theme-aware bar
 colours.** The Forecast chart now has a subtle right-hand °C axis (rounded 5 °C

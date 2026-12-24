@@ -4092,7 +4092,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.12", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.13", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5316,6 +5316,25 @@ class DeyeEnergyRuntime:
                         bucket[idx] = float(temp)
                         break
 
+        # The hourly forecast starts at the next hour, so today's current
+        # hour has no forecast temperature. Fill it from the weather
+        # provider's live current temperature so the current-hour heatmap
+        # cell is coloured like its neighbours instead of looking missing.
+        try:
+            now_local = ha_now()
+            bucket = hourly_by_day.setdefault(now_local.date().isoformat(), [None] * 24)
+            if bucket[now_local.hour] is None:
+                provider = self.power_forecast_provider_entity()
+                state = self.hass.states.get(provider) if provider else None
+                current_temp = self.safe_float(
+                    state.attributes.get("temperature") if state is not None else None,
+                    float("nan"),
+                )
+                if current_temp == current_temp:
+                    bucket[now_local.hour] = float(current_temp)
+        except Exception:  # pragma: no cover - defensive: backfill is best-effort
+            pass
+
         rows: list[dict[str, Any]] = []
         for row in self.weather_daily_forecast or []:
             if not isinstance(row, dict):
@@ -6245,6 +6264,16 @@ class DeyeEnergyRuntime:
                 week_total = reconciled_week_total
         except Exception as err:
             _LOGGER.debug("Power forecast reconciliation skipped: %s", err)
+        # Single source of truth: when a day has a complete 24-hour profile,
+        # publish its total as the exact sum of the published hourly cells.
+        # Device-level rounding otherwise lets the heatmap Total column and
+        # the per-day pills drift by a few hundredths of a kWh.
+        for day in daily:
+            hourly = day.get("hourly") if isinstance(day.get("hourly"), list) else []
+            if len(hourly) == 24 and {cell.get("hour") for cell in hourly if isinstance(cell, dict)} == set(range(24)):
+                day["total"] = round(
+                    sum(float(cell.get("kwh") or 0.0) for cell in hourly if isinstance(cell, dict)), 3
+                )
         # Add per-day confidence intervals from per-item conformal residuals.
         for index, row in enumerate(daily):
             day_key_row = row.get("date")
