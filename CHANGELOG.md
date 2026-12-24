@@ -4,6 +4,27 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.10] - 2026-12-24
+
+### Changed
+- **Hourly kWh heatmap — temperature-based colours and theme styling.** Hour
+  cells are now coloured by hourly temperature using a -20 °C to 40 °C palette
+  (`#08519C` cold blue through `#FFF7BC` and `#FEB04B` to `#E31A1C` hot red;
+  clamped outside that range, with a neutral fallback when no temperature is
+  available) instead of a blue kWh-intensity scale, with contrast-aware cell
+  text. Today's fully elapsed hours keep the same temperature background and
+  show actual recorded kWh with glowing content instead of a greyed-out
+  background. Header and Day/Total cells follow the Home Assistant
+  light/dark theme (`hass.themes.darkMode`) with distinct background, text and
+  border colours; the sticky left header/Day column carries a faint
+  `2px 0 6px rgba(0, 0, 0, 0.12)` drop shadow. The scale legend and footnote
+  now describe the temperature palette.
+- **Tests and docs:** Added heatmap palette, contrast, elapsed-hour glow,
+  light/dark styling, drop-shadow and darkMode re-render checks to the
+  Forecast card tests, and updated `FUNCTIONALITY.md` to match.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.10** so
+  browsers fetch the updated card instead of the cached 0.8.3.09 module.
+
 ## [0.8.3.09] - 2026-12-24
 
 ### Added

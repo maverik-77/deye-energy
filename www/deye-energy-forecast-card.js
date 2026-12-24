@@ -1,5 +1,16 @@
-// Resource revision: v=0.8.3.09
+// Resource revision: v=0.8.3.10
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
+
+// Hourly temperature colours, indexed by (rounded °C + 20), covering -20..40 °C.
+const FORECAST_HEAT_TEMP_PALETTE = [
+  "#08519C", "#0C569F", "#105AA2", "#145FA5", "#1865A9", "#1C69AC", "#206EAF", "#2472B3", "#2978B6", "#2D7DBA",
+  "#3181BD", "#3A88C0", "#4790C4", "#5197C8", "#5B9ECB", "#68A6CF", "#72ADD3", "#7DB4D6", "#87BBD9", "#94C3DE",
+  "#9ECAE1", "#A4CEDB", "#A9D1D5", "#B0D6CE", "#B6D9C8", "#BBDDC2", "#C1E0BD", "#C8E5B5", "#CDE8AF", "#D3ECAA",
+  "#D9F0A3", "#DDF1A6", "#E1F1A8", "#E4F2AA", "#E9F3AD", "#ECF4B0", "#F0F4B2", "#F3F5B4", "#F8F6B7", "#FBF6BA",
+  "#FFF7BC", "#FFF1B1", "#FFE8A4", "#FFE29A", "#FFDB8F", "#FED382", "#FECD77", "#FEC66D", "#FEC062", "#FEB855",
+  "#FEB04B", "#FBA247", "#F99442", "#F5823D", "#F37338", "#F06534", "#EE572F", "#EB452A", "#E83725", "#E62821",
+  "#E31A1C",
+];
 
 // A device is called out as off forecast when it differs by more than half a
 // kWh and more than a tenth of its forecast.
@@ -1142,12 +1153,36 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     tip.style.top = `${top}px`;
   }
 
+  _heatTempColor(temp) {
+    if (temp === null || temp === undefined || temp === "") return null;
+    const value = Number(temp);
+    if (!Number.isFinite(value)) return null;
+    const index = Math.max(0, Math.min(60, Math.round(value) + 20));
+    return FORECAST_HEAT_TEMP_PALETTE[index];
+  }
+
+  _heatTextOn(hex) {
+    const raw = String(hex || "").replace("#", "");
+    const linear = [0, 2, 4].map((i) => {
+      const c = parseInt(raw.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const lum = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    return lum > 0.179
+      ? { color: "#0F172A", glow: "rgba(15,23,42,.65)" }
+      : { color: "#F8FAFC", glow: "rgba(248,250,252,.95)" };
+  }
+
   _heatmap(payload) {
     const days = (payload.daily || []).filter(
       (row) => row && Array.isArray(row.hourly) && row.hourly.length > 0
     );
+    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const theme = dark ? "fc-heat-dark" : "fc-heat-light";
+    const missingBg = dark ? "#162330" : "#F1F5F9";
+    const missingColor = dark ? "#9eb8c8" : "#64748B";
     if (!days.length) {
-      return `<div class="fc-heat">
+      return `<div class="fc-heat ${theme}">
           <div class="fc-heat-head"><div class="fc-heat-title">Hourly kWh by day</div></div>
           <div class="fc-heat-empty">Hourly detail is not available for these days yet.</div>
         </div>`;
@@ -1211,17 +1246,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const useActual = isPast && hasActual;
         const kwh = useActual ? actualKwh : forecastKwh;
         const hasValue = Number.isFinite(kwh) && kwh > 0;
-        const ratio = hasValue ? Math.max(0, Math.min(1, kwh / maxKwh)) : 0;
-        const alpha = hasValue ? (0.08 + 0.9 * ratio).toFixed(2) : "0.04";
         const text = hasValue ? kwh.toFixed(1) : "·";
-        let bg = `rgba(91,192,255,${alpha})`;
-        let txtColor = !hasValue ? "#5f7889" : (ratio >= 0.55 ? "#07202c" : "#eef7ff");
-        let kind = "forecast";
-        if (useActual) {
-          kind = "actual";
-          bg = hasValue ? "rgba(120,138,152,0.30)" : "rgba(120,138,152,0.12)";
-          txtColor = hasValue ? "#c7d6df" : "#6f8798";
-        }
         const rawForecastTemp = cell ? cell.temp_c : null;
         const forecastTemp = rawForecastTemp !== null && rawForecastTemp !== undefined && Number.isFinite(Number(rawForecastTemp))
           ? Number(rawForecastTemp)
@@ -1231,19 +1256,25 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const tempAttr = Number.isFinite(displayTemp) ? displayTemp.toFixed(1) : "";
         const tempKind = Number.isFinite(actualTemp) ? "actual" : (Number.isFinite(forecastTemp) ? "forecast" : "");
         const kwhAttr = Number.isFinite(kwh) ? Number(kwh).toFixed(2) : "";
-        cells += `<div class="fc-heat-cell fc-heat-kwh${useActual ? " fc-heat-past" : ""}" style="background:${bg};color:${txtColor}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}" data-fc-h-temp-kind="${tempKind}" data-fc-h-kind="${kind}">${text}</div>`;
+        const tempHex = this._heatTempColor(displayTemp);
+        const bg = tempHex || missingBg;
+        const ink = this._heatTextOn(bg);
+        const txtColor = hasValue || tempHex ? ink.color : missingColor;
+        const glow = useActual ? `;text-shadow:0 0 4px ${ink.glow},0 0 8px ${ink.glow}` : "";
+        const kind = useActual ? "actual" : "forecast";
+        cells += `<div class="fc-heat-cell fc-heat-kwh${useActual ? " fc-heat-past" : ""}" style="background:${bg};color:${txtColor}${glow}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}" data-fc-h-temp-kind="${tempKind}" data-fc-h-kind="${kind}">${text}</div>`;
       }
       return cells;
     }).join("");
     return `
-      <div class="fc-heat">
+      <div class="fc-heat ${theme}">
         <div class="fc-heat-head">
           <div class="fc-heat-title">Hourly kWh by day</div>
-          <div class="fc-heat-scale"><i style="background:rgba(91,192,255,.1)"></i>low<i style="background:rgba(91,192,255,.95)"></i>high</div>
+          <div class="fc-heat-scale"><i style="background:#08519C"></i>-20°C<i style="background:#9ECAE1"></i>0°C<i style="background:#D9F0A3"></i>10°C<i style="background:#FFF7BC"></i>20°C<i style="background:#E31A1C"></i>40°C</div>
         </div>
         <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div></div>
         <div class="fc-tip" aria-hidden="true" style="display:none"></div>
-        <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · hover a cell for kWh and hourly temperature · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
+        <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · cell colour = hourly temperature, hover for kWh · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
       </div>`;
   }
 
@@ -1292,6 +1323,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
       today: this._todayIso(),
+      dark: !!(this._hass.themes && this._hass.themes.darkMode),
       confidence: payload ? `${payload.week_p10_kwh}|${payload.week_p90_kwh}|${payload.confidence || ""}` : "",
     });
     if (signature === this._lastSig && this.querySelector(".fc-root")) return;
@@ -1363,19 +1395,23 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat { margin-top: 14px; position: relative; }
           .fc-heat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
           .fc-heat-title { font-size: 12px; font-weight: 600; color: #cfe3f0; }
+          .fc-heat-light .fc-heat-title { color: #0F172A; }
           .fc-heat-scale { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #6f8798; }
+          .fc-heat-light .fc-heat-scale, .fc-heat-light .fc-heat-empty, .fc-heat-light .fc-heat-foot { color: #475569; }
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding: 1px 1px 2px 3px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; font-variant-numeric: tabular-nums; color: #eef7ff; }
-          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(255,165,56,.38); color: #ffe6c4; font-size: 9px; font-weight: 700; }
-          .fc-heat-corner { position: sticky; left: 0; z-index: 3; }
+          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { font-size: 9px; font-weight: 700; border-bottom: 2px solid #94A3B8; background: #F1F5F9; color: #0F172A; }
+          .fc-heat-dark .fc-heat-corner, .fc-heat-dark .fc-heat-hour, .fc-heat-dark .fc-heat-total-head { background: #0B1220; color: #F8FAFC; border-bottom-color: #334155; }
+          .fc-heat-corner { position: sticky; left: 0; z-index: 3; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12); }
           .fc-heat-total-head { position: sticky; left: 58px; z-index: 3; }
-          .fc-heat-hour { border-bottom: 1px solid rgba(255,183,77,.8); }
-          .fc-heat-day { justify-content: flex-start; color: #eef7ff; font-weight: 700; font-size: 9px; white-space: nowrap; background: #0a1b27; position: sticky; left: 0; z-index: 2; }
-          .fc-heat-total { background: #221a0e; border: 1px solid rgba(255,209,102,.3); color: #ffd166; font-size: 10px; font-weight: 700; position: sticky; left: 58px; z-index: 2; }
+          .fc-heat-day { justify-content: flex-start; font-weight: 700; font-size: 9px; white-space: nowrap; background: #F8FAFC; color: #1E293B; border: 1.5px solid #CBD5E1; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12); position: sticky; left: 0; z-index: 2; }
+          .fc-heat-total { background: #F8FAFC; border: 1.5px solid #CBD5E1; color: #1E293B; font-size: 10px; font-weight: 700; position: sticky; left: 58px; z-index: 2; }
+          .fc-heat-dark .fc-heat-day, .fc-heat-dark .fc-heat-total { background: #111827; color: #E2E8F0; border-color: #334155; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
           .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
+          .fc-heat-past { font-weight: 700; }
           .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
 
           .fc-value { fill: #eef7ff; font-size: 11px; font-weight: 600; }

@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.09-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.10-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.09:** adds a configurable **Date format** option under Power Flow → General (`DD/MM/YYYY` default, or `DD/MM`), applied consistently across backend date strings (sales rows, inverter datetime readout), Forecast card day labels, the Graphs card hover readout and Trigger Logs timestamps — an empty or invalid value falls back to the default. The card, backend and heatmap actual-temperature behaviours are covered by new tests. The resource revision moves to `v=0.8.3.09`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.10:** restyles the Forecast card's **Hourly kWh by day** heatmap with a -20 °C to 40 °C temperature-based cell palette, glowing content for today's elapsed hours (keeping the temperature background), light/dark header and Day/Total styling that follows the Home Assistant theme, and a faint drop shadow on the sticky left header/Day column. The resource revision moves to `v=0.8.3.10`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -273,7 +273,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.09
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.10
       type: module
 ```
 

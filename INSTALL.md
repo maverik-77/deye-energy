@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.09 — installation and upgrade
+## Deye Energy 0.8.3.10 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.09.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.10.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.09
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.10
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.09`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.10`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,18 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.09`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.10`.
+
+**0.8.3.10 behavior update — heatmap temperature palette and theme styling.**
+The Forecast card's 7×24 **Hourly kWh by day** heatmap now colours each hour
+cell by its hourly temperature on a -20 °C to 40 °C palette (clamped outside
+that range, neutral fallback when temperature is missing) instead of by kWh
+intensity. Today's fully elapsed hours keep that temperature background and
+show actual recorded kWh with glowing content instead of a greyed-out fill.
+Header and Day/Total cells follow the Home Assistant light/dark theme
+(`hass.themes.darkMode`), and the sticky left header/Day column has a faint
+drop shadow. Restart Home Assistant and hard-refresh the browser after
+upgrading so the new card resources load.
 
 **0.8.3.09 behavior update — date format option.** A new **Date format**
 setting under Power Flow → General (`DD/MM/YYYY` default, or `DD/MM`) controls

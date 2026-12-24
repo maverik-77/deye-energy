@@ -620,6 +620,86 @@ check(
 );
 check(!html.includes("undefined"), "render must not emit undefined");
 
+// --- Heatmap temperature palette, elapsed glow and theme styling -----------
+check(
+  card._heatTempColor(-20) === "#08519C"
+    && card._heatTempColor(0) === "#9ECAE1"
+    && card._heatTempColor(20) === "#FFF7BC"
+    && card._heatTempColor(40) === "#E31A1C",
+  "heatmap palette anchors match the °C to hex table",
+);
+check(
+  card._heatTempColor(-11) === "#2D7DBA"
+    && card._heatTempColor(15) === "#ECF4B0"
+    && card._heatTempColor(39) === "#E62821",
+  "heatmap palette covers intermediate temperatures",
+);
+check(
+  card._heatTempColor(-30) === "#08519C"
+    && card._heatTempColor(50) === "#E31A1C"
+    && card._heatTempColor(null) === null
+    && card._heatTempColor("n/a") === null,
+  "heatmap palette clamps outside -20..40 °C and rejects missing values",
+);
+check(
+  card._heatTextOn("#08519C").color === "#F8FAFC"
+    && card._heatTextOn("#FFF7BC").color === "#0F172A",
+  "heatmap cell text contrast adapts to the temperature background",
+);
+const paletteHtml = card._heatmap({
+  daily: [{
+    date: "2026-12-13",
+    weekday: "Sun",
+    total: 0,
+    hourly: [
+      { hour: 0, temp_c: -20, kwh: 0.1 },
+      { hour: 1, temp_c: 0, kwh: 2.5 },
+      { hour: 2, temp_c: 20, kwh: 0.1 },
+      { hour: 3, temp_c: 40, kwh: 2.5 },
+    ],
+  }],
+});
+check(
+  paletteHtml.includes("background:#08519C;color:#F8FAFC")
+    && paletteHtml.includes("background:#9ECAE1;color:#0F172A")
+    && paletteHtml.includes("background:#FFF7BC;color:#0F172A")
+    && paletteHtml.includes("background:#E31A1C;color:#F8FAFC"),
+  "heatmap cell backgrounds follow hourly temperature, not kWh intensity",
+);
+check(paletteHtml.includes('class="fc-heat fc-heat-light"'), "heatmap defaults to light theme classes");
+const pastCell = actualHeatHtml.match(/class="fc-heat-cell fc-heat-kwh fc-heat-past" style="([^"]+)"[^>]*data-fc-h-hour="9"/);
+check(
+  pastCell && pastCell[1].includes(`background:${card._heatTempColor(3.2)};`)
+    && pastCell[1].includes("text-shadow:0 0 4px ")
+    && !pastCell[1].includes("rgba(120,138,152"),
+  "elapsed hours keep the temperature background and glow instead of greying out",
+);
+check(
+  source.includes("background: #F1F5F9; color: #0F172A;")
+    && source.includes("border-bottom: 2px solid #94A3B8;")
+    && source.includes("background: #0B1220; color: #F8FAFC; border-bottom-color: #334155;"),
+  "heatmap header uses the specified light and dark colours",
+);
+check(
+  source.includes("background: #F8FAFC; color: #1E293B; border: 1.5px solid #CBD5E1;")
+    && source.includes("background: #111827; color: #E2E8F0; border-color: #334155;"),
+  "heatmap Day and Total cells use the specified light and dark colours",
+);
+check(
+  source.includes("box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12);"),
+  "sticky left header and Day cells carry the faint drop shadow",
+);
+card._hass.themes = { darkMode: true };
+check(card._heatmap(heatPayload).includes('class="fc-heat fc-heat-dark"'), "HA darkMode selects dark heatmap theme");
+card._hass.themes = { darkMode: false };
+card._lastSig = "";
+card._render();
+check(card.innerHTML.includes('class="fc-heat fc-heat-light"'), "render uses light heatmap theme");
+card._hass.themes = { darkMode: true };
+card._render();
+check(card.innerHTML.includes('class="fc-heat fc-heat-dark"'), "toggling HA darkMode rerenders the heatmap in dark theme");
+delete card._hass.themes;
+
 // Status banner for a partial state.
 card._hass.states["sensor.custom_week"] = {
   entity_id: "sensor.custom_week",
