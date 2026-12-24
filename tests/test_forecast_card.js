@@ -299,8 +299,9 @@ check(
 );
 check(
   source.includes(".fc-tip-row { display: flex; align-items: center; gap: 6px; line-height: 1.55; font-size: 11px; }")
-    && source.includes(".fc-value { fill: #eef7ff; font-size: 10px;")
-    && source.includes(".fc-cursor-temp { fill: var(--fc-temp, #FEF3C7); font-size: 9px;"),
+    && source.includes(".fc-value { fill: #eef7ff; font-size: 9px;")
+    && source.includes(".fc-cursor-temp { fill: var(--fc-temp, #FEF3C7); font-size: 8px;")
+    && source.includes(".fc-tip-temp { margin-top: 6px; color: #ffd9a0; font-size: 10px; }"),
   "hover overlay keeps its font size while chart fonts shrink",
 );
 check(svg.includes('viewBox="0 0 720 240"'), "chart is 20% shorter than the original 300px height");
@@ -314,6 +315,13 @@ check(svg.includes('class="fc-leg-line"'), "inline legend shows a cream swatch f
 check(
   svg.indexOf('class="fc-inline-legend"') > svg.indexOf("</svg>"),
   "inline legend sits at the bottom of the chart box, below the SVG",
+);
+check(
+  svg.indexOf('<div class="fc-surround">') < svg.indexOf("<svg")
+    && svg.indexOf('<div class="fc-surround">') < svg.indexOf('class="fc-inline-legend"')
+    && svg.indexOf('</div>\n        <div class="fc-tip"') > svg.indexOf('class="fc-inline-legend"')
+    && source.includes(".fc-surround { background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); padding: 8px 8px 6px; }"),
+  "legend lives inside the bordered surround with the SVG, which grows to fit it",
 );
 check(
   source.includes(".fc-leg-item i { display: inline-block; width: 12px; height: 12px;")
@@ -438,6 +446,49 @@ check(card._selectedDayIndex === undefined, "the pinned-day state must be gone w
 hoverAt(2, 100);
 hoverAt(1, 100);
 check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following the hovered day");
+
+// Smooth hover: the crosshair/dot follow the pointer continuously and the
+// temperature is interpolated between hourly points, not stepped.
+const smoothNodes = {};
+const smoothNode = (selector) => smoothNodes[selector] || (smoothNodes[selector] = {
+  style: {}, attrs: {}, textContent: "",
+  setAttribute(name, value) { this.attrs[name] = value; },
+});
+const smoothCursor = { style: {}, querySelector: smoothNode };
+const smoothTip = { style: {}, innerHTML: "", offsetWidth: 0, offsetHeight: 0 };
+const smoothPayload = {
+  devices: payload.devices,
+  daily: [{
+    date: "2026-12-24", weekday: "Thu", total: 10, mean_temp: 10,
+    devices: { left_ac: 10 },
+    hourly_temps_c: Array.from({ length: 24 }, (_, hour) => hour * 1.0),
+    hourly: [], calc_mode: "hourly",
+  }],
+  yesterday: null,
+};
+card._chart(smoothPayload);
+const smoothModel = card._chartModel;
+const hourX = (hourFrac) => smoothModel.padL + (smoothModel.slot / 24) * (hourFrac + 0.5);
+card._hoverChart({ clientX: hourX(0.5), clientY: 100 }, hoverBox, hoverSvg, smoothTip, smoothCursor);
+const yTempAt = (t) => smoothModel.padT + smoothModel.plotH * (1 - (t - smoothModel.loT) / (smoothModel.hiT - smoothModel.loT));
+check(
+  Math.abs(Number(smoothNodes[".fc-cursor-dot"].attrs.cx) - hourX(0.5)) < 0.01
+    && Math.abs(Number(smoothNodes[".fc-cursor-dot"].attrs.cy) - yTempAt(0.5)) < 0.01,
+  "hover dot follows the pointer and interpolates the temperature",
+);
+card._hoverChart({ clientX: hourX(1.25), clientY: 100 }, hoverBox, hoverSvg, smoothTip, smoothCursor);
+check(
+  Math.abs(Number(smoothNodes[".fc-cursor-line"].attrs.x1) - hourX(1.25)) < 0.01,
+  "crosshair line tracks the pointer instead of snapping to the day centre",
+);
+
+// Tooltip steers clear of the on-chart temperature readout.
+const wideTip = { style: {}, innerHTML: "", offsetWidth: 200, offsetHeight: 80 };
+card._hoverChart({ clientX: dayX(1), clientY: 100 }, hoverBox, hoverSvg, wideTip, smoothCursor);
+check(
+  !(wideTip.style.left === `${dayX(1) + 16}px` && wideTip.style.top === "60px"),
+  "tooltip is steered clear of the on-chart temperature readout",
+);
 
 // --- Bottom per-day summary pills (replaced device legend) ----------------
 check(
@@ -640,9 +691,14 @@ const heatPayload = {
 };
 const heatHtml = card._heatmap(heatPayload);
 check(
-  heatHtml.includes("cell colour = hourly temperature · hover for exact °C")
-    && !heatHtml.includes("hover for kWh"),
-  "heatmap footnote describes temperature colours and exact °C on hover",
+  !heatHtml.includes("fc-heat-foot") && !heatHtml.includes("cell colour = hourly temperature"),
+  "heatmap no longer prints the footnote text between the table and the daily pills",
+);
+check(
+  heatHtml.indexOf('<div class="fc-heat-surround">') < heatHtml.indexOf('<div class="fc-heat-head">')
+    && heatHtml.indexOf('<div class="fc-heat-surround">') < heatHtml.indexOf('<div class="fc-heat-scroll">')
+    && source.includes(".fc-heat-surround { background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); padding: 10px; }"),
+  "heatmap table sits inside a bordered surround like the chart",
 );
 check(
   heatHtml.includes('<div class="fc-heat-cell fc-heat-total-head">Total</div>'),
@@ -768,6 +824,58 @@ check(
   actualHeatHtml.includes('data-fc-h-hour="10" data-fc-h-kwh="0.50" data-fc-h-temp="6.0" data-fc-h-temp-kind="forecast" data-fc-h-kind="forecast"'),
   "the current hour must stay forecast",
 );
+const deviceActualHtml = card._heatmap({
+  devices: [
+    { key: "left_ac", label: "Left AC", color_dark: "#38BDF8", color_light: "#0284C7" },
+    { key: "unifi", label: "UniFi", color_dark: "#2DD4BF", color_light: "#0D9488" },
+  ],
+  daily: [{
+    date: todayIso,
+    weekday: "Mon",
+    total: 0,
+    hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 5 + hour * 0.1, kwh: 0.5 })),
+  }],
+  today_detail: {
+    date: todayIso,
+    current_hour: 10,
+    hourly_actual: [{ hour: 9, kwh: 1.25, devices: { left_ac: 1.1, unifi: 0.15 } }],
+    hourly_actual_temp: { "9": 3.2 },
+  },
+});
+const deviceCell = deviceActualHtml.match(/data-fc-h-hour="9"[^>]*>/);
+check(
+  deviceCell && deviceCell[0].includes("data-fc-h-actual-devices="),
+  "elapsed hour cells carry the per-device actual breakdown",
+);
+card._hass.themes = { darkMode: true };
+card._hoverHeat(
+  { clientX: 300, clientY: 120 },
+  heatHoverBox,
+  heatHoverTip,
+  heatHoverCell({
+    "data-fc-h-day": "Mon 24th",
+    "data-fc-h-date": todayIso,
+    "data-fc-h-hour": "9",
+    "data-fc-h-kwh": "1.25",
+    "data-fc-h-temp": "3.2",
+    "data-fc-h-temp-kind": "actual",
+    "data-fc-h-kind": "actual",
+    "data-fc-h-actual-devices": JSON.stringify([
+      ["left_ac", "Left AC", "#38BDF8", 1.1],
+      ["unifi", "UniFi", "#2DD4BF", 0.15],
+    ]),
+  })
+);
+check(
+  heatHoverTip.innerHTML.includes('style="background:#38BDF8"')
+    && heatHoverTip.innerHTML.includes(">Left AC</span>")
+    && heatHoverTip.innerHTML.includes("1.10 kWh")
+    && heatHoverTip.innerHTML.includes('style="background:#2DD4BF"')
+    && heatHoverTip.innerHTML.includes(">UniFi</span>")
+    && heatHoverTip.innerHTML.includes("0.15 kWh"),
+  "elapsed-hour hover lists per-device actual consumption with graph colours and names",
+);
+delete card._hass.themes;
 const currentHourNoTempHtml = card._heatmap({
   daily: [{
     date: todayIso,
@@ -819,15 +927,17 @@ check(!html.includes("undefined"), "render must not emit undefined");
 // --- Heatmap temperature palette, elapsed glow and theme styling -----------
 check(
   card._heatTempColor(-20) === "#08519C"
-    && card._heatTempColor(0) === "#9ECAE1"
-    && card._heatTempColor(20) === "#FFF7BC"
+    && card._heatTempColor(0) === "#68A6CF"
+    && card._heatTempColor(20) === "#FED382"
     && card._heatTempColor(40) === "#E31A1C",
   "heatmap palette anchors match the °C to hex table",
 );
 check(
-  card._heatTempColor(-11) === "#2D7DBA"
-    && card._heatTempColor(15) === "#ECF4B0"
-    && card._heatTempColor(39) === "#E62821",
+  card._heatTempColor(-11) === "#08519C"
+    && card._heatTempColor(15) === "#F6F5B6"
+    && card._heatTempColor(39) === "#E31A1C"
+    && card._heatTempColor(-9) === "#0E58A1"
+    && card._heatTempColor(29) === "#E72F23",
   "heatmap palette covers intermediate temperatures",
 );
 check(
@@ -838,9 +948,14 @@ check(
   "heatmap palette clamps outside -20..40 °C and rejects missing values",
 );
 check(
-  card._heatTextOn("#08519C").color === "#F8FAFC"
-    && card._heatTextOn("#FFF7BC").color === "#0F172A",
-  "heatmap cell text contrast adapts to the temperature background",
+  card._heatTextOn("#08519C", -20).color === "#FFFFFF"
+    && card._heatTextOn("#2D7DBA", -4).color === "#FFFFFF"
+    && card._heatTextOn("#3585BE", -3).color === "#111827"
+    && card._heatTextOn("#F6F5B6", 15).color === "#111827"
+    && card._heatTextOn("#EB452A", 28).color === "#111827"
+    && card._heatTextOn("#E72F23", 29).color === "#FFFFFF"
+    && card._heatTextOn("#E31A1C", 40).color === "#FFFFFF",
+  "heatmap cell text is white at -20..-4 and 29..40 °C, dark at -3..28 °C",
 );
 const paletteHtml = card._heatmap({
   daily: [{
@@ -856,10 +971,10 @@ const paletteHtml = card._heatmap({
   }],
 });
 check(
-  paletteHtml.includes("background:#08519C;color:#F8FAFC")
-    && paletteHtml.includes("background:#9ECAE1;color:#0F172A")
-    && paletteHtml.includes("background:#FFF7BC;color:#0F172A")
-    && paletteHtml.includes("background:#E31A1C;color:#F8FAFC"),
+  paletteHtml.includes("background:#08519C;color:#FFFFFF")
+    && paletteHtml.includes("background:#68A6CF;color:#111827")
+    && paletteHtml.includes("background:#FED382;color:#111827")
+    && paletteHtml.includes("background:#E31A1C;color:#FFFFFF"),
   "heatmap cell backgrounds follow hourly temperature, not kWh intensity",
 );
 check(paletteHtml.includes('class="fc-heat fc-heat-light"'), "heatmap defaults to light theme classes");
@@ -872,9 +987,9 @@ check(
 );
 check(
   source.includes("background: #F1F5F9; color: #0F172A;")
-    && source.includes("border-bottom: 2px solid #94A3B8;")
-    && source.includes("background: #0B1220; color: #F8FAFC; border-bottom-color: #334155;"),
-  "heatmap header uses the specified light and dark colours",
+    && source.includes("border: 1.5px solid #CBD5E1;")
+    && source.includes("background: #0B1220; color: #F8FAFC; border-color: #334155;"),
+  "heatmap header cells are fully bordered on all sides in light and dark themes",
 );
 check(
   source.includes("background: #F8FAFC; color: #1E293B; border: 1.5px solid #CBD5E1;")

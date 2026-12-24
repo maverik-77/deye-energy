@@ -4,6 +4,35 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.14] - 2026-12-24
+
+### Changed
+- **Smooth chart hover.** The crosshair line and temperature dot now follow
+  the pointer continuously instead of snapping to the day centre, and the
+  temperature is linearly interpolated between neighbouring hourly points
+  instead of stepping hour to hour. The tooltip contents are rebuilt only
+  when the hovered day changes.
+- **Smaller hover text and collision avoidance.** The on-chart hover readout
+  shrinks to 8px, the tooltip temperature row to 10px, and day kWh labels
+  to 9px. The tooltip now estimates the temperature readout's footprint and
+  picks the first placement (right, left, above, below) that fits inside the
+  chart and does not cover it.
+- **Surrounds.** The legend strip moves inside the chart's bordered
+  surround, and the Hourly kWh by day heatmap gets its own bordered
+  surround with fully bordered header cells (top and sides included). The
+  footnote between the heatmap and the per-day pills is removed.
+- **Per-device actuals in elapsed-hour hover.** Hovering an elapsed
+  heatmap hour now lists each device's actual consumption below the
+  totals, with the same legend colours and names as the bar chart, taken
+  from `today_detail.hourly_actual[].devices`.
+- **Tests and docs:** Forecast card tests cover interpolation, crosshair
+  tracking, tooltip collision avoidance, the surround wrapping and the
+  per-device hover breakdown. Updated `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md`
+  and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.14** so
+  browsers fetch the updated card instead of the cached 0.8.3.13 module.
+
 ## [0.8.3.13] - 2026-12-24
 
 ### Changed

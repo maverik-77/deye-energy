@@ -1,57 +1,56 @@
-# Deye Energy 0.8.3.13
+# Deye Energy 0.8.3.14
 
 Release date: 2026-12-24
-Card resource revision: `v=0.8.3.13`
+Card resource revision: `v=0.8.3.14`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Forecast chart polish: a 20% shorter chart with narrower bars, a continuous
-temperature line with no gaps between days, smaller chart fonts, tiny mean
-dots, a mirrored kWh axis, and a centred legend with larger swatches. The
-current-hour heatmap cell now uses the weather provider's live current
-temperature and pulses as the active cell, and day totals are published as
-the exact sum of their hourly cells so the heatmap Total column and the
-bottom pills always agree. The resource revision is swept to 0.8.3.13 so
-browsers reload the updated module.
+Forecast chart hover and heatmap polish: the crosshair and temperature dot
+follow the pointer continuously with the temperature interpolated between
+hourly points, Actual/Forecast hover text is smaller, day kWh labels are
+smaller, and the tooltip steers clear of the on-chart temperature readout.
+The legend strip sits inside the chart surround, the Hourly kWh by day
+heatmap gets its own bordered surround with fully bordered header cells,
+and the footnote between the table and the daily pills is removed. Hovering
+an elapsed heatmap hour now lists per-device actual consumption below the
+totals, with the same legend colours and names as the bar chart. The
+resource revision is swept to 0.8.3.14 so browsers reload the updated
+module.
 
 ## Changed
 
-- **Shorter chart, narrower bars.** Chart height drops from 300px to 240px
-  and bars narrow from 62% to 54% of each day slot; the temperature line
-  still spreads over the full width of each slot.
-- **Continuous temperature line.** The hourly temperature polyline is now
-  one continuous line joined across day boundaries — no gap between days.
-  Today's elapsed hours still break the line rather than inventing values.
-- **Smaller fonts, tiny dots.** Chart fonts shrink slightly (bar values
-  11→10px, weekday labels 9→8px, axis labels 8→7px, hover readout 10→9px)
-  while the hover overlay keeps its size. Actual and forecast
-  mean-temperature dots shrink to r 2.4 / r 2.0.
-- **Mirrored kWh axis.** The left kWh axis now matches the right °C axis:
-  tick marks at each gridline and a `kWh` unit header above it.
-- **Legend at the bottom middle.** The device/temperature legend moves from
-  above the chart to centred below it, with larger 12px swatches.
-- **Current-hour heatmap cell.** The current hour takes its temperature
-  from the weather provider's live current temperature (the hourly forecast
-  starts at the next hour) and pulses with a glowing ring, styled like its
-  temperature neighbours instead of as missing data.
-- **Consistent day totals.** A day's published `total` is the exact sum of
-  its published hourly cells for complete 24-hour profiles, and the heatmap
-  Total column and per-day pills read through one `_dayTotal` helper, so
-  they always agree.
-- **Tests and docs:** Forecast card, power-forecast and entity-map tests
-  cover the new geometry, polyline, axis, dots, current-hour backfill and
-  total agreement. `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`,
-  `AGENTS.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md` are updated.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.13**.
+- **Smooth chart hover.** The crosshair line and temperature dot now follow
+  the pointer continuously instead of snapping to the day centre, and the
+  temperature is linearly interpolated between neighbouring hourly points
+  instead of stepping hour to hour. The tooltip contents are rebuilt only
+  when the hovered day changes.
+- **Smaller hover text and collision avoidance.** The on-chart hover readout
+  shrinks to 8px, the tooltip temperature row to 10px, and day kWh labels
+  to 9px. The tooltip now estimates the temperature readout's footprint and
+  picks the first placement (right, left, above, below) that fits inside
+  the chart and does not cover it.
+- **Surrounds.** The legend strip moves inside the chart's bordered
+  surround, and the Hourly kWh by day heatmap gets its own bordered
+  surround with fully bordered header cells (top and sides included). The
+  footnote between the heatmap and the per-day pills is removed.
+- **Per-device actuals in elapsed-hour hover.** Hovering an elapsed
+  heatmap hour now lists each device's actual consumption below the
+  totals, with the same legend colours and names as the bar chart, taken
+  from `today_detail.hourly_actual[].devices`.
+- **Tests and docs:** Forecast card tests cover interpolation, crosshair
+  tracking, tooltip collision avoidance, the surround wrapping and the
+  per-device hover breakdown. `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md`
+  are updated.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.14**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version so the
-  new resource revision and the backend total/current-hour handling are
-  loaded.
+  new resource revision is loaded.
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new
-  Lovelace resource (`?v=0.8.3.13`).
+  Lovelace resource (`?v=0.8.3.14`).
 
 ## Notes
 

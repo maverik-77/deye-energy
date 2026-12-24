@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.13 — installation and upgrade
+## Deye Energy 0.8.3.14 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.13.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.14.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.13
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.14
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.13`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.14`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,19 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.13`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.14`.
+
+**0.8.3.14 behavior update — smoother hover and per-device heatmap detail.**
+The chart crosshair and temperature dot now follow the pointer continuously,
+with the temperature interpolated between hourly points; Actual/Forecast
+hover text and day kWh labels are smaller, and the tooltip steers clear of
+the on-chart temperature readout. The legend strip sits inside the chart
+surround, the Hourly kWh by day heatmap gets its own bordered surround with
+fully bordered header cells, and the footnote between the table and the
+daily pills is removed. Hovering an elapsed heatmap hour now lists
+per-device actual consumption below the totals, with the same legend colours
+and names as the bar chart. Restart Home Assistant and hard-refresh the
+browser after upgrading.
 
 **0.8.3.13 behavior update — shorter, tidier Forecast chart.** The stacked
 bar chart is now 240px tall (20% shorter) with narrower bars (54% of each
