@@ -1,52 +1,50 @@
-# Deye Energy 0.8.3.10
+# Deye Energy 0.8.3.11
 
 Release date: 2026-12-24
-Card resource revision: `v=0.8.3.10`
+Card resource revision: `v=0.8.3.11`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Restyles the Forecast card's **Hourly kWh by day** heatmap: hour cells are
-coloured by hourly temperature on a -20 °C to 40 °C palette, today's elapsed
-hours keep the temperature background with glowing content instead of a grey
-fill, and header/Day/Total cells follow the Home Assistant light/dark theme
-with a faint drop shadow on the sticky left column. The resource revision is
-swept to 0.8.3.10 so browsers reload the updated module.
+Compacts the Forecast card's **Hourly kWh by day** labels and per-day summary
+pills, and expands elapsed-hour hover overlays to show actual and forecast kWh
+and temperature side by side with light/dark under- and over-prediction
+colouring. The resource revision is swept to 0.8.3.11 so browsers reload the
+updated module.
 
 ## Changed
 
-- **Temperature-based hour colours.** Each hour cell's background uses the
-  hourly temperature on the -20 °C to 40 °C palette (`#08519C` cold blue,
-  `#9ECAE1` at 0 °C, `#FFF7BC` at 20 °C, `#FEB04B` at 30 °C and `#E31A1C`
-  at 40 °C), clamped outside that range, with a theme-appropriate neutral
-  fallback when no temperature is available. Cell text and elapsed-hour glow
-  contrast adapt to the background. The scale legend and footnote now describe
-  the temperature palette.
-- **Elapsed-hour glow.** Today's fully elapsed hours show actual recorded kWh
-  on the same temperature background, with glowing cell content instead of
-  the previous greyed-out background; the current hour and future hours stay
-  forecast cells.
-- **Light/dark header and Day/Total styling.** Header cells use `#F1F5F9` /
-  `#0F172A` with a `2px solid #94A3B8` bottom accent in Light mode and
-  `#0B1220` / `#F8FAFC` with `2px solid #334155` in Dark mode. Day and Total
-  cells use `#F8FAFC` / `#1E293B` with `1.5px solid #CBD5E1` in Light mode
-  and `#111827` / `#E2E8F0` with `1.5px solid #334155` in Dark mode. The
-  sticky left header/Day column has a `2px 0 6px rgba(0, 0, 0, 0.12)` drop
-  shadow. The light/dark choice follows `hass.themes.darkMode` and is part of
-  the render signature so a theme change updates the heatmap immediately.
-- **Tests and docs:** New Forecast card tests cover palette anchors and
-  clamping, text contrast, temperature-based backgrounds, elapsed-hour glow,
-  light/dark CSS values, the drop shadow and darkMode re-rendering;
+- **Compact Day column.** The heatmap's Day column shows weekday + ordinal day
+  (e.g. `Thu 24th`) without month or year, using the correct `st`/`nd`/`rd`/`th`
+  suffix. The full date (`Thu 24/12/2026`) stays in the cell's native tooltip,
+  and hour-hover tooltips use the compact day label.
+- **Compact per-day pills.** The 7 pills below the heatmap now show an uppercase
+  weekday and ordinal day on the left with the forecast total right-aligned and
+  unlabelled on the first row, e.g. `THU 24th   17.45kWh`, and a second row
+  `Temp (9.9°C - 12.4°C) mean 11°C` with the low/high hourly temperature range
+  and rounded mean. The previous Usage/Mean/Low/High metric grid is removed.
+- **Elapsed-hour actual + forecast overlay.** Hour cells carry both actual and
+  forecast kWh/temperature. When both are available, hovering an elapsed hour
+  shows `Actual/ Forecast` with `1.2kWh/2.2kWh` and `Actual/ Forecast temp`
+  with `8.0°C/8.7°C`.
+  - Under-predicted (forecast lower than actual): light `#CCFBF1` background /
+    `#115E59` text; dark `#134E4A` background / `#99F6E4` text.
+  - Over-predicted (forecast higher than actual): light `#EDE9FE` background /
+    `#5B21B6` text; dark `#4C1D95` background / `#DDD6FE` text.
+  - Matching actual/forecast values and forecast-only hours keep the default
+    overlay styling. Light/dark follows `hass.themes.darkMode`.
+- **Tests and docs:** New Forecast card tests cover ordinal suffixes, compact
+  pill formatting, actual/forecast overlay rows and all four tone combinations;
   `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`, `AGENTS.md`,
   `docs/ARCHITECTURE.md` and `CHANGELOG.md` are updated.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.10**.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.11**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version so the new
   resource revision is registered.
 - **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new Lovelace
-  resource (`?v=0.8.3.10`).
+  resource (`?v=0.8.3.11`).
 
 ## Notes
 

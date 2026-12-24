@@ -4,6 +4,34 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.11] - 2026-12-24
+
+### Changed
+- **Hourly kWh heatmap — compact day labels and per-day pills.** The Day column
+  now shows weekday + ordinal day (e.g. `Thu 24th`) without month or year,
+  keeping the full date in the cell's native tooltip and using the compact day
+  in hour-hover tooltips. The 7 per-day pills below the heatmap now show an
+  uppercase weekday and ordinal day (`THU 24th`) with the forecast total
+  right-aligned and unlabelled (`17.45kWh`) on the first row, and
+  `Temp (9.9°C - 12.4°C) mean 11°C` on the second row (low/high hourly
+  temperature range and rounded mean), replacing the previous Usage/Mean/Low/
+  High metric grid.
+- **Elapsed-hour hover overlay — actual and forecast values.** Elapsed hour
+  cells now carry both actual and forecast kWh/temperature. When both are
+  available the hover overlay shows `Actual/ Forecast` with
+  `1.2kWh/2.2kWh` and `Actual/ Forecast temp` with `8.0°C/8.7°C`. When the
+  forecast is lower than actual (under-predicted), the overlay uses
+  `#CCFBF1`/`#115E59` in light mode and `#134E4A`/`#99F6E4` in dark mode;
+  when the forecast is higher than actual (over-predicted), it uses
+  `#EDE9FE`/`#5B21B6` in light mode and `#4C1D95`/`#DDD6FE` in dark mode.
+  Matching actual/forecast and forecast-only cells keep the default styling.
+- **Tests and docs:** Added ordinal-suffix, compact pill, actual/forecast
+  overlay and light/dark under/over-prediction checks to the Forecast card
+  tests, and updated `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`,
+  `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.11** so
+  browsers fetch the updated card instead of the cached 0.8.3.10 module.
+
 ## [0.8.3.10] - 2026-12-24
 
 ### Changed

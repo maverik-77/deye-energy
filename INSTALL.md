@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.10 — installation and upgrade
+## Deye Energy 0.8.3.11 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.10.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.11.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.10
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.11
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.10`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.11`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,20 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.10`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.11`.
+
+**0.8.3.11 behavior update — compact heatmap labels and actual/forecast hover.**
+The Forecast card's 7×24 **Hourly kWh by day** Day column now shows weekday +
+ordinal day (e.g. `Thu 24th`) without month or year, with the full date in the
+cell's native tooltip. The 7 per-day pills below it show `THU 24th` with the
+forecast value right-aligned (`17.45kWh`) and a second row
+`Temp (9.9°C - 12.4°C) mean 11°C`. Hovering a today elapsed hour displays both
+actual and forecast kWh and temperature (`Actual/ Forecast 1.2kWh/2.2kWh`,
+`Actual/ Forecast temp 8.0°C/8.7°C`), with teal tones when the forecast was
+lower than actual (`#CCFBF1`/`#115E59` light, `#134E4A`/`#99F6E4` dark) and
+violet tones when it was higher (`#EDE9FE`/`#5B21B6` light, `#4C1D95`/`#DDD6FE`
+dark). Restart Home Assistant and hard-refresh the browser after upgrading so
+the new card resources load.
 
 **0.8.3.10 behavior update — heatmap temperature palette and theme styling.**
 The Forecast card's 7×24 **Hourly kWh by day** heatmap now colours each hour

@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.10**.
+Assistant integration as of version **0.8.3.11**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.10
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.11
       type: module
 ```
 
@@ -1027,8 +1027,8 @@ Features:
   forecast;
 - a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
 - tomorrow and next-7-day headline pills;
-- below the 7×24 **Hourly kWh by day** heatmap, 7 flat per-day pills (one per forecast day) show **Usage**, **Mean**, **Low** and **High** for that day;
-- **Hourly kWh by day** colours and actuals: each hour cell's background is coloured by that hour's temperature on a -20 °C to 40 °C palette (`#08519C` cold blue through `#FFF7BC` and `#FEB04B` to `#E31A1C` hot red), clamped outside that range, with a neutral fallback when no temperature is available. For the current day, fully elapsed hours show actual recorded kWh (from recorder hourly statistics) instead of forecast values; their content glows while keeping the temperature background. The current in-progress hour and future hours remain forecast cells. Header and Day/Total cells follow the Home Assistant light/dark theme (light `#F1F5F9`/`#0F172A` header and `#F8FAFC`/`#1E293B` Day/Total; dark `#0B1220`/`#F8FAFC` header and `#111827`/`#E2E8F0` Day/Total), and the sticky left header/Day column carries a faint drop shadow. The hover tooltip is compact (2 rows): day + hour range on the header row, then `Actual`/`Forecast` with the kWh value. For elapsed past hours the tooltip shows recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast temperature; future/current hours show forecast `Temperature`;
+- below the 7×24 **Hourly kWh by day** heatmap, 7 flat per-day pills (one per forecast day) show an uppercase weekday and ordinal day (e.g. `THU 24th`) with the forecast total aligned to the right without a label (`17.45kWh`), and a second row `Temp (9.9°C - 12.4°C) mean 11°C` with the low/high hourly temperature range and rounded mean;
+- **Hourly kWh by day** colours and actuals: the Day column shows weekday + ordinal day (e.g. `Thu 24th`) without month or year, with the full date kept in the cell's native tooltip. Each hour cell's background is coloured by that hour's temperature on a -20 °C to 40 °C palette (`#08519C` cold blue through `#FFF7BC` and `#FEB04B` to `#E31A1C` hot red), clamped outside that range, with a neutral fallback when no temperature is available. For the current day, fully elapsed hours show actual recorded kWh (from recorder hourly statistics) instead of forecast values; their content glows while keeping the temperature background. The current in-progress hour and future hours remain forecast cells. Header and Day/Total cells follow the Home Assistant light/dark theme (light `#F1F5F9`/`#0F172A` header and `#F8FAFC`/`#1E293B` Day/Total; dark `#0B1220`/`#F8FAFC` header and `#111827`/`#E2E8F0` Day/Total), and the sticky left header/Day column carries a faint drop shadow. The hover tooltip has a compact header row (compact day + hour range) plus kWh and temperature rows. For elapsed hours with both actual and forecast values it shows `Actual/ Forecast` with `1.2kWh/2.2kWh` and `Actual/ Forecast temp` with `8.0°C/8.7°C`; when the forecast is lower than actual (under-predicted) the tooltip uses `#CCFBF1`/`#115E59` in light mode and `#134E4A`/`#99F6E4` in dark mode, and when the forecast is higher than actual (over-predicted) it uses `#EDE9FE`/`#5B21B6` in light mode and `#4C1D95`/`#DDD6FE` in dark mode. Otherwise the tooltip shows the single `Actual` or `Forecast` kWh value, with recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast `Temperature`;
 - the configured weather entity and history temperature probe in the subtitle;
 - refit/no-weather/error banner and an unavailable state before the first
   publication;
@@ -1046,8 +1046,9 @@ the `power_flow` section and exposed through `sensor.deye_energy_dashboard_state
 
 The `date_format` field (`DD/MM/YYYY` default, or `DD/MM`) applies
 consistently across the integration: backend date strings (sales rows, the
-inverter datetime readout), forecast day labels, the graphs hover readout and
-trigger-log timestamps. An empty or invalid value falls back to the default.
+inverter datetime readout), forecast chart day labels, the graphs hover readout
+and trigger-log timestamps (the heatmap Day column and per-day pills use compact
+ordinal labels instead). An empty or invalid value falls back to the default.
 
 Graph display configuration is persisted under the `graphs` section and exposed
 through `sensor.deye_energy_dashboard_state`.

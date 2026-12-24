@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.10-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.11-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.10:** restyles the Forecast card's **Hourly kWh by day** heatmap with a -20 °C to 40 °C temperature-based cell palette, glowing content for today's elapsed hours (keeping the temperature background), light/dark header and Day/Total styling that follows the Home Assistant theme, and a faint drop shadow on the sticky left header/Day column. The resource revision moves to `v=0.8.3.10`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.11:** compacts the Forecast card's **Hourly kWh by day** Day column to `Thu 24th` and the per-day pills to `THU 24th   17.45kWh` with a second line `Temp (9.9°C - 12.4°C) mean 11°C`; elapsed-hour hover overlays now show both actual and forecast kWh and temperature (`Actual/ Forecast 1.2kWh/2.2kWh`, `Actual/ Forecast temp 8.0°C/8.7°C`) with teal/violet light/dark tones for under-/over-predictions. The resource revision moves to `v=0.8.3.11`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -273,7 +273,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.10
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.11
       type: module
 ```
 

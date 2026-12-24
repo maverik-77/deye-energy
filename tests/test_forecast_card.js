@@ -340,26 +340,58 @@ hoverAt(1, 100);
 check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following the hovered day");
 
 // --- Bottom per-day summary pills (replaced device legend) ----------------
+check(
+  card._dayOrdinal("2026-12-01", "Tue") === "Tue 1st"
+    && card._dayOrdinal("2026-12-02", "Wed") === "Wed 2nd"
+    && card._dayOrdinal("2026-12-03", "Thu") === "Thu 3rd"
+    && card._dayOrdinal("2026-12-04", "Fri") === "Fri 4th"
+    && card._dayOrdinal("2026-12-11", "Fri") === "Fri 11th"
+    && card._dayOrdinal("2026-12-12", "Sat") === "Sat 12th"
+    && card._dayOrdinal("2026-12-13", "Sun") === "Sun 13th"
+    && card._dayOrdinal("2026-12-21", "Mon") === "Mon 21st"
+    && card._dayOrdinal("2026-12-22", "Tue") === "Tue 22nd"
+    && card._dayOrdinal("2026-12-23", "Wed") === "Wed 23rd"
+    && card._dayOrdinal("2026-12-24", "Thu") === "Thu 24th"
+    && card._dayOrdinal("2026-12-26", "Sat") === "Sat 26th"
+    && card._dayOrdinal("2026-12-31", "Thu") === "Thu 31st",
+  "ordinal day labels use the correct st/nd/rd/th suffix",
+);
 const legend = card._legend(payload);
 check((legend.match(/fc-day-pill/g) || []).length === 7, "one summary pill per forecast day");
-check(legend.includes("Fri 11/12/2026"), "per-day pill shows day label with the default DD/MM/YYYY stamp");
+check(legend.includes('class="fc-pill-label">FRI 11th<'), "per-day pill shows uppercase weekday and ordinal day");
+check(!legend.includes("11/12/2026"), "per-day pills omit month and year");
+check(!legend.includes("Usage") && !legend.includes("Mean</span>") && !legend.includes("Low</span>") && !legend.includes("High</span>"), "per-day pills drop the metric labels");
+check(
+  legend.includes('<div class="fc-day-kwh">12.50<span class="fc-day-kwh-unit">kWh</span></div>'),
+  "per-day pill shows the forecast kWh value to the right without a label",
+);
+check(
+  legend.includes('<div class="fc-day-temp">Temp (4.2°C - 4.2°C) mean 4°C</div>'),
+  "per-day pill shows the temperature range and rounded mean on the second row",
+);
+check(legend.includes("Temp (5.8°C - 5.8°C) mean 6°C"), "per-day pill second row uses each day's temperature range and mean");
 card._hass.states["sensor.deye_energy_dashboard_state"] = {
   entity_id: "sensor.deye_energy_dashboard_state",
   state: "ok",
   attributes: { power_flow_display: { date_format: "DD/MM" } },
 };
-check(card._legend(payload).includes("Fri 11/12"), "DD/MM date format shortens the day stamp");
-check(card._legend(payload).includes("Fri 11/12<") || card._legend(payload).includes(">Fri 11/12<"), "DD/MM date format drops the year from the label");
+check(card._legend(payload).includes('class="fc-pill-label">FRI 11th<'), "DD/MM date format does not alter the compact pill label");
 delete card._hass.states["sensor.deye_energy_dashboard_state"];
-check(card._legend(payload).includes("Fri 11/12/2026"), "date format falls back to DD/MM/YYYY");
-check(legend.includes("Usage"), "per-day pill shows usage metric");
-check(legend.includes("Mean"), "per-day pill shows mean metric");
-check(legend.includes("Low"), "per-day pill shows low metric");
-check(legend.includes("High"), "per-day pill shows high metric");
-check(legend.includes("12.50 kWh"), "per-day pill shows day usage");
-check(legend.includes("4.2°C"), "per-day pill shows day mean temp");
-check(legend.includes("3.0°C"), "per-day pill shows day low temp");
-check(legend.includes("8.0°C"), "per-day pill shows day high temp");
+check(card._legend(payload).includes('class="fc-pill-label">FRI 11th<'), "date format fallback does not alter the compact pill label");
+const examplePill = card._legend({
+  daily: [{
+    date: "2026-12-24",
+    weekday: "Thu",
+    total: 17.45,
+    mean_temp: 11,
+    hourly_temps_c: [9.9, 10.4, 12.4],
+  }],
+});
+check(
+  examplePill.includes('<div class="fc-pill-label">THU 24th</div><div class="fc-day-kwh">17.45<span class="fc-day-kwh-unit">kWh</span></div>')
+    && examplePill.includes('<div class="fc-day-temp">Temp (9.9°C - 12.4°C) mean 11°C</div>'),
+  "per-day pill renders 'THU 24th   17.45kWh' and 'Temp (9.9°C - 12.4°C) mean 11°C'",
+);
 
 // --- Yesterday versus forecast --------------------------------------------
 const comparison = card._yesterdayComparison(payload);
@@ -517,7 +549,11 @@ check(heatHtml.includes(">3.75<"), "heatmap row must fall back to summing hourly
 check(!card._heatmap({ daily: [] }).includes("fc-heat-total-head"), "empty heatmap must not show a Total column");
 check(heatHtml.includes('<div class="fc-tip" aria-hidden="true" style="display:none"></div>'), "heatmap must contain a styled tooltip div");
 check(
-  heatHtml.includes('data-fc-h-day="Fri 11/12/2026" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
+  heatHtml.includes('class="fc-heat-cell fc-heat-day" title="Fri 11/12/2026">Fri 11th<'),
+  "heatmap Day column shows weekday and ordinal day, keeping the full date in the title",
+);
+check(
+  heatHtml.includes('data-fc-h-day="Fri 11th" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
   "hour cells must carry the hover data attributes",
 );
 check(heatHtml.includes('data-fc-h-hour="2" data-fc-h-kwh=""'), "hours without a forecast must carry an empty kWh attribute");
@@ -699,6 +735,66 @@ card._hass.themes = { darkMode: true };
 card._render();
 check(card.innerHTML.includes('class="fc-heat fc-heat-dark"'), "toggling HA darkMode rerenders the heatmap in dark theme");
 delete card._hass.themes;
+
+// --- Elapsed-hour hover: actual + forecast values and prediction tone ------
+const todayActualForecast = card._heatmap({
+  daily: [{
+    date: todayIso,
+    weekday: "Mon",
+    total: 0,
+    hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 8.7 + hour * 0.1, kwh: 2.2 })),
+  }],
+  today_detail: {
+    date: todayIso,
+    current_hour: 3,
+    hourly_actual: [{ hour: 1, kwh: 1.2 }],
+    hourly_actual_temp: { "1": 8.0 },
+  },
+});
+check(
+  todayActualForecast.includes(`data-fc-h-date="${todayIso}" data-fc-h-hour="1" data-fc-h-kwh="1.20" data-fc-h-temp="8.0" data-fc-h-temp-kind="actual" data-fc-h-kind="actual" data-fc-h-fc-kwh="2.20" data-fc-h-fc-temp="8.8"`),
+  "elapsed cells carry both actual and forecast kWh/temperature attributes",
+);
+const toneTip = { style: {}, innerHTML: "", offsetWidth: 200, offsetHeight: 70 };
+const toneCell = (actual, forecast, actualTemp = "8.0", forecastTemp = "8.7") => heatHoverCell({
+  "data-fc-h-day": "Mon 24th",
+  "data-fc-h-hour": "1",
+  "data-fc-h-kwh": String(actual),
+  "data-fc-h-fc-kwh": String(forecast),
+  "data-fc-h-temp": actualTemp,
+  "data-fc-h-fc-temp": forecastTemp,
+  "data-fc-h-temp-kind": "actual",
+  "data-fc-h-kind": "actual",
+});
+card._hass.themes = { darkMode: false };
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(1.2, 2.2));
+check(
+  toneTip.innerHTML.includes("Actual/ Forecast")
+    && toneTip.innerHTML.includes("1.2kWh/2.2kWh")
+    && toneTip.innerHTML.includes("Actual/ Forecast temp")
+    && toneTip.innerHTML.includes("8.0°C/8.7°C"),
+  "elapsed-hour hover shows actual and forecast kWh and temperature together",
+);
+check(toneTip.style.background === "#EDE9FE" && toneTip.style.color === "#5B21B6", "light over-predicted tooltip uses soft violet");
+card._hass.themes = { darkMode: true };
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(1.2, 2.2));
+check(toneTip.style.background === "#4C1D95" && toneTip.style.color === "#DDD6FE", "dark over-predicted tooltip uses deep violet");
+card._hass.themes = { darkMode: false };
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(2.2, 1.2));
+check(toneTip.style.background === "#CCFBF1" && toneTip.style.color === "#115E59", "light under-predicted tooltip uses soft teal");
+card._hass.themes = { darkMode: true };
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(2.2, 1.2));
+check(toneTip.style.background === "#134E4A" && toneTip.style.color === "#99F6E4", "dark under-predicted tooltip uses deep teal");
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(1.5, 1.5));
+check(toneTip.style.background === "" && toneTip.style.color === "", "matching actual and forecast keeps the default tooltip styling");
+delete card._hass.themes;
+card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, heatHoverCell({
+  "data-fc-h-day": "Fri 11th",
+  "data-fc-h-hour": "14",
+  "data-fc-h-kwh": "0.50",
+  "data-fc-h-temp": "5.4",
+}));
+check(toneTip.style.background === "" && toneTip.style.color === "", "forecast-only cells keep the default tooltip styling");
 
 // Status banner for a partial state.
 card._hass.states["sensor.custom_week"] = {
