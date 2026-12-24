@@ -513,10 +513,11 @@ async function testPowerFlowSaveSendsDraftPayload() {
   assert.equal(calls.length, 1);
   const payload = JSON.parse(calls[0][2].data);
   assert.deepEqual(Object.keys(payload).sort(), [
-    "artwork_mode", "chip_rows", "entities", "forecast_provider", "layout", "node_detail_layout", "node_details", "schema_version", "weather_slope_table",
+    "artwork_mode", "chip_rows", "date_format", "entities", "forecast_provider", "layout", "node_detail_layout", "node_details", "schema_version", "weather_slope_table",
   ]);
   assert.equal(payload.layout, "cross");
   assert.equal(payload.artwork_mode, "sun");
+  assert.equal(payload.date_format, "DD/MM/YYYY");
   assert.equal(payload.forecast_provider, "", "no weather entities means no forecast provider is selected");
   assert.equal(payload.entities.pv, "sensor.custom_pv");
   assert.equal(payload.node_detail_layout.pv[0].label, "Temperature");

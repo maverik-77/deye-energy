@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.08
+// Resource revision: v=0.8.3.09
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -1036,7 +1036,7 @@ export class DeyeEnergyCard extends HTMLElement {
       date.setDate(date.getDate() + index);
       return {
         label: labels[index],
-        date: date.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }),
+        date: this.powerFlowDateStamp(date),
         value: this.asNumber(this.state(entityId)),
       };
     });
@@ -1542,6 +1542,18 @@ export class DeyeEnergyCard extends HTMLElement {
     return this._hass?.states?.[this.entity("sensor", "dashboard_state")]?.attributes || {};
   }
 
+  powerFlowDateFormat() {
+    const format = String(this.dashboardStateAttributes().power_flow_display?.date_format || "").toUpperCase();
+    return format === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
+  }
+
+  powerFlowDateStamp(date) {
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const year = String(date.getFullYear());
+    return this.powerFlowDateFormat() === "DD/MM" ? `${day}/${month}` : `${day}/${month}/${year}`;
+  }
+
   configurationSnapshot() {
     const values = {};
     this.editableConfigEntities().forEach((entityId) => { values[entityId] = this.state(entityId); });
@@ -1748,7 +1760,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.08")} \u00b7 card 0.8.3.08 (resource revision v=0.8.3.08)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.09")} \u00b7 card 0.8.3.09 (resource revision v=0.8.3.09)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -3210,7 +3222,8 @@ export class DeyeEnergyCard extends HTMLElement {
     if (!value || value === "missing" || value === "never") return "Not applied yet";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+    return `${this.powerFlowDateStamp(date)} ${time}`;
   }
 
   clockFromMinutes(minutes) {

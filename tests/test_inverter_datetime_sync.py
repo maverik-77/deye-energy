@@ -31,8 +31,8 @@ class InverterDatetimeSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("groups", report)
         status = report["datetime_status"]
         self.assertEqual(status["entity_id"], "text.deye_date_time")
-        self.assertEqual(status["ha_time"], "2026-11-21 10:00:10")
-        self.assertEqual(status["inverter_time"], "2026-11-21 10:00:10")
+        self.assertEqual(status["ha_time"], "21/11/2026 10:00:10")
+        self.assertEqual(status["inverter_time"], "21/11/2026 10:00:10")
         self.assertTrue(status["in_sync"])
         self.assertEqual(status["deviation_seconds"], 0)
 

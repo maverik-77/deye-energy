@@ -1,10 +1,16 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.08**.
+Assistant integration as of version **0.8.3.09**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
+
+> **Target hardware:** this integration is built and tested for the **Deye
+> SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT
+> via the Sunsynk / mbusd add-on (Sunsynk/Deye MQTT profile). It is configured to
+> work with that inverter's entity set/mapping. **Other Deye inverters/models will
+> likely need configuration and entity-mapping adaptation to work correctly.**
 
 > Safety model: Deye Energy controls an inverter. Physical writes require the
 > Deye control switch to be enabled and active. Manual Schedule is independent
@@ -78,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.08
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.09
       type: module
 ```
 
@@ -732,6 +738,8 @@ The Trigger Logs card provides:
 - 20 entries per page;
 - Previous/Next paging;
 - sortable columns: Time, Input / trigger, Status / source;
+- timestamps in the Time column follow the Power Flow `date_format` setting
+  (`DD/MM/YYYY` default, or `DD/MM`), followed by `HH:MM:SS`;
 - default sort: newest time first;
 - compact rows;
 - inline success/failure and source details.
@@ -904,7 +912,9 @@ Features:
 - groups: Power flow, Inverter, Grid, Load, Battery;
 - saved graph display overrides replace built-in defaults;
 - disabled groups/charts/series are hidden;
-- hover readout shows time and values;
+- hover readout shows time and values; the timestamp follows the Power Flow
+  `date_format` setting (`DD/MM/YYYY` default, or `DD/MM`), while x-axis tick
+  labels stay time-only;
 - default series color `#5bc0ff`.
 
 Custom date inputs survive rerenders. The Clear button clears both custom
@@ -972,6 +982,7 @@ Power Flow display configuration supports:
 
 - layout selection;
 - artwork mode: `theme` (default) or `sun`;
+- date format: `DD/MM/YYYY` (default) or `DD/MM`;
 - entity overrides;
 - extra node detail rows;
 - extra summary chip rows;
@@ -1004,6 +1015,8 @@ Features:
   pinned);
 - temperature markers: forecast mean line for forecast days, and on yesterday
   the measured actual mean alongside the mean that was forecast for that day;
+- day labels follow the Power Flow `date_format` setting (`DD/MM/YYYY` default,
+  or `DD/MM`), rendered as weekday plus date (e.g. `Fri 11/12/2026`);
 - daily mean-temperature overlay derived from the weather forecast high/low;
 - a **Yesterday** pill with the previous day's recorded actual total, styled
   separately from the forecast pills, the total that was forecast for the same
@@ -1031,6 +1044,11 @@ Features:
 Power Flow display configuration is persisted in the entity-map override under
 the `power_flow` section and exposed through `sensor.deye_energy_dashboard_state`.
 
+The `date_format` field (`DD/MM/YYYY` default, or `DD/MM`) applies
+consistently across the integration: backend date strings (sales rows, the
+inverter datetime readout), forecast day labels, the graphs hover readout and
+trigger-log timestamps. An empty or invalid value falls back to the default.
+
 Graph display configuration is persisted under the `graphs` section and exposed
 through `sensor.deye_energy_dashboard_state`.
 
@@ -1049,9 +1067,9 @@ Assistant restart after the backend service saves the override.
 
 ## 18. Tests and validation
 
-The repository contains 79 test files:
+The repository contains 80 test files:
 
-- 40 Python tests;
+- 41 Python tests;
 - 39 JavaScript tests.
 
 Documented commands:
@@ -1097,6 +1115,10 @@ Test areas include:
 - Power Flow rendering, including artwork mode, vault-gauge geometry,
   left/right link endpoints, angles and glow-ball spacing, and the mobile
   period row (transform/inset reset, inner padding, both layouts);
+- Power Flow `date_format` rendering, including the `DD/MM/YYYY` default, the
+  `DD/MM` short form, fallback on invalid or empty values and zero-padding,
+  across the main card, the Graphs hover readout and Trigger Logs timestamps,
+  plus the heatmap's recorded `Actual temp` label for elapsed hours;
 - Inverter Configuration labels, including the `Inverter config` heading,
   the `Load limit` field and the `Apply to Inverter` button;
 - seven-day power forecast, including heating degree days, fit-window

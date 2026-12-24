@@ -141,6 +141,39 @@ const tickTs = Date.UTC(2026, 0, 2, 14, 32, 5);
 check(/\d{1,2}:\d{2}:\d{2}/.test(card._fmtTime(tickTs, true)), "second-precision tick format missing");
 check(!/\d{1,2}:\d{2}:\d{2}/.test(card._fmtTime(tickTs, false)), "minute tick format must not carry seconds");
 
+// The Power Flow date_format drives the hover readout stamp only; x-axis
+// ticks stay time-only (checked above).
+const stampDate = new Date(2026, 11, 21, 10, 5, 7);
+const setStampFormat = (format) => {
+  card._hass = {
+    states: format === undefined ? {} : {
+      "sensor.deye_energy_dashboard_state": {
+        state: "ready",
+        attributes: { power_flow_display: { date_format: format } },
+      },
+    },
+    connected: true,
+    callApi: async () => [],
+  };
+};
+setStampFormat(undefined);
+check(card._powerFlowDateFormat() === "DD/MM/YYYY", "missing dashboard_state must default to DD/MM/YYYY");
+check(card._powerFlowStamp(stampDate) === "21/12/2026", "default stamp must include the year");
+setStampFormat("DD/MM/YYYY");
+check(card._powerFlowStamp(stampDate) === "21/12/2026", "explicit DD/MM/YYYY stamp must include the year");
+setStampFormat("DD/MM");
+check(card._powerFlowDateFormat() === "DD/MM", "DD/MM must be honoured");
+check(card._powerFlowStamp(stampDate) === "21/12", "DD/MM stamp must omit the year");
+setStampFormat("dd/mm");
+check(card._powerFlowStamp(stampDate) === "21/12", "lowercase dd/mm must be honoured");
+setStampFormat("MM/DD/YYYY");
+check(card._powerFlowStamp(stampDate) === "21/12/2026", "unsupported formats must fall back to DD/MM/YYYY");
+setStampFormat("");
+check(card._powerFlowStamp(stampDate) === "21/12/2026", "empty date_format must fall back to DD/MM/YYYY");
+setStampFormat("DD/MM");
+check(card._powerFlowStamp(new Date(2026, 0, 5, 9, 1)) === "05/01", "single-digit day/month must be zero-padded");
+card._hass = { states: {}, connected: true, callApi: async () => [] };
+
 // History parsing: minimal_response entity_id only on first item
 card._hass = {
   states: { "sensor.deye_battery_soc": { last_updated: "2026-11-21T16:00:00Z" } },

@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.08
+// Resource revision: v=0.8.3.09
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
@@ -104,6 +104,23 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     const source = entry?.[1]?.attributes?.graphs_display;
     if (!source || typeof source !== "object" || Array.isArray(source)) return null;
     return source;
+  }
+
+  _powerFlowDateFormat() {
+    const states = this._hass?.states || {};
+    const entry = Object.entries(states).find(
+      ([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display
+    );
+    const display = entry?.[1]?.attributes?.power_flow_display;
+    const format = String(display && display.date_format || "").toUpperCase();
+    return format === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
+  }
+
+  _powerFlowStamp(d) {
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const year = String(d.getFullYear());
+    return this._powerFlowDateFormat() === "DD/MM" ? `${day}/${month}` : `${day}/${month}/${year}`;
   }
 
   _defaultGraphGroups() {
@@ -375,7 +392,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
           }
         });
         if (readout) {
-          readout.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><span style="color:#eef7ff;font-weight:600;">${this._esc(new Date(nearestT).toLocaleString())}</span>${values.join('')}</div>`;
+          readout.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><span style="color:#eef7ff;font-weight:600;">${this._esc(this._powerFlowStamp(new Date(nearestT)) + " " + new Date(nearestT).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</span>${values.join('')}</div>`;
         }
       });
       capture.addEventListener('mouseleave', hide);

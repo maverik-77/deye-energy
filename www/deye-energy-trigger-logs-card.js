@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.08
+// Resource revision: v=0.8.3.09
 export class DeyeEnergyTriggerLogsCard extends HTMLElement {
   constructor() {
     super();
@@ -319,11 +319,31 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
     });
   }
 
+  _powerFlowDateFormat() {
+    const states = this._hass?.states || {};
+    const entry = Object.entries(states).find(
+      ([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display
+    );
+    const display = entry?.[1]?.attributes?.power_flow_display;
+    const format = String(display && display.date_format || "").toUpperCase();
+    return format === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
+  }
+
+  _powerFlowStamp(d) {
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const year = String(d.getFullYear());
+    return this._powerFlowDateFormat() === "DD/MM" ? `${day}/${month}` : `${day}/${month}/${year}`;
+  }
+
   _formatTime(ts) {
     if (!ts) return "";
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return String(ts);
-    return d.toLocaleString();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return `${this._powerFlowStamp(d)} ${hh}:${mm}:${ss}`;
   }
 
   _applyFilter(entries) {

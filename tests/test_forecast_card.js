@@ -342,7 +342,16 @@ check(hoverTip.innerHTML.includes("fc-tip-head"), "the tooltip keeps following t
 // --- Bottom per-day summary pills (replaced device legend) ----------------
 const legend = card._legend(payload);
 check((legend.match(/fc-day-pill/g) || []).length === 7, "one summary pill per forecast day");
-check(legend.includes("Fri 12/11"), "per-day pill shows day label");
+check(legend.includes("Fri 11/12/2026"), "per-day pill shows day label with the default DD/MM/YYYY stamp");
+card._hass.states["sensor.deye_energy_dashboard_state"] = {
+  entity_id: "sensor.deye_energy_dashboard_state",
+  state: "ok",
+  attributes: { power_flow_display: { date_format: "DD/MM" } },
+};
+check(card._legend(payload).includes("Fri 11/12"), "DD/MM date format shortens the day stamp");
+check(card._legend(payload).includes("Fri 11/12<") || card._legend(payload).includes(">Fri 11/12<"), "DD/MM date format drops the year from the label");
+delete card._hass.states["sensor.deye_energy_dashboard_state"];
+check(card._legend(payload).includes("Fri 11/12/2026"), "date format falls back to DD/MM/YYYY");
 check(legend.includes("Usage"), "per-day pill shows usage metric");
 check(legend.includes("Mean"), "per-day pill shows mean metric");
 check(legend.includes("Low"), "per-day pill shows low metric");
@@ -423,7 +432,7 @@ check(orphanRows[0].label === "ghost" && orphanRows[0].tone === "ok", "orphan ro
 const modal = card._yesterdayModal(payload);
 check(modal.includes('role="dialog"') && modal.includes("hidden"), "overlay must be hidden by default");
 check(modal.includes("Yesterday: actual vs forecast"), "overlay title");
-check(modal.includes("10 Dec"), "overlay names yesterday");
+check(modal.includes("10/12/2026"), "overlay names yesterday with the full date stamp");
 check(modal.includes("actual 5.6 °C"), "overlay shows yesterday's actual mean temperature");
 check(modal.includes("forecast 4.7 °C"), "overlay shows yesterday's forecast mean temperature");
 check(modal.includes("Left AC") && modal.includes("Higher"), "overlay marks the item above forecast");
@@ -508,7 +517,7 @@ check(heatHtml.includes(">3.75<"), "heatmap row must fall back to summing hourly
 check(!card._heatmap({ daily: [] }).includes("fc-heat-total-head"), "empty heatmap must not show a Total column");
 check(heatHtml.includes('<div class="fc-tip" aria-hidden="true" style="display:none"></div>'), "heatmap must contain a styled tooltip div");
 check(
-  heatHtml.includes('data-fc-h-day="Fri 12/11" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
+  heatHtml.includes('data-fc-h-day="Fri 11/12/2026" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
   "hour cells must carry the hover data attributes",
 );
 check(heatHtml.includes('data-fc-h-hour="2" data-fc-h-kwh=""'), "hours without a forecast must carry an empty kWh attribute");
@@ -520,7 +529,7 @@ card._hoverHeat(
   heatHoverBox,
   heatHoverTip,
   heatHoverCell({
-    "data-fc-h-day": "Fri 12/11",
+    "data-fc-h-day": "Fri 11/12/2026",
     "data-fc-h-date": "2026-12-11",
     "data-fc-h-hour": "14",
     "data-fc-h-kwh": "0.50",
@@ -546,6 +555,69 @@ card._hoverHeat(
 );
 check(heatHoverTip.innerHTML.includes("no forecast"), "hours without a forecast must say so in the tooltip");
 check(!heatHoverTip.innerHTML.includes("°C"), "hours without a temperature must omit it from the tooltip");
+
+// Elapsed (actual) cells label the temperature as recorded, not forecast.
+card._hoverHeat(
+  { clientX: 300, clientY: 120 },
+  heatHoverBox,
+  heatHoverTip,
+  heatHoverCell({
+    "data-fc-h-day": "Fri 11/12/2026",
+    "data-fc-h-date": "2026-12-11",
+    "data-fc-h-hour": "14",
+    "data-fc-h-kwh": "0.75",
+    "data-fc-h-temp": "6.1",
+    "data-fc-h-temp-kind": "actual",
+    "data-fc-h-kind": "actual",
+  })
+);
+check(heatHoverTip.innerHTML.includes("Actual temp"), "actual cells must label the temperature as recorded");
+check(heatHoverTip.innerHTML.includes("6.1 °C"), "actual cells must show the recorded temperature");
+check(heatHoverTip.innerHTML.includes(">Actual<"), "actual cells must label the kWh row as Actual");
+check(!heatHoverTip.innerHTML.includes("Temperature</span>"), "actual cells must not use the forecast temperature label");
+
+// Explicit forecast kinds keep the forecast labels.
+card._hoverHeat(
+  { clientX: 300, clientY: 120 },
+  heatHoverBox,
+  heatHoverTip,
+  heatHoverCell({
+    "data-fc-h-day": "Fri 11/12/2026",
+    "data-fc-h-date": "2026-12-11",
+    "data-fc-h-hour": "14",
+    "data-fc-h-kwh": "0.50",
+    "data-fc-h-temp": "5.4",
+    "data-fc-h-temp-kind": "forecast",
+    "data-fc-h-kind": "forecast",
+  })
+);
+check(heatHoverTip.innerHTML.includes("Temperature</span>"), "forecast cells must label the temperature as Temperature");
+check(heatHoverTip.innerHTML.includes(">Forecast<"), "forecast cells must label the kWh row as Forecast");
+
+// Past hours of today use recorded actuals, including the recorded temperature.
+const todayIso = card._todayIso();
+const actualHeatHtml = card._heatmap({
+  daily: [{
+    date: todayIso,
+    weekday: "Mon",
+    total: 0,
+    hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, temp_c: 5 + hour * 0.1, kwh: 0.5 })),
+  }],
+  today_detail: {
+    date: todayIso,
+    current_hour: 10,
+    hourly_actual: [{ hour: 9, kwh: 1.25 }],
+    hourly_actual_temp: { "9": 3.2 },
+  },
+});
+check(
+  actualHeatHtml.includes(`data-fc-h-date="${todayIso}" data-fc-h-hour="9" data-fc-h-kwh="1.25" data-fc-h-temp="3.2" data-fc-h-temp-kind="actual" data-fc-h-kind="actual"`),
+  "past hours must use recorded actual kWh/temperature with actual kinds",
+);
+check(
+  actualHeatHtml.includes('data-fc-h-hour="10" data-fc-h-kwh="0.50" data-fc-h-temp="6.0" data-fc-h-temp-kind="forecast" data-fc-h-kind="forecast"'),
+  "the current hour must stay forecast",
+);
 check(!html.includes("undefined"), "render must not emit undefined");
 
 // Status banner for a partial state.

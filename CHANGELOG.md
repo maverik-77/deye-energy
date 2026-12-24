@@ -4,6 +4,27 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.09] - 2026-12-24
+
+### Added
+- **Date format option (Power Flow → General).** A new **Date format** setting
+  (`DD/MM/YYYY` default, or `DD/MM`) controls how dates are rendered across the
+  integration: backend date strings (sales rows and the inverter datetime
+  readout), Forecast card day labels, the Graphs card hover readout and
+  Trigger Logs card timestamps. The setting is stored in the Power Flow display
+  override and applied by all five cards; an empty or invalid value falls back
+  to the default. Graphs x-axis tick labels stay time-only.
+- **Tests for the date format and heatmap actuals.** New card tests cover the
+  date-format stamp on the main card, Graphs hover readout and Trigger Logs
+  timestamps (both formats, case-insensitivity, invalid/empty fallback,
+  zero-padding, empty and invalid timestamp handling), and the heatmap's
+  recorded `Actual temp` label and actual kWh/temperature cell kinds for
+  elapsed hours.
+
+### Changed
+- Bumped the Deye Energy integration/card resource version to **0.8.3.09** so
+  browsers fetch the updated card instead of the cached 0.8.3.08 module.
+
 ## [0.8.3.08] - 2026-12-23
 
 ### Changed

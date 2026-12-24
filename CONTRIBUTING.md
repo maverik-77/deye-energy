@@ -7,7 +7,7 @@ Thank you for helping to improve the project.
 Please include:
 
 - the Home Assistant and Deye Energy versions;
-- the inverter model and the connection type (for example Sunsynk over MQTT);
+- the inverter model and the connection type (this project targets the Deye SUN-16K-SG01LP1-EU over MQTT via the Sunsynk / mbusd add-on; note if yours differs);
 - the state of the integration's diagnostic sensor;
 - the expected and the actual behaviour;
 - logs with secrets removed;

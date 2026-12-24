@@ -420,6 +420,27 @@ class EntityMapCatalogueTests(unittest.TestCase):
                 )
             self.assertEqual(path.read_text(encoding="utf-8"), before)
 
+    def test_power_flow_date_format_round_trip_and_validation(self):
+        self.assertEqual(entity_map.power_flow_display()["date_format"], "DD/MM/YYYY")
+        payload = entity_map.validate_power_flow_payload({"date_format": "DD/MM"})
+        self.assertEqual(payload["date_format"], "DD/MM")
+        payload = entity_map.validate_power_flow_payload({"date_format": "  DD/MM/YYYY  "})
+        self.assertEqual(payload["date_format"], "DD/MM/YYYY")
+        with self.assertRaises(ValueError):
+            entity_map.validate_power_flow_payload({"date_format": "MM/DD/YYYY"})
+        payload = entity_map.validate_power_flow_payload({"date_format": ""})
+        self.assertEqual(payload["date_format"], "DD/MM/YYYY")
+        with tempfile.TemporaryDirectory(
+            prefix="deye_power_flow_date_format_"
+        ) as tmp:
+            entity_map.configure(tmp)
+            path = entity_map.power_flow_override_path()
+            self.assertIsNotNone(path)
+            assert path is not None
+            entity_map.save_power_flow_display({"date_format": "DD/MM"})
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["power_flow"]["date_format"], "DD/MM")
+            self.assertEqual(entity_map.power_flow_display()["date_format"], "DD/MM")
 
     def test_power_flow_detail_layout_validation_and_merge(self):
         payload = entity_map.validate_power_flow_payload({

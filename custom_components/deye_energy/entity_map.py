@@ -28,6 +28,7 @@ _TOU_KINDS = ("start", "soc", "grid", "charge", "mode", "sell", "power", "voltag
 _ENTITY_ID_KINDS = ("sensor", "number", "select", "switch", "time", "text", "weather", "button", "binary_sensor")
 _POWER_FLOW_FORMATS = ("w", "kw", "kwh", "num", "gbp", "pct")
 _POWER_FLOW_ARTWORK_MODES = ("theme", "sun")
+_POWER_FLOW_DATE_FORMATS = ("DD/MM/YYYY", "DD/MM")
 _POWER_FLOW_CHIP_KINDS = ("import", "export", "bolt", "flame", "pound")
 _POWER_FLOW_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _POWER_FLOW_MAX_ROWS = 20
@@ -151,8 +152,9 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     kinds = set(defaults.get("chip_kinds", _POWER_FLOW_CHIP_KINDS))
     allowed_groups = set(defaults.get("node_detail_keys", ()))
     unknown = set(payload) - {
-        "schema_version", "layout", "artwork_mode", "entities", "node_details",
-        "node_detail_layout", "chip_rows", "weather_slope_table", "forecast_provider",
+        "schema_version", "layout", "artwork_mode", "date_format", "entities",
+        "node_details", "node_detail_layout", "chip_rows", "weather_slope_table",
+        "forecast_provider",
     }
     if unknown:
         raise ValueError(f"unsupported Power Flow display fields: {sorted(unknown)}")
@@ -164,6 +166,11 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     ).strip().lower()
     if artwork_mode not in _POWER_FLOW_ARTWORK_MODES:
         raise ValueError(f"unsupported Power Flow artwork mode: {artwork_mode}")
+    date_format = str(
+        payload.get("date_format", defaults.get("date_format", "DD/MM/YYYY")) or "DD/MM/YYYY"
+    ).strip()
+    if date_format not in _POWER_FLOW_DATE_FORMATS:
+        raise ValueError(f"unsupported Power Flow date format: {date_format}")
     entities = payload.get("entities", {})
     if not isinstance(entities, dict):
         raise ValueError("Power Flow entities must be an object")
@@ -242,6 +249,7 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
         "schema_version": 1,
         "layout": layout_name,
         "artwork_mode": artwork_mode,
+        "date_format": date_format,
         "entities": normalized_entities,
         "node_details": normalized_details,
         "node_detail_layout": normalized_layout,
@@ -365,7 +373,7 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     if not isinstance(power_flow, dict):
         raise ValueError(f"power_flow in {source} must be an object")
     allowed = {
-        "schema_version", "layout", "artwork_mode", "entities", "sensor_groups",
+        "schema_version", "layout", "artwork_mode", "date_format", "entities", "sensor_groups",
         "node_detail_keys", "formats", "chip_kinds", "node_details",
         "node_detail_layout", "chip_rows", "weather_slope_table", "forecast_provider",
     }
@@ -382,6 +390,11 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     layout_name = str(power_flow.get("layout", "cross") or "cross").strip().lower()
     if layout_name not in {"cross", "left_right"}:
         raise ValueError(f"unsupported power_flow layout in {source}: {layout_name}")
+    date_format_name = str(
+        power_flow.get("date_format", "DD/MM/YYYY") or "DD/MM/YYYY"
+    ).strip()
+    if date_format_name not in _POWER_FLOW_DATE_FORMATS:
+        raise ValueError(f"unsupported power_flow date format in {source}: {date_format_name}")
     entities = power_flow.get("entities", {})
     if not isinstance(entities, dict):
         raise ValueError(f"power_flow.entities in {source} must be an object")
@@ -517,6 +530,9 @@ def _document() -> dict[str, Any]:
         artwork_mode = power_flow.get("artwork_mode")
         if isinstance(artwork_mode, str) and artwork_mode.strip().lower() in _POWER_FLOW_ARTWORK_MODES:
             target["artwork_mode"] = artwork_mode.strip().lower()
+        date_format = power_flow.get("date_format")
+        if isinstance(date_format, str) and date_format.strip() in _POWER_FLOW_DATE_FORMATS:
+            target["date_format"] = date_format.strip()
         entities = power_flow.get("entities")
         if isinstance(entities, dict) and isinstance(target.get("entities"), dict):
             target["entities"].update(entities)

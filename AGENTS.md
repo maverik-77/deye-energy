@@ -1,13 +1,15 @@
 # AGENTS.md — Deye Energy (Home Assistant custom integration)
 
-This repository contains **Deye Energy**, a custom Home Assistant integration (`custom_components/deye_energy`) for planning and safely controlling a Deye hybrid inverter (primarily via Sunsynk/Deye MQTT entities). It includes the backend integration, bundled Lovelace cards, tests, and user/developer docs.
+This repository contains **Deye Energy**, a custom Home Assistant integration (`custom_components/deye_energy`) for planning and safely controlling a Deye hybrid inverter. It is built and tested for the **Deye SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT via the Sunsynk / mbusd add-on (Sunsynk/Deye MQTT profile). It includes the backend integration, bundled Lovelace cards, tests, and user/developer docs.
+
+> **Target hardware / scope:** configured for the SUN-16K-SG01LP1-EU entity set and mapping. Other Deye inverters/models will likely need configuration and entity-mapping adaptation to work correctly — do not assume generic Deye compatibility.
 
 This file is for coding agents working in this repo. Follow it together with the system/user instructions (user consent/scope rules take priority).
 
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.08` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.09` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, Solcast/forecast analysis, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 

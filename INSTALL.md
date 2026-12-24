@@ -1,14 +1,17 @@
-## Deye Energy 0.8.3.08 — installation and upgrade
+## Deye Energy 0.8.3.09 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.08.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.09.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
 
 - Home Assistant 2026.6 or newer.
-- Your Deye inverter must already be available in Home Assistant. For MQTT,
-  install the Sunsynk / Deye add-on and the MQTT integration first and check that
-  `sensor.deye_battery_soc` and the `select.deye_prog*` entities exist.
+- Your **Deye SUN-16K-SG01LP1-EU** inverter must already be available in Home
+  Assistant via MQTT. Install the Sunsynk / mbusd add-on (Sunsynk/Deye MQTT
+  profile) and the MQTT integration first and check that `sensor.deye_battery_soc`
+  and the `select.deye_prog*` entities exist. This integration is configured for
+  the SUN-16K-SG01LP1-EU; other Deye inverters will likely need configuration/
+  entity-mapping adaptation.
 - Make a Home Assistant backup.
 
 ## 2. Install the integration
@@ -44,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.08
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.09
       type: module
 ```
 
@@ -55,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.08`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.09`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -74,7 +77,16 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.08`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.09`.
+
+**0.8.3.09 behavior update — date format option.** A new **Date format**
+setting under Power Flow → General (`DD/MM/YYYY` default, or `DD/MM`) controls
+how dates are rendered across the integration: backend date strings (sales
+rows, inverter datetime readout), Forecast card day labels, the Graphs card
+hover readout and Trigger Logs card timestamps. The setting is stored in the
+Power Flow display override and applied by all five cards; an empty or invalid
+value falls back to the default. Restart Home Assistant and hard-refresh the
+browser after upgrading so the new card resources load.
 
 **0.8.3.08 behavior update — heatmap polish.** The 7×24 hourly kWh heatmap gets a brighter recolour: a translucent blue header row with white text, a bold light-blue Day column, and an amber daily Total column. Hovering an hour cell now shows a styled tooltip (matching the main chart's) with the day and date, hour range, forecast kWh for that hour, and the hourly temperature, edge-clamped within the heatmap; Day and Total cells keep their native tooltips. Release 0.8.3.03 removed the Forecast card header subtitle/AI note and bottom footer and added the daily-total column. The card resource revision moves to `v=0.8.3.08`; restart Home Assistant and hard-refresh the browser after upgrading.
 

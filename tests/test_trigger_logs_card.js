@@ -99,6 +99,37 @@ test('Trigger Logs row keeps trigger and source on same rows without breaks', ()
   assert.doesNotMatch(html, /<div[^>]*margin-top:[^>]*>switch\.turn_on/);
 });
 
+function makeDateCard(dateFormat) {
+  const Cls = loadClass();
+  const card = new Cls();
+  card._hass = { states: {} };
+  if (dateFormat !== undefined) {
+    card._hass.states['sensor.deye_energy_dashboard_state'] = {
+      state: 'ready',
+      attributes: { power_flow_display: { date_format: dateFormat } },
+    };
+  }
+  return card;
+}
+
+test('Trigger Logs _formatTime follows the Power Flow date_format', () => {
+  const stamp = new Date(2026, 11, 21, 10, 5, 7).toISOString();
+  assert.equal(makeDateCard(undefined)._formatTime(stamp), '21/12/2026 10:05:07');
+  assert.equal(makeDateCard('DD/MM/YYYY')._formatTime(stamp), '21/12/2026 10:05:07');
+  assert.equal(makeDateCard('DD/MM')._formatTime(stamp), '21/12 10:05:07');
+  assert.equal(makeDateCard('dd/mm')._formatTime(stamp), '21/12 10:05:07');
+  assert.equal(makeDateCard('MM/DD/YYYY')._formatTime(stamp), '21/12/2026 10:05:07');
+  assert.equal(makeDateCard('')._formatTime(stamp), '21/12/2026 10:05:07');
+});
+
+test('Trigger Logs _formatTime handles empty and invalid timestamps', () => {
+  const card = makeDateCard('DD/MM');
+  assert.equal(card._formatTime(''), '');
+  assert.equal(card._formatTime(null), '');
+  assert.equal(card._formatTime(undefined), '');
+  assert.equal(card._formatTime('not-a-date'), 'not-a-date');
+});
+
 function fakeScroll({ clientHeight, rowCount, rowHeight = 28, headHeight = 30 }) {
   const rows = Array.from({ length: rowCount }, () => ({
     getBoundingClientRect: () => ({ height: rowHeight }),

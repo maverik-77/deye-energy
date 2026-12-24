@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.08-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.09-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -10,11 +10,13 @@
 Deye Energy is a custom Home Assistant integration for planning and safely
 controlling a Deye hybrid inverter. It combines a 24-hour manual schedule, the
 six physical Deye Time Of Use (TOU) ranges, energy prices, Solcast forecasts and
-statistics in a family of Lovelace cards. It is adapted to a Deye inverter
-exposed through MQTT (the Sunsynk / Deye add-on profile) and to a UK-style
-tariff.
+statistics in a family of Lovelace cards. It is built and tested for the **Deye
+SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT via
+the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
+tariff. Other Deye inverters/models will likely need configuration/entity-mapping
+adaptation to work correctly.
 
-> **Release 0.8.3.08:** refines the Forecast card — past (elapsed) hours on today's row of the 7×24 hourly kWh heatmap are greyed out and show actual recorded kWh, the hover tooltip is compacted to two rows (day+time header, then Forecast/Actual kWh) and shows recorded actual temperature for past hours, and the bottom of the heatmap shows 7 flat per-day pills (one per forecast day) with usage, mean temperature, low and high. Also fixes the heatmap's left edge being clipped. The resource revision moves to `v=0.8.3.08`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.09:** adds a configurable **Date format** option under Power Flow → General (`DD/MM/YYYY` default, or `DD/MM`), applied consistently across backend date strings (sales rows, inverter datetime readout), Forecast card day labels, the Graphs card hover readout and Trigger Logs timestamps — an empty or invalid value falls back to the default. The card, backend and heatmap actual-temperature behaviours are covered by new tests. The resource revision moves to `v=0.8.3.09`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -150,7 +152,10 @@ tariff.
   mode the card uses the light node images while `sun.sun` is above the horizon
   and the dark images while it is below it, falling back to the theme if
   `sun.sun` is unavailable. The battery vault gauge follows the same light/dark
-  artwork geometry. With default detail rows in cross layout the visible gaps
+  artwork geometry. Date rendering across the integration is configurable with
+  `date_format` (`DD/MM/YYYY` default, or `DD/MM`), applied to forecast day
+  labels, the graphs hover readout, trigger-log timestamps and backend date
+  strings. With default detail rows in cross layout the visible gaps
   to the Inverter are 88.5 px for Grid and Home, 70 px for PV and 100 px for
   Battery on a 1200×1081 canvas; custom
   detail rows change the canvas height. The Inverter Temperature and Status rows
@@ -162,32 +167,34 @@ tariff.
 ## Requirements
 
 - Home Assistant 2026.6 or newer;
-- a Deye inverter whose entities are available in Home Assistant;
-- **[Sunsynk / Deye Inverter Add-on (multi)](https://github.com/kbialek/deye-inverter-mqtt) by kbialek** — required only for the Sunsynk/Deye MQTT profile; ESPHome Deye (Lewa-Reka), Solarman and custom-mapping profiles do not require it, and the `deye_addon` profile is read-only;
+- a **Deye SUN-16K-SG01LP1-EU** inverter whose entities are available in Home Assistant (this is the model the integration is configured and tested for; other Deye inverters/models will likely need configuration/entity-mapping adaptation);
+- **[Sunsynk / Deye Inverter Add-on (multi)](https://github.com/kbialek/deye-inverter-mqtt) by kbialek** — required for the Sunsynk/Deye MQTT profile used by the SUN-16K-SG01LP1-EU setup; ESPHome Deye (Lewa-Reka), Solarman and custom-mapping profiles do not require it, and the `deye_addon` profile is read-only;
 - optional: the Solcast PV Forecast integration, a weather entity, an energy
   price entity.
 
 ## Supported inverter connections
 
+> **Target hardware:** configured and tested for the **Deye SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) via MQTT (Sunsynk / mbusd add-on, Sunsynk/Deye MQTT profile). Other Deye inverters/models will likely need configuration and entity-mapping adaptation to work correctly.
+
 | Profile | How the inverter reaches Home Assistant |
 |---|---|
-| **Sunsynk / Deye MQTT** (default) | Uses MQTT discovery entities published by **kbialek's Sunsynk / Deye Inverter Add-on (multi)**. Full control of work mode, sell power and the six TOU slots; battery current limits are set separately in **Inverter configuration**. |
+| **Sunsynk / Deye MQTT** (default) | Uses MQTT discovery entities published by **kbialek's Sunsynk / Deye Inverter Add-on (multi)**. Full control of work mode, sell power and the six TOU slots; battery current limits are set separately in **Inverter configuration**. This is the tested/configured profile for the SUN-16K-SG01LP1-EU. |
 | **ESPHome Deye Inverter — Lewa-Reka** | Uses ESPHome `select`, `time` and `switch` entities for work mode and TOU control. |
 | **Solarman** | Uses Solarman `select` entities for work mode and TOU grid/export control. |
 | **Deye Inverter MQTT** (read-only) | The pinned kbialek MQTT revision publishes safe readings but does not expose complete native control of work mode and the six TOU slots; control is refused (fail closed). |
-| **Custom mapping** | Map any compatible entities and give the exact option values yourself. |
+| **Custom mapping** | Map any compatible entities and give the exact option values yourself. Recommended starting point for other Deye inverter models. |
 
-### Deye over MQTT
+### Deye SUN-16K-SG01LP1-EU over MQTT
 
 With the Sunsynk profile the default entity mapping already matches the usual
-MQTT discovery names (`select.deye_load_limit`, `number.deye_max_sell_power`,
-`number.deye_battery_max_charge_current`, `select.deye_prog1_time` …,
-`sensor.deye_battery_soc`, `sensor.deye_grid_power` and so on). TOU time
-options are exposed as `H:MM` (for example `0:00`, `23:30`) and the integration
-accepts that format. Physical battery current number entities can be mapped in
-the configuration wizard; the standalone **Inverter configuration** card
-validates each value against the live entity's own range. Anything that does not
-match can be re-mapped in the configuration wizard.
+MQTT discovery names for the SUN-16K-SG01LP1-EU (`select.deye_load_limit`,
+`number.deye_max_sell_power`, `number.deye_battery_max_charge_current`,
+`select.deye_prog1_time` …, `sensor.deye_battery_soc`, `sensor.deye_grid_power`
+and so on). TOU time options are exposed as `H:MM` (for example `0:00`, `23:30`)
+and the integration accepts that format. Physical battery current number entities
+can be mapped in the configuration wizard; the standalone **Inverter
+configuration** card validates each value against the live entity's own range.
+Anything that does not match can be re-mapped in the configuration wizard.
 
 The wizard performs a **read-only capability test** before anything is saved
 and lists which features (selling, charging and full TOU) are available for the
@@ -266,7 +273,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.08
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.09
       type: module
 ```
 
@@ -419,7 +426,7 @@ python3 -m pytest -q                    # full Python suite
 for file in tests/*.js; do node "$file"; done  # all frontend suites
 ```
 
-The suite currently holds 40 Python and 39 JavaScript test files, including
+The suite currently holds 41 Python and 39 JavaScript test files, including
 `tests/test_power_forecast.py` (model, sanitisation, dynamic Home items,
 per-item weather flags, power/energy conversion, yesterday actuals, cache
 signature and payload) and `tests/test_forecast_card.js` (card rendering,

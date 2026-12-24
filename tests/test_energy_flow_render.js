@@ -295,10 +295,43 @@ function test_energy_status_power_switches_to_kw_at_10000_watts() {
   assert.strictEqual(card.formatEnergyStatusPower(null), "—");
 }
 
+function test_main_card_date_format() {
+  const withFormat = (format) => {
+    const card = makeCard();
+    if (format !== undefined) {
+      card._hass.states["sensor.deye_energy_dashboard_state"] = {
+        state: "ready",
+        attributes: { power_flow_display: { date_format: format } },
+      };
+    }
+    return card;
+  };
+  const stampDate = new Date(2026, 11, 21, 10, 5, 7);
+  const applied = stampDate.toISOString();
+
+  assert.strictEqual(withFormat(undefined).powerFlowDateFormat(), "DD/MM/YYYY");
+  assert.strictEqual(withFormat(undefined).powerFlowDateStamp(stampDate), "21/12/2026");
+  assert.strictEqual(withFormat("DD/MM/YYYY").powerFlowDateStamp(stampDate), "21/12/2026");
+  assert.strictEqual(withFormat("DD/MM").powerFlowDateFormat(), "DD/MM");
+  assert.strictEqual(withFormat("DD/MM").powerFlowDateStamp(stampDate), "21/12");
+  assert.strictEqual(withFormat("dd/mm").powerFlowDateStamp(stampDate), "21/12");
+  assert.strictEqual(withFormat("MM/DD/YYYY").powerFlowDateStamp(stampDate), "21/12/2026");
+  assert.strictEqual(withFormat("").powerFlowDateStamp(stampDate), "21/12/2026");
+  assert.strictEqual(withFormat("DD/MM").powerFlowDateStamp(new Date(2026, 0, 5, 9, 1)), "05/01");
+
+  assert.strictEqual(withFormat(undefined).formatAppliedAt(applied), "21/12/2026 10:05");
+  assert.strictEqual(withFormat("DD/MM").formatAppliedAt(applied), "21/12 10:05");
+  assert.strictEqual(withFormat(undefined).formatAppliedAt(""), "Not applied yet");
+  assert.strictEqual(withFormat(undefined).formatAppliedAt("never"), "Not applied yet");
+  assert.strictEqual(withFormat(undefined).formatAppliedAt("missing"), "Not applied yet");
+  assert.strictEqual(withFormat(undefined).formatAppliedAt("not-a-date"), "not-a-date");
+}
+
 test_dynamic_status_values_render_without_reference_error();
 test_card_full_render_with_manager_status_control_contract();
 test_card_render_survives_missing_manager_status_entity();
 test_card_render_survives_unavailable_manager_status_entity();
 test_removed_energy_status_tile_markers_are_absent();
 test_energy_status_power_switches_to_kw_at_10000_watts();
+test_main_card_date_format();
 console.log("energy flow render tests passed");

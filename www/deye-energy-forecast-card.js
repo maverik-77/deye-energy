@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.08
+// Resource revision: v=0.8.3.09
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 
 // A device is called out as off forecast when it differs by more than half a
@@ -317,16 +317,32 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return magnitude;
   }
 
+  _dateFormat() {
+    const states = this._hass?.states || {};
+    const entry = Object.entries(states).find(
+      ([id, state]) => id.startsWith("sensor.") && id.endsWith("_dashboard_state") && state?.attributes?.power_flow_display
+    );
+    const display = entry?.[1]?.attributes?.power_flow_display;
+    const format = String(display && display.date_format || "").toUpperCase();
+    return format === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
+  }
+
+  _dateStamp(iso) {
+    const raw = String(iso || "");
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return raw;
+    return this._dateFormat() === "DD/MM"
+      ? `${match[3]}/${match[2]}`
+      : `${match[3]}/${match[2]}/${match[1]}`;
+  }
+
   _formatDay(iso) {
     const raw = String(iso || "");
     if (!raw) return "";
     const parsed = new Date(`${raw}T12:00:00`);
     if (Number.isNaN(parsed.getTime())) return raw;
-    return parsed.toLocaleDateString("en-GB", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
+    const weekday = parsed.toLocaleDateString("en-GB", { weekday: "short" });
+    return `${weekday} ${this._dateStamp(raw)}`;
   }
 
   _todayRows(payload) {
@@ -735,7 +751,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const valueClass = row.actual ? "fc-value fc-value-actual" : "fc-value";
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${(yKwh(total) - 7).toFixed(2)}" text-anchor="middle" class="${valueClass}">${total.toFixed(1)}</text>`;
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 20}" text-anchor="middle" class="fc-axis${row.actual ? " fc-axis-actual" : ""}">${this._esc(row.weekday)}</text>`;
-      const stamp = row.date.slice(5).replace("-", "/");
+      const stamp = this._dateStamp(row.date);
       labels += `<text x="${(x + barW / 2).toFixed(2)}" y="${height - padB + 34}" text-anchor="middle" class="fc-axis-stamp">${this._esc(stamp)}</text>`;
     });
 
@@ -1061,7 +1077,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       ? `<div class="fc-tip-temp">${this._esc(tempParts.join(" · "))}</div>`
       : "";
     const note = row.actual ? `<div class="fc-tip-note">Recorded actual</div>` : "";
-    const stamp = row.date.slice(5).replace("-", "/");
+    const stamp = this._dateStamp(row.date);
     tip.innerHTML = `
       <div class="fc-tip-head"><span>${this._esc(row.weekday || "Day")}<span class="fc-tip-date">${this._esc(stamp)}</span></span><span>${row.total.toFixed(2)} kWh</span></div>
       ${items}
@@ -1178,7 +1194,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         if (Number.isInteger(hour) && hour >= 0 && hour <= 23) byHour[hour] = cell;
       });
       const date = String(row.date || "");
-      const stamp = date.slice(5).replace("-", "/");
+      const stamp = this._dateStamp(date);
       const dayLabel = `${String(row.weekday || "")}${stamp ? ` ${stamp}` : ""}`.trim();
       const dayTotal = Number.isFinite(Number(row.total)) && Number(row.total) > 0
         ? Number(row.total)
@@ -1240,7 +1256,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     }
     return daily.map((row) => {
       const date = String(row && row.date ? row.date : "");
-      const stamp = date.slice(5).replace("-", "/");
+      const stamp = this._dateStamp(date);
       const label = `${String(row && row.weekday ? row.weekday : "")}${stamp ? ` ${stamp}` : ""}`.trim() || "Day";
       const usage = Number(row && row.total);
       const rawMean = row && row.mean_temp;
@@ -1352,10 +1368,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding: 1px 1px 2px 3px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; font-variant-numeric: tabular-nums; color: #eef7ff; }
-          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(91,192,255,.28); color: #ffffff; font-size: 9px; font-weight: 700; }
+          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { background: rgba(255,165,56,.38); color: #ffe6c4; font-size: 9px; font-weight: 700; }
           .fc-heat-corner { position: sticky; left: 0; z-index: 3; }
           .fc-heat-total-head { position: sticky; left: 58px; z-index: 3; }
-          .fc-heat-hour { border-bottom: 1px solid rgba(91,192,255,.6); }
+          .fc-heat-hour { border-bottom: 1px solid rgba(255,183,77,.8); }
           .fc-heat-day { justify-content: flex-start; color: #eef7ff; font-weight: 700; font-size: 9px; white-space: nowrap; background: #0a1b27; position: sticky; left: 0; z-index: 2; }
           .fc-heat-total { background: #221a0e; border: 1px solid rgba(255,209,102,.3); color: #ffd166; font-size: 10px; font-weight: 700; position: sticky; left: 58px; z-index: 2; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }

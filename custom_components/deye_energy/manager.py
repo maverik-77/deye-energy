@@ -311,6 +311,23 @@ class ControlDisabledError(Exception):
     """Raised when a physical write is attempted while control is disabled."""
 
 
+def _power_flow_date_format() -> str:
+    """Return the user-selected Power Flow date format (default DD/MM/YYYY)."""
+    try:
+        fmt = str(entity_map.power_flow_display().get("date_format", "DD/MM/YYYY"))
+    except Exception:
+        return "DD/MM/YYYY"
+    return fmt if fmt in ("DD/MM/YYYY", "DD/MM") else "DD/MM/YYYY"
+
+
+def _format_power_flow_date(value: datetime | date, with_time: bool = False) -> str:
+    """Format a date per the Power Flow date format setting."""
+    date_part = value.strftime("%d/%m/%Y" if _power_flow_date_format() == "DD/MM/YYYY" else "%d/%m")
+    if with_time:
+        return f"{date_part} {value.strftime('%H:%M:%S')}"
+    return date_part
+
+
 _SOURCE_ENTITY_DOMAINS = frozenset((
     "sensor", "binary_sensor", "number", "select", "switch", "input_number",
     "input_select", "input_boolean", "datetime", "time", "weather",
@@ -4058,7 +4075,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.08", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.09", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -6877,7 +6894,7 @@ class DeyeEnergyRuntime:
             rows.append(
                 {
                     "date": day,
-                    "label": date_obj.strftime("%d.%m"),
+                    "label": _format_power_flow_date(date_obj),
                     "kwh": round(self.safe_float(values.get("kwh"), 0), 4),
                     "value": round(self.safe_float(values.get("value"), 0), 4),
                 }
@@ -9703,9 +9720,9 @@ class DeyeEnergyRuntime:
         }
         return {
             "entity_id": entity_id,
-            "ha_time": ha_time.strftime("%Y-%m-%d %H:%M:%S"),
+            "ha_time": _format_power_flow_date(ha_time, with_time=True),
             "inverter_time": (
-                inverter_dt.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+                _format_power_flow_date(inverter_dt.replace(tzinfo=None), with_time=True)
                 if inverter_dt is not None
                 else (str(raw_state) if raw_state is not None else "Not mapped")
             ),

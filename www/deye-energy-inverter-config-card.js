@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.08
+// Resource revision: v=0.8.3.09
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -600,6 +600,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         schema_version: 1,
         layout: String(display.layout || "cross") === "left_right" ? "left_right" : "cross",
         artwork_mode: String(display.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
+        date_format: String(display.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
         entities: { ...(display.entities || {}) },
         node_details: this._pfCopy(display.node_details || {}),
         node_detail_layout: this.powerFlowEffectiveDetailLayout(display),
@@ -922,6 +923,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       : "";
     const layout = String(draft.layout || "cross") === "left_right" ? "left_right" : "cross";
     const artworkMode = String(draft.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme";
+    const dateFormat = String(draft.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
     const subTabs = this.powerFlowSubTabDefs();
     const active = subTabs.some((tab) => tab.key === this._powerFlowSubTab) ? this._powerFlowSubTab : "general";
     this._powerFlowSubTab = active;
@@ -934,7 +936,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         <div class="ic-table-wrap"><table class="ic-table"><tbody><tr><td><strong>Display layout</strong></td><td><select class="ic-select" id="pf-layout-select" data-pf-layout="1">
             <option value="cross"${layout === "cross" ? " selected" : ""}>Cross (default)</option>
             <option value="left_right"${layout === "left_right" ? " selected" : ""}>Left and right</option>
+          </select></td></tr>
+          <tr><td><strong>Date format</strong></td><td><select class="ic-select" id="pf-date-format-select" data-pf-date-format="1">
+            <option value="DD/MM/YYYY"${dateFormat === "DD/MM/YYYY" ? " selected" : ""}>DD/MM/YYYY (default)</option>
+            <option value="DD/MM"${dateFormat === "DD/MM" ? " selected" : ""}>DD/MM</option>
           </select></td></tr></tbody></table></div>
+          <p class="ic-hint">Choose how dates are shown across the integration, including the forecast card, sensor readouts and the inverter date/time readout.</p>
       </section>
       <section class="ic-section">
         <h4>Node artwork</h4>
@@ -1147,6 +1154,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         schema_version: 1,
         layout: String(draft.layout || "cross") === "left_right" ? "left_right" : "cross",
         artwork_mode: String(draft.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
+        date_format: String(draft.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
         entities: { ...(draft.entities || {}) },
         node_details: legacyDetails,
         node_detail_layout: layout,
@@ -1180,6 +1188,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           schema_version: 1,
           layout: String(response.layout || "cross") === "left_right" ? "left_right" : "cross",
           artwork_mode: String(response.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
+          date_format: String(response.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
           entities: { ...(response.entities || {}) },
           node_details: this._pfCopy(response.node_details || {}),
           node_detail_layout: this.powerFlowEffectiveDetailLayout(response),
@@ -1864,6 +1873,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this.querySelectorAll("[data-pf-artwork]").forEach((el) => el.addEventListener("change", () => {
       const draft = this.powerFlowDraft();
       draft.artwork_mode = el.value === "sun" ? "sun" : "theme";
+      this._powerFlowDraftDirty = true;
+    }));
+    this.querySelectorAll("[data-pf-date-format]").forEach((el) => el.addEventListener("change", () => {
+      const draft = this.powerFlowDraft();
+      draft.date_format = el.value === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
       this._powerFlowDraftDirty = true;
     }));
     this.querySelectorAll("[data-pf-add-detail]").forEach((el) => el.addEventListener("click", () => {
