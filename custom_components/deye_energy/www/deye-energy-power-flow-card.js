@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.15
+// Resource revision: v=0.8.3.16
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -590,8 +590,8 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     // The artwork's own battery fill is covered by an opaque code-drawn
     // segmented bar (10 x 10% segments) instead of a translucent overlay.
     const g = dark
-      ? { left: 35.2, top: 47.7, width: 12.1, height: 23 }
-      : { left: 34.4, top: 47.3, width: 10.9, height: 21.9 };
+      ? { left: 35.2, top: 45.7, width: 12.1, height: 27 }
+      : { left: 34.4, top: 45.3, width: 10.9, height: 25.9 };
     const bandColor = (upper) => (upper <= 20 ? '#ff5d70' : upper <= 50 ? '#ffb020' : '#7ee22d');
     const topFilled = pct == null || pct < 10 ? -1 : Math.min(9, Math.floor(pct / 10) - 1);
     let segments = '';
@@ -603,7 +603,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     }
     return `<span style="position:relative;display:block;width:64px;height:64px;max-width:100%;box-sizing:border-box;">
         <img src="${this._nodeIconSrc('battery')}" alt="" style="width:100%;height:100%;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">
-        <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:#0a1420;display:flex;flex-direction:column-reverse;gap:1px;padding:1px;">${segments}</span>
+        <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:#0a1420;display:flex;flex-direction:column-reverse;gap:1px;padding:0;">${segments}</span>
       </span>`;
   }
 

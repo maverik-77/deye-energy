@@ -4,6 +4,31 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.16] - 2026-12-24
+
+### Changed
+- **Light-mode forecast temperature is white.** The forecast chart's
+  temperature line, mean markers, °C axis and hover temperature readout now
+  use `#FFFFFF` in light mode (including `sun` artwork above the horizon);
+  dark mode keeps cream `#FEF3C7`.
+- **Taller battery SOC bar.** The power-flow battery gauge window is
+  extended — light `top: 45.3%`, `height: 25.9%`; dark `top: 45.7%`,
+  `height: 27%` — and the segment container has no inset padding, so the
+  ten 10% segments fill the full gauge height instead of being squeezed
+  inside a padded frame.
+- **Dark solar-pv artwork re-encoded.** `pf-solar-pv-dark.svg` now embeds a
+  true 256×256 PNG (133,885 bytes), replacing a mislabelled 1024×1024 JPEG
+  (615,179 bytes) whose `data:image/png` declaration browsers reject. All
+  ten `pf-*.svg` artwork files are now uniform 256×256 viewBox / PNG.
+- **Tests and docs:** Forecast card tests assert the white light-mode
+  temperature; power-flow tests assert the extended gauge window and
+  padding-free segment container. Updated `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md`
+  and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.16** so
+  browsers fetch the updated cards instead of the cached 0.8.3.15 modules.
+  Front-end only — no Home Assistant restart is needed.
+
 ## [0.8.3.15] - 2026-12-24
 
 ### Changed

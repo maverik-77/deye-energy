@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.15**.
+Assistant integration as of version **0.8.3.16**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.15
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.16
       type: module
 ```
 
@@ -948,9 +948,12 @@ Rendering features:
 - consumer tiles including optional untracked `rest` load;
 - battery SOC shown as an opaque, code-drawn 10-segment bar (each segment
   10%, coloured red 0–20%, amber 20–50%, green 50–100%) covering the
-  artwork's own battery fill, with one-decimal SOC and theme-aware or
-  sun-driven node artwork (`theme` or `sun`); the battery node shows no
-  Charging/Discharging text — the sign of the watts value shows direction;
+  artwork's own battery fill, in an extended gauge window (light
+  `top: 45.3%`, `height: 25.9%`; dark `top: 45.7%`, `height: 27%`) with no
+  inset padding so the segments fill the full gauge height, with one-decimal
+  SOC and theme-aware or sun-driven node artwork (`theme` or `sun`); the
+  battery node shows no Charging/Discharging text — the sign of the watts
+  value shows direction;
 - inverter temperature/status rows centered in the inverter ring;
 - `hass-more-info` on node/value clicks;
 - warning list for missing or unavailable core entities.
@@ -1015,7 +1018,7 @@ Features:
 - a hover (or tap) tooltip listing every Home item's value for the hovered day,
   the day total and the temperature (actual vs forecast for yesterday);
 - compact X/Y axis labels and a thin temperature line (cream `#FEF3C7` in dark
-  mode, deep slate `#334155` in light mode, so it crosses the bars cleanly);
+  mode, white `#FFFFFF` in light mode, so it crosses the bars cleanly);
   stacked bar segments carry a 1px chart-background stroke for crisp edges; a
   subtle right-hand °C axis (rounded 5°C steps, e.g. 0°C to 15°C) makes the
   temperature curve readable against a real scale, and the left kWh axis

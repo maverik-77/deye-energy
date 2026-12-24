@@ -376,8 +376,8 @@ check(html.includes('width:64px;height:64px') && !html.includes('clip-path:'), "
 check((html.match(/class="pf-soc-seg"/g) || []).length === 10, "SOC bar should be drawn from code as ten 10% segments");
 check(html.includes('data-soc-seg="7" data-filled="1"') && html.includes('data-soc-seg="8" data-filled="0"'), "89.6% SOC should fill exactly eight segments");
 check(html.includes('background:#7ee22d;box-shadow:0 0 4px #7ee22d'), "topmost filled segment should glow in its band colour");
-check(html.includes('background:#0a1420;display:flex;flex-direction:column-reverse'), "code SOC bar should use an opaque background covering the artwork battery fill");
-check(html.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "SOC gauge should sit inside the battery vault window");
+check(html.includes('background:#0a1420;display:flex;flex-direction:column-reverse;gap:1px;padding:0;'), "code SOC bar should use an opaque, full-height background covering the artwork battery fill");
+check(html.includes('left:34.4%;top:45.3%;width:10.9%;height:25.9%'), "SOC gauge should sit inside the battery vault window");
 check(html.includes('drop-shadow(0 0 2px #') && html.includes('drop-shadow(0 0 5px #'), "active nodes should have a tight coloured glow");
 check(!html.includes('drop-shadow(0 0 14px #'), "oversized glow should be gone");
 check(!html.includes('animation:pfPulse') && !html.includes('box-shadow:0 0 12px #'), "pulsing ring should be gone");
@@ -584,11 +584,11 @@ const sunDisplays = { theme: { artwork_mode: "theme" }, sun: { artwork_mode: "su
 const sunDayHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: { "sun.sun": { state: "above_horizon" } } }).innerHTML;
 check(sunDayHtml.includes('src="/deye_energy/pf-solar-pv.svg"'), "sun mode above horizon should use light artwork");
 check(!sunDayHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode above horizon should not use dark artwork");
-check(sunDayHtml.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "sun mode above horizon should use the light battery vault window");
+check(sunDayHtml.includes('left:34.4%;top:45.3%;width:10.9%;height:25.9%'), "sun mode above horizon should use the light battery vault window");
 
 const sunNightHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
 check(sunNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode below horizon should use dark artwork");
-check(sunNightHtml.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "sun mode below horizon should use the dark battery vault window");
+check(sunNightHtml.includes('left:35.2%;top:45.7%;width:12.1%;height:27%'), "sun mode below horizon should use the dark battery vault window");
 
 const themeNightHtml = artworkCard(sunDisplays.theme, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
 check(themeNightHtml.includes('src="/deye_energy/pf-solar-pv.svg"'), "theme mode should ignore sun state and use light artwork");
@@ -596,14 +596,14 @@ check(!themeNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "them
 
 const sunFallbackHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: {} }).innerHTML;
 check(sunFallbackHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode without sun.sun should fall back to the dark theme");
-check(sunFallbackHtml.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "sun fallback should use the dark battery vault window");
+check(sunFallbackHtml.includes('left:35.2%;top:45.7%;width:12.1%;height:27%'), "sun fallback should use the dark battery vault window");
 
 // Battery SOC vault gauge colour thresholds, geometry and unavailable fallback
 const socStates = { p: { state: '0' }, g: { state: '0' }, b: { state: '0' }, l: { state: '0' }, i: { state: '0' } };
 const socCard = new sandbox.PowerFlowCard();
 socCard.setConfig({ entities: { pv: 'p', grid: 'g', battery: 'b', battery_soc: 's', load: 'l', inverter: 'i' } });
 socCard.hass = { states: { ...socStates, s: { state: '12' } } };
-check(socCard.innerHTML.includes('left:34.4%;top:47.3%;width:10.9%;height:21.9%'), "SOC gauge should sit in the light battery vault window");
+check(socCard.innerHTML.includes('left:34.4%;top:45.3%;width:10.9%;height:25.9%'), "SOC gauge should sit in the light battery vault window");
 check(socCard.innerHTML.includes('data-soc-seg="0" data-filled="1"') && socCard.innerHTML.includes('background:#ff5d70;'), "low SOC bottom segment should be red");
 check(socCard.innerHTML.includes('data-soc-seg="1" data-filled="0"') && socCard.innerHTML.includes('background:#334155;'), "low SOC unfilled segments should be slate grey");
 socCard.hass = { states: { ...socStates, s: { state: '35' } } };
@@ -612,7 +612,7 @@ check(socCard.innerHTML.includes('background:#ffb020;'), "mid SOC segments in th
 socCard.hass = { states: socStates };
 check(!socCard.innerHTML.includes('data-filled="1"'), "missing SOC should leave every segment unfilled");
 socCard.hass = { themes: { darkMode: true }, states: { ...socStates, s: { state: '50' } } };
-check(socCard.innerHTML.includes('left:35.2%;top:47.7%;width:12.1%;height:23%'), "dark SOC gauge should use the dark battery vault window");
+check(socCard.innerHTML.includes('left:35.2%;top:45.7%;width:12.1%;height:27%'), "dark SOC gauge should use the dark battery vault window");
 check((socCard.innerHTML.match(/data-filled="1"/g) || []).length === 5, "50% SOC should fill five segments, the top one green");
 
 // Shared entity-map override: defaults -> override -> card config, plus summary

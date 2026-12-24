@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.15` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.16` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -50,7 +50,7 @@ Backend totals 20,983 lines of Python (27 modules).
 | `__init__.py` | 753 | Integration setup, config-entry/runtime wiring, config migrations. |
 | `inverter_provider.py` | 599 | Provider-specific behavior. |
 | `sensor.py` | 361 | Forecast/schedule/status sensors exposing runtime payloads. |
-| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.15"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
+| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.16"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
 | `performance.py` | 322 | Performance helpers. |
 | `config_backup.py` | 312 | Config backup/restore via HA storage helpers. |
 | `const.py` | 283 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
@@ -281,7 +281,8 @@ Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
   `deye-energy-main-card.js`, `deye-energy-power-flow-card.js`,
   `deye-energy-trigger-logs-card.js`.
 - The packaged `www/` additionally carries `pf-*.svg` power-flow assets
-  (dark/light variants for battery, grid, home, inverter, solar-pv).
+  (dark/light variants for battery, grid, home, inverter, solar-pv); all
+  are 256×256 viewBox SVGs embedding a 256×256 PNG raster.
 - Mirror equality check:
   `cmp -s www/deye-energy-<card>.js custom_components/deye_energy/www/deye-energy-<card>.js`
 - Keep resource revision/version references consistent when releasing:

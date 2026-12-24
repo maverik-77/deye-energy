@@ -1,10 +1,10 @@
-// Resource revision: v=0.8.3.15
-import { DeyeEnergyCard } from "./deye-energy-main-card.js?v=0.8.3.15";
-import { DeyeEnergyInverterConfigCard } from "./deye-energy-inverter-config-card.js?v=0.8.3.15";
-import { DeyeEnergyTriggerLogsCard } from "./deye-energy-trigger-logs-card.js?v=0.8.3.15";
-import { DeyeEnergyGraphsCard } from "./deye-energy-graphs-card.js?v=0.8.3.15";
-import { DeyeEnergyPowerFlowCard } from "./deye-energy-power-flow-card.js?v=0.8.3.15";
-import { DeyeEnergyForecastCard } from "./deye-energy-forecast-card.js?v=0.8.3.15";
+// Resource revision: v=0.8.3.16
+import { DeyeEnergyCard } from "./deye-energy-main-card.js?v=0.8.3.16";
+import { DeyeEnergyInverterConfigCard } from "./deye-energy-inverter-config-card.js?v=0.8.3.16";
+import { DeyeEnergyTriggerLogsCard } from "./deye-energy-trigger-logs-card.js?v=0.8.3.16";
+import { DeyeEnergyGraphsCard } from "./deye-energy-graphs-card.js?v=0.8.3.16";
+import { DeyeEnergyPowerFlowCard } from "./deye-energy-power-flow-card.js?v=0.8.3.16";
+import { DeyeEnergyForecastCard } from "./deye-energy-forecast-card.js?v=0.8.3.16";
 
 const defs = [
   ["deye-energy-card", DeyeEnergyCard],
@@ -22,7 +22,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "deye-energy-card",
   name: "Deye Energy",
-  description: "Deye Energy 0.8.3.15",
+  description: "Deye Energy 0.8.3.16",
 });
 window.customCards.push({
   type: "deye-energy-inverter-config-card",

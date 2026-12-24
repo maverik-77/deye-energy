@@ -283,7 +283,7 @@ check(
   "chart adds a rounded right-hand temperature axis with °C labels",
 );
 check(
-  svg.includes(`<line x1="${720 - 46}" y1="24" x2="${720 - 46}" y2="188" stroke="#334155" stroke-opacity="0.24"`),
+  svg.includes(`<line x1="${720 - 46}" y1="24" x2="${720 - 46}" y2="188" stroke="#FFFFFF" stroke-opacity="0.24"`),
   "right-hand temperature axis draws a subtle vertical spine in the light-mode temperature colour",
 );
 check(
@@ -293,7 +293,7 @@ check(
   "left kWh axis mirrors the right temperature axis with tick marks and a kWh header",
 );
 check(
-  svg.includes('r="2" fill="#334155"') && svg.includes('r="2.4" fill="#8fd0ff"')
+  svg.includes('r="2" fill="#FFFFFF"') && svg.includes('r="2.4" fill="#8fd0ff"')
     && !svg.includes('r="3.2"') && !svg.includes('r="3.8"'),
   "actual and forecast mean markers are tiny",
 );
@@ -333,8 +333,8 @@ check(
   "bar segments carry a 1px chart-background stroke for crisp edges",
 );
 check(
-  svg.includes('stroke="#334155" stroke-width="1.3"') && svg.includes('style="--fc-temp:#334155"'),
-  "without a dark-mode theme the temperature line uses deep slate",
+  svg.includes('stroke="#FFFFFF" stroke-width="1.3"') && svg.includes('style="--fc-temp:#FFFFFF"'),
+  "without a dark-mode theme the temperature line uses white",
 );
 
 // --- Theme-aware device bar colours --------------------------------------

@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.15
+// Resource revision: v=0.8.3.16
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -792,7 +792,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const yTemp = (value) => padT + plotH * (1 - (Number(value) - loT) / (hiT - loT));
     // Temperature line: cream in dark mode, deep slate in light mode, so it
     // crosses the bars cleanly without clashing with any segment colour.
-    const tempColor = this._isDarkMode() ? "#FEF3C7" : "#334155";
+    const tempColor = this._isDarkMode() ? "#FEF3C7" : "#FFFFFF";
 
     let defs = "";
     devices.forEach((device, index) => {

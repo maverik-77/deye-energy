@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.15 — installation and upgrade
+## Deye Energy 0.8.3.16 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.15.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.16.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.15
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.16
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.15`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.16`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,18 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.15`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.16`.
+
+**0.8.3.16 behavior update — white light-mode temperature, taller SOC bar,
+re-encoded solar artwork.** In light mode the forecast chart's temperature
+line, mean markers and °C axis are now white `#FFFFFF` (dark mode keeps cream
+`#FEF3C7`). The power-flow battery SOC gauge window is extended (light
+`top: 45.3%`, `height: 25.9%`; dark `top: 45.7%`, `height: 27%`) and its
+segment container has no inset padding, so the ten segments fill the full
+gauge height. The dark solar-pv artwork (`pf-solar-pv-dark.svg`) is
+re-encoded as a true 256×256 PNG inside its `.svg`, replacing a
+mislabelled 1024×1024 JPEG. Front-end only — hard-refresh the browser after
+upgrading; no restart is needed.
 
 **0.8.3.15 behavior update — point-mode daily totals, SVG artwork, segmented
 SOC bar.** Home items with `usage_mode: point` (switch-on/switch-off
