@@ -270,6 +270,18 @@ POWER_FORECAST_DEVICES: tuple[tuple[str, str, str, bool], ...] = (
     ("dryer", "Dryer", "sensor.sb_dryer_power", False),
 )
 
+# Default bar-chart colours for the known Home items, keyed by forecast slug.
+# These are used until the user picks different colours in Power Flow -> Home.
+POWER_FORECAST_DEVICE_COLORS: dict[str, dict[str, str]] = {
+    "left_ac": {"dark": "#38BDF8", "light": "#0284C7"},
+    "right_ac": {"dark": "#6366F1", "light": "#4F46E5"},
+    "unifi": {"dark": "#2DD4BF", "light": "#0D9488"},
+    "washing": {"dark": "#FBBF24", "light": "#D97706"},
+    "washing_machine": {"dark": "#FBBF24", "light": "#D97706"},
+    "washer": {"dark": "#FBBF24", "light": "#D97706"},
+    "dryer": {"dark": "#FB7185", "light": "#E11D48"},
+}
+
 POWER_FORECAST_TEMPERATURE_ENTITY = "sensor.apollo_temp_1_95d600_temperature_probe"
 POWER_FORECAST_FIT_DAYS = 60
 # Fetch a wider window than the fit needs so dropped days cannot shorten it.

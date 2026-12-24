@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.11-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.12-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.11:** compacts the Forecast card's **Hourly kWh by day** Day column to `Thu 24th` and the per-day pills to `THU 24th   17.45kWh` with a second line `Temp (9.9°C - 12.4°C) mean 11°C`; elapsed-hour hover overlays now show both actual and forecast kWh and temperature (`Actual/ Forecast 1.2kWh/2.2kWh`, `Actual/ Forecast temp 8.0°C/8.7°C`) with teal/violet light/dark tones for under-/over-predictions. The resource revision moves to `v=0.8.3.11`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.12:** Forecast chart readability — a subtle right-hand °C axis and a compact inline legend for the stacked item colours and temperature line, a Today progress bar (actual so far vs projected), larger 10px heatmap cells, a heatmap caption corrected to `cell colour = hourly temperature · hover for exact °C`, per-day pills shortened to `9.7°C–12.3°C · avg 11°C` so all seven stay level, 1px chart-background borders for crisp stacked segment edges, and a temperature line in cream `#FEF3C7` (dark mode) / deep slate `#334155` (light mode). Bar colours are now editable per Home item — **Dark colour** and **Light colour** pickers in Inverter Configuration → Power Flow → Home ("Additional data shown in the home node"), picked up automatically by the chart. The resource revision moves to `v=0.8.3.12`, so browsers fetch the updated card instead of a cached module. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -51,7 +51,11 @@ adaptation to work correctly.
   (`sensor.deye_energy_power_forecast_today`, `_tomorrow`, `_7_days`) fitted to
   the last 60 complete days of Recorder daily statistics for the custom rows in
   the Power Flow **Home** node. Each Home row has a **Weather dependent**
-  checkbox: ticked rows are regressed on heating degree days
+  checkbox and **Dark colour** / **Light colour** pickers for its stacked bar
+  in the Forecast chart (the chart uses the one matching the Home Assistant
+  theme; defaults are Left AC `#38BDF8`/`#0284C7`, Right AC `#6366F1`/`#4F46E5`,
+  UniFi `#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706`, Dryer `#FB7185`/`#E11D48`):
+  ticked rows are regressed on heating degree days
   (`HDD = max(0, 15.5 °C − daily mean temperature)`) and projected with the
   OpenMeteo daily forecast from `weather.home`; unticked rows use their own
   recent usage mean, and a ticked row without a credible temperature response
@@ -273,7 +277,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.11
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.12
       type: module
 ```
 

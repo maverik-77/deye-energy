@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.11 — installation and upgrade
+## Deye Energy 0.8.3.12 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.11.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.12.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.11
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.12
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.11`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.12`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,25 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.11`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.12`.
+
+**0.8.3.12 behavior update — Forecast chart readability and theme-aware bar
+colours.** The Forecast chart now has a subtle right-hand °C axis (rounded 5 °C
+steps) and a compact inline legend for the stacked item colours and the
+temperature line; stacked bar segments carry a 1px chart-background border so
+every layer stays distinct, and the temperature line uses cream `#FEF3C7` in
+dark mode and deep slate `#334155` in light mode. The Today pill shows a thin
+progress bar for actual usage so far against the projected total, heatmap cell
+numbers are 10px tabular, and the heatmap caption reads `cell colour = hourly
+temperature · hover for exact °C`. Per-day pills below the heatmap show
+`9.7°C–12.3°C · avg 11°C` on the second row. Each Home item in Power Flow →
+Home now has **Dark colour** and **Light colour** pickers (Inverter
+Configuration → Power Flow → Home, "Additional data shown in the home node");
+the Forecast chart picks the colour matching the Home Assistant theme, with
+defaults Left AC `#38BDF8`/`#0284C7`, Right AC `#6366F1`/`#4F46E5`, UniFi
+`#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706` and Dryer `#FB7185`/`#E11D48`.
+Restart Home Assistant and hard-refresh the browser after upgrading so the new
+card resources load.
 
 **0.8.3.11 behavior update — compact heatmap labels and actual/forecast hover.**
 The Forecast card's 7×24 **Hourly kWh by day** Day column now shows weekday +

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 import logging
 import math
+import re
 import time
 from typing import Any, Callable
 import uuid
@@ -216,6 +217,7 @@ from .const import (
     DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE,
     DEFAULT_MAX_SELL_POWER,
     DEFAULT_WORK_MODE_SELECT,
+    POWER_FORECAST_DEVICE_COLORS,
     POWER_FORECAST_DEVICES,
     POWER_FORECAST_FIT_DAYS,
     POWER_FORECAST_LOOKBACK_DAYS,
@@ -421,6 +423,21 @@ def _power_forecast_slug(label: str) -> str:
     """Return a stable payload key for a Home item label."""
     raw = str(label or "").strip().lower().replace(" ", "_")
     return "".join(ch for ch in raw if ch.isalnum() or ch == "_")[:32]
+
+
+_FORECAST_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _power_forecast_colors(row: dict[str, Any], slug: str) -> tuple[str, str]:
+    """Return the dark/light bar colours configured for a Home row."""
+    defaults = POWER_FORECAST_DEVICE_COLORS.get(slug, {})
+    colors: list[str] = []
+    for key, mode in (("color_dark", "dark"), ("color_light", "light")):
+        value = str(row.get(key) or "").strip()
+        if not _FORECAST_HEX_COLOR.match(value):
+            value = str(defaults.get(mode) or "")
+        colors.append(value)
+    return colors[0], colors[1]
 
 
 @dataclass
@@ -4075,7 +4092,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.11", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.12", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5187,6 +5204,7 @@ class DeyeEnergyRuntime:
             usage_mode = str(row.get("usage_mode") or "24h").strip().lower()
             if usage_mode not in {"24h", "point"}:
                 usage_mode = "24h"
+            color_dark, color_light = _power_forecast_colors(row, base)
             items.append(
                 {
                     "key": key,
@@ -5194,6 +5212,8 @@ class DeyeEnergyRuntime:
                     "entity_id": entity_id,
                     "weather_dependent": bool(row.get("weather_dependent") is True),
                     "usage_mode": usage_mode,
+                    "color_dark": color_dark,
+                    "color_light": color_light,
                 }
             )
         return items
@@ -6048,6 +6068,8 @@ class DeyeEnergyRuntime:
                 "source_entity": entity_id,
                 "weather_dependent": weather_dependent,
                 "usage_mode": usage_mode,
+                "color_dark": str(item.get("color_dark") or ""),
+                "color_light": str(item.get("color_light") or ""),
                 "fit_window_days": len(window),
                 "rejected_days": len(rejected),
                 "rejected": rejected[:10],

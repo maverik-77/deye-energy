@@ -528,6 +528,32 @@ class EntityMapCatalogueTests(unittest.TestCase):
                 True,
             )
 
+    def test_power_flow_bar_colour_fields_round_trip(self):
+        payload = entity_map.validate_power_flow_payload({
+            "node_detail_layout": {
+                "home": [
+                    {"label": "Left AC", "entity": "sensor.left", "format": "num",
+                     "color_dark": "#38BDF8", "color_light": "#0284C7"},
+                ]
+            },
+            "node_details": {
+                "home": [
+                    {"label": "Left AC", "entity": "sensor.left", "format": "num",
+                     "color_dark": "#38BDF8", "color_light": "#0284C7"},
+                ]
+            },
+        })
+        self.assertEqual(payload["node_detail_layout"]["home"][0]["color_dark"], "#38BDF8")
+        self.assertEqual(payload["node_details"]["home"][0]["color_light"], "#0284C7")
+
+        for bad in (
+            {"node_detail_layout": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "color_dark": "38BDF8"}]}},
+            {"node_details": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "color_light": "red"}]}},
+            {"node_detail_layout": {"home": [{"label": "x", "entity": "sensor.x", "format": "num", "color_light": "#12345"}]}},
+        ):
+            with self.assertRaises(ValueError):
+                entity_map.validate_power_flow_payload(bad)
+
     def test_validate_graphs_payload_rejects_bad_entity(self):
         graphs = {
             "schema_version": 1,

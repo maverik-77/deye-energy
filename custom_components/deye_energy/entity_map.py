@@ -75,7 +75,8 @@ def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: se
     if not isinstance(row, dict):
         raise ValueError(f"power flow chip/detail row in {source} must be an object")
     allowed = {"label", "items"} if summary else {
-        "label", "entity", "format", "weather_dependent", "usage_mode"
+        "label", "entity", "format", "weather_dependent", "usage_mode",
+        "color_dark", "color_light",
     }
     unknown = set(row) - allowed
     if unknown:
@@ -90,6 +91,12 @@ def _validate_power_flow_row(row: Any, source: str, formats: set[str], kinds: se
             raise ValueError(f"power flow weather_dependent in {source} must be a boolean")
         if "usage_mode" in row and str(row.get("usage_mode")) not in {"24h", "point"}:
             raise ValueError(f"power flow usage_mode in {source} must be '24h' or 'point'")
+        for color_key in ("color_dark", "color_light"):
+            if color_key in row:
+                color = str(row.get(color_key) or "").strip()
+                if color and not _POWER_FLOW_COLOR.match(color):
+                    raise ValueError(f"invalid power flow {color_key} in {source}: {color!r}")
+                row[color_key] = color
         _validate_entity_id(row.get("entity"), source)
         return
     items = row.get("items", [])

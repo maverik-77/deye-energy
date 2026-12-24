@@ -1,4 +1,17 @@
-// Resource revision: v=0.8.3.11
+// Resource revision: v=0.8.3.12
+// Default theme-aware Forecast bar colours for the known Home items, keyed by
+// the forecast slug; editable per row in Power Flow -> Home.
+const POWER_FORECAST_DEVICE_COLORS = {
+  left_ac: { dark: "#38BDF8", light: "#0284C7" },
+  right_ac: { dark: "#6366F1", light: "#4F46E5" },
+  unifi: { dark: "#2DD4BF", light: "#0D9488" },
+  washing: { dark: "#FBBF24", light: "#D97706" },
+  washing_machine: { dark: "#FBBF24", light: "#D97706" },
+  washer: { dark: "#FBBF24", light: "#D97706" },
+  dryer: { dark: "#FB7185", light: "#E11D48" },
+};
+const POWER_FORECAST_DEFAULT_COLOR = { dark: "#5bc0ff", light: "#0284c7" };
+
 export class DeyeEnergyInverterConfigCard extends HTMLElement {
   constructor() {
     super();
@@ -757,6 +770,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     }).join(";");
   }
 
+  powerFlowDefaultColors(label) {
+    const slug = String(label || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+    return POWER_FORECAST_DEVICE_COLORS[slug] || POWER_FORECAST_DEFAULT_COLOR;
+  }
+
   renderPowerFlowDetailRows(group) {
     const draft = this.powerFlowDraft();
     const rows = Array.isArray(draft.node_detail_layout?.[group]) ? draft.node_detail_layout[group] : [];
@@ -764,7 +782,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     const builtinLabels = this.powerFlowBuiltinDetails()[group] || [];
     const entities = draft.entities || {};
     const weatherColumn = group === "home";
-    const columns = weatherColumn ? 7 : 5;
+    const columns = weatherColumn ? 9 : 5;
     const body = rows.map((row, index) => {
       const builtin = row && row.builtin;
       const label = builtin
@@ -786,6 +804,15 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
               <option value="point"${usageMode === "point" ? " selected" : ""}>Point in time</option>
             </select></td>`)
         : "";
+      const defaults = this.powerFlowDefaultColors(label);
+      const colorDark = String(row?.color_dark || defaults.dark);
+      const colorLight = String(row?.color_light || defaults.light);
+      const colorCells = weatherColumn
+        ? (builtin
+          ? `<td class="ic-muted">—</td><td class="ic-muted">—</td>`
+          : `<td><input type="color" value="${this.escapeHtml(colorDark)}" data-pf-detail="${this.escapeHtml(group)}:${index}:color_dark" aria-label="Dark mode bar colour ${index + 1}"></td>
+             <td><input type="color" value="${this.escapeHtml(colorLight)}" data-pf-detail="${this.escapeHtml(group)}:${index}:color_light" aria-label="Light mode bar colour ${index + 1}"></td>`)
+        : "";
       return `<tr>
         <td>${builtin
           ? `<span class="ic-muted">${this.escapeHtml(label)}</span>`
@@ -799,6 +826,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         <td><span class="ic-mono">${builtin && !entity ? "—" : this.escapeHtml(live.text)}</span></td>
         ${weatherCell}
         ${usageCell}
+        ${colorCells}
         <td class="pf-row-actions">
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:up" ${index === 0 ? "disabled" : ""} aria-label="Move row ${index + 1} up">↑</button>
           <button class="ic-btn ic-btn-secondary" data-pf-move-detail="${this.escapeHtml(group)}:${index}:down" ${index === rows.length - 1 ? "disabled" : ""} aria-label="Move row ${index + 1} down">↓</button>
@@ -807,12 +835,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       </tr>`;
     }).join("");
     const hint = weatherColumn
-      ? `<p class="ic-hint">Tick <strong>Weather dependent</strong> for items whose daily energy follows the outdoor temperature (for example air conditioners). Use <strong>Usage period</strong> to choose whether an item is spread across 24 hours or forecast only at the current hour. Unticked items use their own recent usage mean. The set of forecast items is exactly this Home list.</p>`
+      ? `<p class="ic-hint">Tick <strong>Weather dependent</strong> for items whose daily energy follows the outdoor temperature (for example air conditioners). Use <strong>Usage period</strong> to choose whether an item is spread across 24 hours or forecast only at the current hour. Choose <strong>Dark colour</strong> and <strong>Light colour</strong> for the item's bars in the Forecast card (matching the Home Assistant theme). Unticked items use their own recent usage mean. The set of forecast items is exactly this Home list.</p>`
       : "";
     return `<div class="pf-edit">
       <div class="pf-edit-title">Additional data shown in the ${this.escapeHtml(group)} node</div>
       ${hint}
-      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th>${weatherColumn ? "<th>Weather dependent</th><th>Usage period</th>" : ""}<th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="${columns}" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
+      <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Label</th><th>Entity ID</th><th>Format</th><th>Live value</th>${weatherColumn ? "<th>Weather dependent</th><th>Usage period</th><th>Dark colour</th><th>Light colour</th>" : ""}<th>Order</th></tr></thead><tbody>${body || `<tr><td colspan="${columns}" class="ic-muted">No rows are shown below the divider in this node.</td></tr>`}</tbody></table></div>
       <button class="ic-btn ic-btn-secondary" data-pf-add-detail="${this.escapeHtml(group)}">Add data row</button>
     </div>`;
   }
@@ -1146,6 +1174,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
             }
             if (row.usage_mode !== undefined) {
               detail.usage_mode = String(row.usage_mode) === "point" ? "point" : "24h";
+            }
+            for (const colorKey of ["color_dark", "color_light"]) {
+              if (row[colorKey] !== undefined) {
+                detail[colorKey] = String(row[colorKey]);
+              }
             }
             return detail;
           });
@@ -1606,8 +1639,9 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           .pf-group > .pf-edit + .pf-edit { margin-top: 16px; }
           .pf-edit select { min-width: 120px; }
           .pf-edit input[type="color"] { width: 48px; height: 36px; padding: 2px; }
-          .pf-group .pf-entity-input, .pf-edit .pf-detail-entity-input, .pf-edit input[data-pf-summary$=":entity"], .ic-table input.ic-input[data-gc-series$=":entity"] { min-width: 480px; width: 480px; max-width: 100%; }
-          .pf-edit .pf-detail-label-input { min-width: 240px; max-width: 100%; }
+          .pf-group .pf-entity-input, .pf-edit input[data-pf-summary$=":entity"], .ic-table input.ic-input[data-gc-series$=":entity"] { min-width: 480px; width: 480px; max-width: 100%; }
+          .pf-edit .pf-detail-entity-input { min-width: 340px; width: 340px; max-width: 100%; }
+          .pf-edit .pf-detail-label-input { min-width: 180px; max-width: 100%; }
           .pf-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
           .ic-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
           .ic-overlay-card { width: min(760px, 100%); max-height: min(85vh, 900px); overflow: auto; background: var(--card-background-color, #1c1c1c); color: var(--ic-text); border: 1px solid var(--ic-line); border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
@@ -1884,7 +1918,13 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       const group = el.dataset.pfAddDetail;
       const draft = this.powerFlowDraft();
       draft.node_detail_layout[group] = Array.isArray(draft.node_detail_layout[group]) ? draft.node_detail_layout[group] : [];
-      draft.node_detail_layout[group].push({ label: "New reading", entity: "", format: "num" });
+      const defaults = group === "home" ? this.powerFlowDefaultColors("New reading") : null;
+      draft.node_detail_layout[group].push({
+        label: "New reading",
+        entity: "",
+        format: "num",
+        ...(defaults ? { color_dark: defaults.dark, color_light: defaults.light } : {}),
+      });
       this._powerFlowDraftDirty = true;
       this._render();
     }));

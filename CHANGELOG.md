@@ -4,6 +4,41 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.12] - 2026-12-24
+
+### Changed
+- **Forecast chart readability.** The stacked bar chart gains a subtle
+  right-hand °C axis (rounded 5 °C steps, e.g. 0°C to 15°C) and a compact
+  inline legend above the chart naming the stacked item colours and the
+  temperature line. Stacked bar segments carry a 1px chart-background border
+  (`#06131c`) for crisp edges, and the temperature line is cream `#FEF3C7`
+  in dark mode and deep slate `#334155` in light mode.
+- **Theme-aware, editable Home item colours.** Each Home row in Power Flow →
+  Home ("Additional data shown in the home node") now has **Dark colour** and
+  **Light colour** pickers, persisted as `color_dark`/`color_light` through
+  `save_power_flow_display` and published on the forecast sensor's
+  `devices[]`. The chart picks the colour matching `hass.themes.darkMode`.
+  Defaults: Left AC `#38BDF8`/`#0284C7`, Right AC `#6366F1`/`#4F46E5`, UniFi
+  `#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706`, Dryer `#FB7185`/`#E11D48`.
+  The Entity ID input in that table is narrowed from 480px to 340px to fit
+  the two colour columns.
+- **Today progress bar, heatmap and pill polish.** The Today pill shows a thin
+  progress bar for actual usage so far against the projected total; heatmap
+  cell numbers move to a 10px semibold tabular font; the heatmap caption is
+  corrected to `cell colour = hourly temperature · hover for exact °C`; and
+  the per-day pills below the heatmap shorten to
+  `9.7°C–12.3°C · avg 11°C` with the second row reserved so all seven stay
+  the same height.
+- **Tests and docs:** New Forecast card tests cover the right-hand °C axis,
+  inline legend, segment borders, theme-aware temperature line and bar
+  colours; Inverter Configuration tests cover the Dark/Light colour pickers,
+  defaults and save round-trip; Python tests cover `color_dark`/`color_light`
+  validation, item resolution and payload propagation. Updated
+  `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.12** so
+  browsers fetch the updated card instead of the cached 0.8.3.11 module.
+
 ## [0.8.3.11] - 2026-12-24
 
 ### Changed

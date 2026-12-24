@@ -277,6 +277,59 @@ check(svg.includes("fc-value-actual"), "yesterday's total must use the actual st
 check(svg.includes(">Yest<"), "yesterday must be labelled as the actual column");
 check(svg.includes(">actual<"), "chart must label the actual temperature marker");
 check(svg.includes(">forecast<"), "chart must label the forecast temperature marker");
+check(
+  svg.includes('class="fc-axis-temp">0°C<') && svg.includes('class="fc-axis-temp">5°C<')
+    && svg.includes('class="fc-axis-temp">10°C<') && svg.includes('>°C</text>'),
+  "chart adds a rounded right-hand temperature axis with °C labels",
+);
+check(
+  svg.includes(`<line x1="${720 - 46}" y1="24" x2="${720 - 46}" y2="248" stroke="#334155" stroke-opacity="0.24"`),
+  "right-hand temperature axis draws a subtle vertical spine in the light-mode temperature colour",
+);
+check(
+  svg.includes('class="fc-inline-legend"')
+    && ["Left AC", "Right &lt;AC&gt; &amp; &quot;co&quot;", "UniFi", "Washing machine", "Dryer", "Temperature"]
+      .every((label) => svg.includes(`>${label}</span>`)),
+  "chart includes a compact inline legend for device colours and the temperature line",
+);
+check(svg.includes('class="fc-leg-line"'), "inline legend shows a cream swatch for the temperature line");
+check(
+  (svg.match(/stroke="#06131c" stroke-width="1"\/>/g) || []).length >= 30,
+  "bar segments carry a 1px chart-background stroke for crisp edges",
+);
+check(
+  svg.includes('stroke="#334155" stroke-width="1.3"') && svg.includes('style="--fc-temp:#334155"'),
+  "without a dark-mode theme the temperature line uses deep slate",
+);
+
+// --- Theme-aware device bar colours --------------------------------------
+card._hass.themes = { darkMode: true };
+const darkColors = card._colors([
+  { key: "left_ac", color_dark: "#111111", color_light: "#222222" },
+  { key: "right_ac" },
+  { key: "unifi" },
+  { key: "washer" },
+  { key: "dryer" },
+]);
+check(darkColors.left_ac === "#111111", "dark mode uses the configured color_dark");
+check(darkColors.right_ac === "#6366F1", "dark mode falls back to the known-device default");
+check(darkColors.unifi === "#2DD4BF", "dark mode falls back to the UniFi default");
+check(darkColors.washer === "#FBBF24" && darkColors.dryer === "#FB7185", "dark mode falls back to washing/dryer defaults");
+card._hass.themes = { darkMode: false };
+const lightColors = card._colors([
+  { key: "left_ac", color_dark: "#111111", color_light: "#222222" },
+  { key: "right_ac" },
+  { key: "unifi" },
+  { key: "washing_machine" },
+  { key: "dryer", color_dark: "not-a-colour", color_light: "#abcdef" },
+]);
+check(lightColors.left_ac === "#222222", "light mode uses the configured color_light");
+check(lightColors.right_ac === "#4F46E5", "light mode falls back to the known-device default");
+check(lightColors.unifi === "#0D9488", "light mode falls back to the UniFi default");
+check(lightColors.washing_machine === "#D97706", "light mode falls back to the washing-machine default");
+check(lightColors.dryer === "#abcdef", "light mode ignores an invalid dark colour");
+check(card._colors([{ key: "unknown" }]).unknown === "#5bc0ff", "unknown devices keep the palette fallback");
+delete card._hass.themes;
 const model = card._chartModel;
 check(model && model.rows.length === 8, "chart model must add yesterday to the seven forecast days");
 const yesterdayRow = model.rows[0];
@@ -366,10 +419,14 @@ check(
   "per-day pill shows the forecast kWh value to the right without a label",
 );
 check(
-  legend.includes('<div class="fc-day-temp">Temp (4.2°C - 4.2°C) mean 4°C</div>'),
-  "per-day pill shows the temperature range and rounded mean on the second row",
+  legend.includes('<div class="fc-day-temp">4.2°C–4.2°C · avg 4°C</div>'),
+  "per-day pill shows the compact temperature range and rounded mean on the second row",
 );
-check(legend.includes("Temp (5.8°C - 5.8°C) mean 6°C"), "per-day pill second row uses each day's temperature range and mean");
+check(legend.includes("5.8°C–5.8°C · avg 6°C"), "per-day pill second row uses each day's temperature range and mean");
+check(
+  (legend.match(/class="fc-day-temp"/g) || []).length === 7,
+  "every per-day pill reserves the second row so all seven stay the same height",
+);
 card._hass.states["sensor.deye_energy_dashboard_state"] = {
   entity_id: "sensor.deye_energy_dashboard_state",
   state: "ok",
@@ -389,8 +446,8 @@ const examplePill = card._legend({
 });
 check(
   examplePill.includes('<div class="fc-pill-label">THU 24th</div><div class="fc-day-kwh">17.45<span class="fc-day-kwh-unit">kWh</span></div>')
-    && examplePill.includes('<div class="fc-day-temp">Temp (9.9°C - 12.4°C) mean 11°C</div>'),
-  "per-day pill renders 'THU 24th   17.45kWh' and 'Temp (9.9°C - 12.4°C) mean 11°C'",
+    && examplePill.includes('<div class="fc-day-temp">9.9°C–12.4°C · avg 11°C</div>'),
+  "per-day pill renders 'THU 24th   17.45kWh' and '9.9°C–12.4°C · avg 11°C'",
 );
 
 // --- Yesterday versus forecast --------------------------------------------
@@ -490,6 +547,11 @@ check(
 card._lastSig = "";
 card._render();
 const html = card.innerHTML;
+check(
+  html.includes(".fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }"),
+  "heatmap cell numbers use a 10px semibold tabular font",
+);
+check(html.includes('class="fc-inline-legend"'), "render includes the compact chart legend");
 check(html.includes('data-status="ok"'), "render must expose the status");
 check(html.includes("Today"), "render must show the today pill");
 check(html.includes("Yesterday"), "render must show the yesterday actual pill");
@@ -530,6 +592,11 @@ const heatPayload = {
   ],
 };
 const heatHtml = card._heatmap(heatPayload);
+check(
+  heatHtml.includes("cell colour = hourly temperature · hover for exact °C")
+    && !heatHtml.includes("hover for kWh"),
+  "heatmap footnote describes temperature colours and exact °C on hover",
+);
 check(
   heatHtml.includes('<div class="fc-heat-cell fc-heat-total-head">Total</div>'),
   "heatmap header must include a Total column",
@@ -734,6 +801,11 @@ check(card.innerHTML.includes('class="fc-heat fc-heat-light"'), "render uses lig
 card._hass.themes = { darkMode: true };
 card._render();
 check(card.innerHTML.includes('class="fc-heat fc-heat-dark"'), "toggling HA darkMode rerenders the heatmap in dark theme");
+const darkChart = card._chart(payload);
+check(
+  darkChart.includes('stroke="#FEF3C7" stroke-width="1.3"') && darkChart.includes('style="--fc-temp:#FEF3C7"'),
+  "dark mode draws the temperature line in cream",
+);
 delete card._hass.themes;
 
 // --- Elapsed-hour hover: actual + forecast values and prediction tone ------
@@ -832,6 +904,23 @@ check(todayPill.includes("3.90") && todayPill.includes("so far"), "today pill sh
 check(todayPill.includes("8.15 kWh remaining"), "today pill shows remaining forecast");
 check(todayPill.includes("12.05 kWh projected"), "today pill shows projected blended total");
 check(todayPill.includes("View actual + remaining detail"), "today pill offers detail overlay");
+check(
+  todayPill.includes('class="fc-today-progress"')
+    && todayPill.includes('class="fc-today-progress-fill" style="width:32.4%"')
+    && todayPill.includes('aria-valuetext="3.90 kWh of 12.05 kWh projected"'),
+  "today pill shows a proportional progress bar for actual vs projected usage",
+);
+const exampleTodayPill = card._todayPill({
+  today_detail: {
+    actual_so_far: { total: 7.89 },
+    forecast_remaining: { total: 10.12 },
+    blended: { total: 18.01 },
+  },
+});
+check(
+  exampleTodayPill.includes('class="fc-today-progress-fill" style="width:43.8%"'),
+  "today progress bar renders 7.89 kWh so far out of 18.01 kWh projected as 43.8%",
+);
 
 const todayModal = card._todayModal(todayDetailPayload);
 check(todayModal.includes("Today: actual so far + forecast for remaining day"), "today overlay title");

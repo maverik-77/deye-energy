@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.11` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.12` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -50,7 +50,7 @@ Backend totals 20,983 lines of Python (27 modules).
 | `__init__.py` | 753 | Integration setup, config-entry/runtime wiring, config migrations. |
 | `inverter_provider.py` | 599 | Provider-specific behavior. |
 | `sensor.py` | 361 | Forecast/schedule/status sensors exposing runtime payloads. |
-| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.11"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
+| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.12"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
 | `performance.py` | 322 | Performance helpers. |
 | `config_backup.py` | 312 | Config backup/restore via HA storage helpers. |
 | `const.py` | 283 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |

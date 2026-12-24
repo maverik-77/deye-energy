@@ -1,5 +1,18 @@
-// Resource revision: v=0.8.3.11
+// Resource revision: v=0.8.3.12
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
+const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+// Default theme-aware bar colours for the known Home items; overridden by the
+// per-item Dark colour / Light colour chosen in Power Flow -> Home.
+const FORECAST_DEVICE_COLORS = {
+  left_ac: { dark: "#38BDF8", light: "#0284C7" },
+  right_ac: { dark: "#6366F1", light: "#4F46E5" },
+  unifi: { dark: "#2DD4BF", light: "#0D9488" },
+  washing: { dark: "#FBBF24", light: "#D97706" },
+  washing_machine: { dark: "#FBBF24", light: "#D97706" },
+  washer: { dark: "#FBBF24", light: "#D97706" },
+  dryer: { dark: "#FB7185", light: "#E11D48" },
+};
 
 // Hourly temperature colours, indexed by (rounded °C + 20), covering -20..40 °C.
 const FORECAST_HEAT_TEMP_PALETTE = [
@@ -109,12 +122,25 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   }
 
   _colors(devices) {
+    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    const mode = dark ? "dark" : "light";
+    const field = dark ? "color_dark" : "color_light";
     const colors = {};
     devices.forEach((device, index) => {
-      colors[String(device && device.key ? device.key : index)] =
-        FORECAST_PALETTE[index % FORECAST_PALETTE.length];
+      const key = String(device && device.key ? device.key : index);
+      const configured = String((device && device[field]) || "").trim();
+      const fallback = (FORECAST_DEVICE_COLORS[key] && FORECAST_DEVICE_COLORS[key][mode]) || "";
+      colors[key] = FORECAST_HEX_COLOR.test(configured)
+        ? configured
+        : FORECAST_HEX_COLOR.test(fallback)
+        ? fallback
+        : FORECAST_PALETTE[index % FORECAST_PALETTE.length];
     });
     return colors;
+  }
+
+  _isDarkMode() {
+    return !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
   }
 
   _esc(value) {
@@ -159,11 +185,16 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const actualText = Number.isFinite(actualNum) ? `${this._fixed(actualNum, 2)} kWh` : "–";
     const remainingText = Number.isFinite(remNum) ? `${this._fixed(remNum, 2)} kWh remaining` : "remaining forecast unavailable";
     const projectedText = Number.isFinite(projectedNum) ? `${this._fixed(projectedNum, 2)} kWh projected` : "projection unavailable";
+    const pct = Number.isFinite(actualNum) && Number.isFinite(projectedNum) && projectedNum > 0
+      ? Math.max(0, Math.min(100, (actualNum / projectedNum) * 100))
+      : null;
+    const progress = pct === null ? "" : `
+        <div class="fc-today-progress" role="progressbar" aria-label="Today's usage progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}" aria-valuetext="${this._esc(`${this._fixed(actualNum, 2)} kWh of ${this._fixed(projectedNum, 2)} kWh projected`)}"><div class="fc-today-progress-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
     const hint = `<div class="fc-pill-hint">View actual + remaining detail →</div>`;
     return `
       <div class="fc-pill fc-pill-today fc-pill-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="fc-today-modal">
         <div class="fc-pill-label">Today</div>
-        <div class="fc-pill-value">${this._esc(actualText)}<span class="fc-pill-unit">${Number.isFinite(actualNum) ? " so far" : ""}</span></div>
+        <div class="fc-pill-value">${this._esc(actualText)}<span class="fc-pill-unit">${Number.isFinite(actualNum) ? " so far" : ""}</span></div>${progress}
         <div class="fc-pill-note">+ ${this._esc(remainingText)}</div>
         <div class="fc-pill-note">${this._esc(projectedText)}</div>
         ${hint}
@@ -729,11 +760,15 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       .flatMap((row) => [row.tempForecast, row.tempActual, ...row.hourlyTemps])
       .filter((value) => value !== null);
     const minT = temps.length ? Math.min(...temps) : 0;
-    const maxT = temps.length ? Math.max(...temps) : 1;
-    const spanT = Math.max(1, maxT - minT);
-    const loT = minT - spanT * 0.2;
-    const hiT = maxT + spanT * 0.2;
+    const maxT = temps.length ? Math.max(...temps) : 15;
+    // Rounded right-hand temperature axis (e.g. 0°C to 15°C in 5°C steps) so
+    // the temperature curve can be read against a real scale.
+    const loT = Math.floor((minT - 0.5) / 5) * 5;
+    const hiT = Math.max(loT + 5, Math.ceil((maxT + 0.5) / 5) * 5);
     const yTemp = (value) => padT + plotH * (1 - (Number(value) - loT) / (hiT - loT));
+    // Temperature line: cream in dark mode, deep slate in light mode, so it
+    // crosses the bars cleanly without clashing with any segment colour.
+    const tempColor = this._isDarkMode() ? "#FEF3C7" : "#334155";
 
     let defs = "";
     devices.forEach((device, index) => {
@@ -764,9 +799,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const color = this._esc(colors[key] || "#5bc0ff");
         const opacity = row.actual ? ' fill-opacity="0.42"' : "";
         // Flush segments with a tiny top inset give a clean separator instead of
-        // independently rounded "pill" slices.
+        // independently rounded "pill" slices. The 1px chart-background stroke
+        // keeps every stacked layer distinct even where colours sit close.
         const segInset = barHeight > 1.2 ? 0.6 : 0;
-        segments += `<rect x="${x.toFixed(2)}" y="${(cursor + segInset).toFixed(2)}" width="${barW.toFixed(2)}" height="${Math.max(0, barHeight - segInset).toFixed(2)}" fill="${color}"${opacity}/>`;
+        segments += `<rect x="${x.toFixed(2)}" y="${(cursor + segInset).toFixed(2)}" width="${barW.toFixed(2)}" height="${Math.max(0, barHeight - segInset).toFixed(2)}" fill="${color}"${opacity} stroke="#06131c" stroke-width="1"/>`;
       });
       const pulse = isToday ? ` class="fc-bar-today"` : "";
       bars += `<g clip-path="url(#${clipId})"${pulse}>${segments}<rect x="${x.toFixed(2)}" y="${barTop.toFixed(2)}" width="${barW.toFixed(2)}" height="2" fill="#ffffff" fill-opacity="0.08"/></g>`;
@@ -780,9 +816,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
     let tempMarkup = "";
     if (temps.length) {
-      // Hourly forecast temperatures (amber): one polyline per day, drawn
-      // across that day's bar slot so the OpenMeteo hourly curve is visible.
-      // Gaps such as today's already-elapsed hours split the line instead of
+      // Hourly forecast temperatures: one polyline per day, drawn across
+      // that day's bar slot so the OpenMeteo hourly curve is visible. Gaps
+      // such as today's already-elapsed hours split the line instead of
       // inventing a value. Older payloads keep the daily-mean line.
       if (hasHourlyTemps) {
         rows.forEach((row, index) => {
@@ -790,7 +826,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           let points = [];
           const flushHourly = () => {
             if (points.length > 1) {
-              tempMarkup += `<polyline points="${points.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>`;
+              tempMarkup += `<polyline points="${points.join(" ")}" fill="none" stroke="${tempColor}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>`;
             }
             points = [];
           };
@@ -809,7 +845,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         let segment = [];
         const flush = () => {
           if (segment.length > 1) {
-            tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+            tempMarkup += `<polyline points="${segment.join(" ")}" fill="none" stroke="${tempColor}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
           }
           segment = [];
         };
@@ -830,8 +866,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         if (row.tempForecast === null) return;
         const cx = padL + slot * index + slot / 2;
         const cy = yTemp(row.tempForecast);
-        const fill = row.actual ? "#06131c" : "#ffd9a0";
-        const stroke = row.actual ? "#ffd9a0" : "#06131c";
+        const fill = row.actual ? "#06131c" : tempColor;
+        const stroke = row.actual ? tempColor : "#06131c";
         const sw = row.actual ? 1.6 : 1.2;
         tempMarkup += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="3.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
       });
@@ -851,13 +887,18 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         tempMarkup += `<line x1="${padL}" y1="${padT - 8}" x2="${padL + 14}" y2="${padT - 8}" stroke="#8fd0ff" stroke-width="1.4"/>`;
         tempMarkup += `<circle cx="${(padL + 7).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#8fd0ff"/>`;
         tempMarkup += `<text x="${padL + 18}" y="${padT - 4}" fill="#8fd0ff" font-size="9">actual</text>`;
-        tempMarkup += `<line x1="${padL + 58}" y1="${padT - 8}" x2="${padL + 72}" y2="${padT - 8}" stroke="#ffd9a0" stroke-width="1.4"/>`;
-        tempMarkup += `<circle cx="${(padL + 65).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#06131c" stroke="#ffd9a0" stroke-width="1.2"/>`;
-        tempMarkup += `<text x="${padL + 76}" y="${padT - 4}" fill="#ffd9a0" font-size="9">forecast</text>`;
+        tempMarkup += `<line x1="${padL + 58}" y1="${padT - 8}" x2="${padL + 72}" y2="${padT - 8}" stroke="${tempColor}" stroke-width="1.4"/>`;
+        tempMarkup += `<circle cx="${(padL + 65).toFixed(2)}" cy="${padT - 8}" r="2.8" fill="#06131c" stroke="${tempColor}" stroke-width="1.2"/>`;
+        tempMarkup += `<text x="${padL + 76}" y="${padT - 4}" fill="${tempColor}" font-size="9">forecast</text>`;
       }
 
-      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(maxT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="8">${maxT.toFixed(1)}°</text>`;
-      tempMarkup += `<text x="${width - padR + 8}" y="${(yTemp(minT) + 4).toFixed(2)}" fill="#ffd9a0" font-size="8">${minT.toFixed(1)}°</text>`;
+      tempMarkup += `<line x1="${width - padR}" y1="${padT}" x2="${width - padR}" y2="${baseY}" stroke="${tempColor}" stroke-opacity="0.24" stroke-width="1"/>`;
+      for (let t = loT; t <= hiT; t += 5) {
+        const y = yTemp(t);
+        tempMarkup += `<line x1="${width - padR}" y1="${y.toFixed(2)}" x2="${width - padR + 4}" y2="${y.toFixed(2)}" stroke="${tempColor}" stroke-opacity="0.4" stroke-width="1"/>`;
+        tempMarkup += `<text x="${width - padR + 8}" y="${(y + 3).toFixed(2)}" fill="${tempColor}" fill-opacity="0.75" font-size="8" class="fc-axis-temp">${t}°C</text>`;
+      }
+      tempMarkup += `<text x="${width - padR + 8}" y="${padT - 10}" fill="${tempColor}" fill-opacity="0.7" font-size="8">°C</text>`;
     }
 
     this._chartModel = {
@@ -892,8 +933,19 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       })),
     };
 
+    const inlineLegend = [
+      ...devices.map((device) => {
+        const key = String(device && device.key ? device.key : "");
+        const label = String((device && device.label) || key);
+        const color = this._esc(colors[key] || "#5bc0ff");
+        return `<span class="fc-leg-item"><i style="background:${color}"></i>${this._esc(label)}</span>`;
+      }),
+      `<span class="fc-leg-item"><i class="fc-leg-line"></i>Temperature</span>`,
+    ].join("");
+
     return `
-      <div class="fc-chartbox">
+      <div class="fc-inline-legend" style="--fc-temp:${tempColor}" aria-label="Chart legend">${inlineLegend}</div>
+      <div class="fc-chartbox" style="--fc-temp:${tempColor}">
         <svg class="fc-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Power forecast for the next seven days with yesterday's recorded actual usage, the hourly forecast temperature curve and daily mean temperature markers" style="pointer-events:auto">
           <defs>${barDefs}</defs>
           ${grid}
@@ -1320,7 +1372,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         </div>
         <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div></div>
         <div class="fc-tip" aria-hidden="true" style="display:none"></div>
-        <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · cell colour = hourly temperature, hover for kWh · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
+        <div class="fc-heat-foot">Next 7 days · 00:00–23:00 · cell colour = hourly temperature · hover for exact °C · peak ${this._fixed(maxKwh, 2)} kWh/h</div>
       </div>`;
   }
 
@@ -1346,13 +1398,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const high = hourlyNums.length ? Math.max(...hourlyNums) : (Number.isFinite(mean) ? mean : NaN);
       const usageText = Number.isFinite(usage) ? this._fixed(usage, 2) : "—";
       const tempText = [
-        Number.isFinite(low) && Number.isFinite(high) ? `Temp (${fmtTemp(low)} - ${fmtTemp(high)})` : "",
-        Number.isFinite(mean) ? `mean ${Math.round(mean)}°C` : "",
-      ].filter(Boolean).join(" ");
+        Number.isFinite(low) && Number.isFinite(high) ? `${fmtTemp(low)}–${fmtTemp(high)}` : "",
+        Number.isFinite(mean) ? `avg ${Math.round(mean)}°C` : "",
+      ].filter(Boolean).join(" · ");
       return `
       <div class="fc-pill fc-day-pill" title="${this._esc(date)}">
         <div class="fc-day-head"><div class="fc-pill-label">${this._esc(label)}</div><div class="fc-day-kwh">${this._esc(usageText)}<span class="fc-day-kwh-unit">kWh</span></div></div>
-        ${tempText ? `<div class="fc-day-temp">${this._esc(tempText)}</div>` : ""}
+        <div class="fc-day-temp">${this._esc(tempText)}</div>
       </div>`;
     }).join("");
   }
@@ -1433,7 +1485,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-delta-low { color: #8fd0ff; }
           .fc-delta-ok { color: #9fe3a8; }
           .fc-pill-hint { margin-top: 5px; font-size: 10px; color: #9fe3a8; }
+          .fc-today-progress { height: 4px; border-radius: 999px; background: rgba(158,184,200,.2); margin-top: 7px; overflow: hidden; }
+          .fc-today-progress-fill { height: 100%; border-radius: 999px; background: #7ee22d; box-shadow: 0 0 6px rgba(126,226,45,.45); }
           .fc-chart { margin-top: 14px; }
+          .fc-inline-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 6px; font-size: 10px; color: #9eb8c8; }
+          .fc-leg-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+          .fc-leg-item i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+          .fc-leg-line { width: 12px; height: 2px; border-radius: 0; background: var(--fc-temp, #FEF3C7); }
           .fc-chartbox { position: relative; }
           .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; pointer-events: auto; background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); }
 
@@ -1445,17 +1503,17 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-light .fc-heat-scale, .fc-heat-light .fc-heat-empty, .fc-heat-light .fc-heat-foot { color: #475569; }
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding: 1px 1px 2px 3px; }
-          .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 640px; }
-          .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; font-variant-numeric: tabular-nums; color: #eef7ff; }
-          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { font-size: 9px; font-weight: 700; border-bottom: 2px solid #94A3B8; background: #F1F5F9; color: #0F172A; }
+          .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(20px, 1fr)); gap: 2px; min-width: 680px; }
+          .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: #eef7ff; }
+          .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { font-size: 10px; font-weight: 700; border-bottom: 2px solid #94A3B8; background: #F1F5F9; color: #0F172A; }
           .fc-heat-dark .fc-heat-corner, .fc-heat-dark .fc-heat-hour, .fc-heat-dark .fc-heat-total-head { background: #0B1220; color: #F8FAFC; border-bottom-color: #334155; }
           .fc-heat-corner { position: sticky; left: 0; z-index: 3; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12); }
           .fc-heat-total-head { position: sticky; left: 58px; z-index: 3; }
-          .fc-heat-day { justify-content: flex-start; font-weight: 700; font-size: 9px; white-space: nowrap; background: #F8FAFC; color: #1E293B; border: 1.5px solid #CBD5E1; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12); position: sticky; left: 0; z-index: 2; }
+          .fc-heat-day { justify-content: flex-start; font-weight: 700; font-size: 10px; white-space: nowrap; background: #F8FAFC; color: #1E293B; border: 1.5px solid #CBD5E1; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.12); position: sticky; left: 0; z-index: 2; }
           .fc-heat-total { background: #F8FAFC; border: 1.5px solid #CBD5E1; color: #1E293B; font-size: 10px; font-weight: 700; position: sticky; left: 58px; z-index: 2; }
           .fc-heat-dark .fc-heat-day, .fc-heat-dark .fc-heat-total { background: #111827; color: #E2E8F0; border-color: #334155; }
           .fc-heat-today { outline: 1px solid rgba(126,226,45,.5); }
-          .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); }
+          .fc-heat-kwh { border: 1px solid rgba(118,166,190,.08); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
           .fc-heat-past { font-weight: 700; }
           .fc-heat-empty, .fc-heat-foot { margin-top: 6px; font-size: 10px; color: #6f8798; }
 
@@ -1468,8 +1526,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           @keyframes fc-bar-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
           .fc-cursor-col { fill: rgba(158,184,200,.07); }
           .fc-cursor-line { stroke: rgba(158,184,200,.5); stroke-width: 1; stroke-dasharray: 3 3; }
-          .fc-cursor-dot { fill: #ffd9a0; stroke: #06131c; stroke-width: 1.4; }
-          .fc-cursor-temp { fill: #ffd9a0; font-size: 10px; font-weight: 600; }
+          .fc-cursor-dot { fill: var(--fc-temp, #FEF3C7); stroke: #06131c; stroke-width: 1.4; }
+          .fc-cursor-temp { fill: var(--fc-temp, #FEF3C7); font-size: 10px; font-weight: 600; }
           .fc-tip { position: absolute; z-index: 3; pointer-events: none; display: none; min-width: 168px; max-width: 260px; padding: 8px 10px; border-radius: 10px; background: rgba(4,14,22,.96); border: 1px solid rgba(118,166,190,.42); box-shadow: 0 10px 24px rgba(0,0,0,.45); }
           .fc-tip-head { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; font-weight: 600; color: #9eb8c8; margin-bottom: 6px; }
           .fc-tip-date { color: #6f8798; font-weight: 500; margin-left: 6px; }
@@ -1518,7 +1576,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-day-head .fc-pill-label { margin: 0; }
           .fc-day-kwh { font-size: 16px; font-weight: 700; color: #eef7ff; font-variant-numeric: tabular-nums; white-space: nowrap; }
           .fc-day-kwh-unit { font-size: 11px; font-weight: 500; color: #9eb8c8; margin-left: 1px; }
-          .fc-day-temp { margin-top: 5px; font-size: 10px; color: #9eb8c8; }
+          .fc-day-temp { margin-top: 5px; min-height: 13px; font-size: 10px; color: #9eb8c8; white-space: nowrap; }
           .fc-waiting { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           @media (max-width: 520px) {

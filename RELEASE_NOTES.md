@@ -1,50 +1,61 @@
-# Deye Energy 0.8.3.11
+# Deye Energy 0.8.3.12
 
 Release date: 2026-12-24
-Card resource revision: `v=0.8.3.11`
+Card resource revision: `v=0.8.3.12`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Compacts the Forecast card's **Hourly kWh by day** labels and per-day summary
-pills, and expands elapsed-hour hover overlays to show actual and forecast kWh
-and temperature side by side with light/dark under- and over-prediction
-colouring. The resource revision is swept to 0.8.3.11 so browsers reload the
-updated module.
+Forecast chart readability improvements and theme-aware, editable Home item
+bar colours. The stacked chart gains a right-hand °C axis and an inline
+legend, crisp 1px segment borders and a cream/slate temperature line; the
+Today pill gains a progress bar; heatmap cells and per-day pills are tidier.
+Each Power Flow Home item can now be given a Dark colour and a Light colour,
+and the chart picks the one matching the Home Assistant theme. The resource
+revision is swept to 0.8.3.12 so browsers reload the updated module.
 
 ## Changed
 
-- **Compact Day column.** The heatmap's Day column shows weekday + ordinal day
-  (e.g. `Thu 24th`) without month or year, using the correct `st`/`nd`/`rd`/`th`
-  suffix. The full date (`Thu 24/12/2026`) stays in the cell's native tooltip,
-  and hour-hover tooltips use the compact day label.
-- **Compact per-day pills.** The 7 pills below the heatmap now show an uppercase
-  weekday and ordinal day on the left with the forecast total right-aligned and
-  unlabelled on the first row, e.g. `THU 24th   17.45kWh`, and a second row
-  `Temp (9.9°C - 12.4°C) mean 11°C` with the low/high hourly temperature range
-  and rounded mean. The previous Usage/Mean/Low/High metric grid is removed.
-- **Elapsed-hour actual + forecast overlay.** Hour cells carry both actual and
-  forecast kWh/temperature. When both are available, hovering an elapsed hour
-  shows `Actual/ Forecast` with `1.2kWh/2.2kWh` and `Actual/ Forecast temp`
-  with `8.0°C/8.7°C`.
-  - Under-predicted (forecast lower than actual): light `#CCFBF1` background /
-    `#115E59` text; dark `#134E4A` background / `#99F6E4` text.
-  - Over-predicted (forecast higher than actual): light `#EDE9FE` background /
-    `#5B21B6` text; dark `#4C1D95` background / `#DDD6FE` text.
-  - Matching actual/forecast values and forecast-only hours keep the default
-    overlay styling. Light/dark follows `hass.themes.darkMode`.
-- **Tests and docs:** New Forecast card tests cover ordinal suffixes, compact
-  pill formatting, actual/forecast overlay rows and all four tone combinations;
-  `FUNCTIONALITY.md`, `README.md`, `INSTALL.md`, `AGENTS.md`,
-  `docs/ARCHITECTURE.md` and `CHANGELOG.md` are updated.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.11**.
+- **Right-hand temperature axis and inline legend.** The chart now draws a
+  subtle °C axis on the right (rounded 5 °C steps, e.g. 0°C to 15°C) with a
+  faint spine and ticks, and a compact inline legend above the chart naming
+  each stacked item's colour plus the temperature line.
+- **Crisp segment edges.** Stacked bar segments carry a 1px chart-background
+  border (`#06131c`), so every layer stays distinct.
+- **Temperature line colours.** Cream `#FEF3C7` in dark mode and deep slate
+  `#334155` in light mode, for the polylines, markers, right-hand axis,
+  legend and hover cursor — it crosses the bars cleanly without clashing
+  with any segment.
+- **Theme-aware, editable item colours.** Inverter Configuration → Power Flow
+  → Home ("Additional data shown in the home node") now has **Dark colour**
+  and **Light colour** pickers per row, saved as `color_dark`/`color_light`
+  through `save_power_flow_display` and published on the forecast sensor's
+  `devices[]`. The chart picks the colour matching `hass.themes.darkMode`.
+  Defaults: Left AC `#38BDF8`/`#0284C7`, Right AC `#6366F1`/`#4F46E5`,
+  UniFi `#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706`, Dryer
+  `#FB7185`/`#E11D48`. The Entity ID input in that table is narrowed from
+  480px to 340px to fit the two colour columns.
+- **Today progress bar.** A thin bar under the actual-so-far value shows the
+  share of the projected total used so far (e.g. 7.89 kWh of 18.01 kWh =
+  43.8%), with accessible progressbar values.
+- **Heatmap and pill polish.** Heatmap cell numbers use a 10px semibold
+  tabular font; the caption is corrected to `cell colour = hourly
+  temperature · hover for exact °C` (kWh is already printed in each cell);
+  per-day pills shorten to `9.7°C–12.3°C · avg 11°C` and reserve the second
+  row so all seven stay the same height.
+- **Tests and docs:** Forecast card, Inverter Configuration, entity-map and
+  power-forecast tests cover the axis, legend, borders, temperature line,
+  colour pickers and payload propagation. `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` and `CHANGELOG.md` are
+  updated.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.12**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after installing/syncing this version so the new
-  resource revision is registered.
-- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new Lovelace
-  resource (`?v=0.8.3.11`).
+  resource revision and the `color_dark`/`color_light` handling are loaded.
+- **Hard-refresh the browser** (clear cache / Ctrl+F5) to load the new
+  Lovelace resource (`?v=0.8.3.12`).
 
 ## Notes
 

@@ -811,6 +811,38 @@ def test_power_forecast_items_read_usage_mode():
     assert all("usage_mode" in item for item in items)
 
 
+def test_power_forecast_items_read_bar_colours():
+    runtime = _runtime_with_weather()
+    display = {
+        "node_detail_layout": {
+            "home": [
+                {"label": "Left AC", "entity": "sensor.left", "color_dark": "#111111", "color_light": "#222222"},
+                {"label": "Right AC", "entity": "sensor.right"},
+                {"label": "Dryer", "entity": "sensor.dryer", "color_dark": "not-a-colour"},
+                {"label": "Kettle", "entity": "sensor.kettle"},
+            ]
+        }
+    }
+    with mock.patch.object(entity_map, "power_flow_display", return_value=display):
+        items = runtime.power_forecast_items()
+    assert (items[0]["color_dark"], items[0]["color_light"]) == ("#111111", "#222222")
+    assert (items[1]["color_dark"], items[1]["color_light"]) == ("#6366F1", "#4F46E5")
+    assert (items[2]["color_dark"], items[2]["color_light"]) == ("#FB7185", "#E11D48")
+    assert items[3]["color_dark"] == "" and items[3]["color_light"] == ""
+
+
+def test_build_power_forecast_carries_bar_colours():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = [{
+        "key": "left_ac", "label": "Left AC", "entity_id": "sensor.left_power",
+        "weather_dependent": False, "color_dark": "#38BDF8", "color_light": "#0284C7",
+    }]
+    payload = runtime.build_power_forecast(items, {"left_ac": _daily_samples()}, [(fake_today, 8.0, "sunny")])
+    assert payload["devices"][0]["color_dark"] == "#38BDF8"
+    assert payload["devices"][0]["color_light"] == "#0284C7"
+
+
 def test_power_forecast_items_deduplicate_slug_collisions():
     runtime = _runtime_with_weather()
     display = {

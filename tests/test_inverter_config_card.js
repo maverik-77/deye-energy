@@ -467,7 +467,8 @@ function testPowerFlowTabRendersGroupsAndControls() {
   assert.match(html, /data-pf-remove-detail="pv:0"/);
   assert.match(html, /class="pf-entity-input"/);
   assert.ok(CARD.includes(`.ic-field input, .ic-select, .ic-input, .pf-group .pf-entity-input, .pf-edit input[type="text"] { background:`));
-  assert.ok(CARD.includes(`.pf-group .pf-entity-input, .pf-edit .pf-detail-entity-input, .pf-edit input[data-pf-summary$=":entity"], .ic-table input.ic-input[data-gc-series$=":entity"] { min-width: 480px; width: 480px;`));
+  assert.ok(CARD.includes(`.pf-group .pf-entity-input, .pf-edit input[data-pf-summary$=":entity"], .ic-table input.ic-input[data-gc-series$=":entity"] { min-width: 480px; width: 480px;`));
+  assert.ok(CARD.includes(`.pf-edit .pf-detail-entity-input { min-width: 340px; width: 340px; max-width: 100%; }`));
   assert.doesNotMatch(html, /Top chips — main row/);
   assert.doesNotMatch(html, /data-pf-add-chip="main"/);
   assert.doesNotMatch(html, /data-pf-chip="main:/);
@@ -701,6 +702,53 @@ async function testPowerFlowSaveIncludesProviderAndUsageMode() {
   assert.equal(payload.forecast_provider, "weather.home");
   assert.equal(payload.node_detail_layout.home[0].usage_mode, "point");
   assert.equal(payload.node_details.home[0].usage_mode, "point");
+}
+
+function testPowerFlowHomeForecastBarColours() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  const html = renderHtml(card);
+  assert.match(html, /<th>Dark colour<\/th><th>Light colour<\/th>/, "Home detail table offers dark and light bar colour columns");
+  assert.match(html, /value="#38BDF8" data-pf-detail="home:0:color_dark"/, "Left AC defaults to the requested dark colour");
+  assert.match(html, /value="#0284C7" data-pf-detail="home:0:color_light"/, "Left AC defaults to the requested light colour");
+  assert.match(html, /value="#5bc0ff" data-pf-detail="home:1:color_dark"/, "unknown rows get a valid default dark colour");
+  assert.doesNotMatch(html, /data-pf-detail="home:0:color_dark"[^>]*disabled/, "colour pickers are editable");
+  assert.match(html, /Choose <strong>Dark colour<\/strong> and <strong>Light colour<\/strong>/);
+  assert.deepEqual(card.powerFlowDefaultColors("Right AC"), { dark: "#6366F1", light: "#4F46E5" });
+  assert.deepEqual(card.powerFlowDefaultColors("Unifi"), { dark: "#2DD4BF", light: "#0D9488" });
+  assert.deepEqual(card.powerFlowDefaultColors("Washing"), { dark: "#FBBF24", light: "#D97706" });
+  assert.deepEqual(card.powerFlowDefaultColors("Dryer"), { dark: "#FB7185", light: "#E11D48" });
+}
+
+async function testPowerFlowSavePreservesBarColours() {
+  const card = makeCard();
+  withHomePowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "home";
+  renderHtml(card);
+  const draft = card.powerFlowDraft();
+  draft.node_detail_layout.home[0].color_dark = "#123456";
+  draft.node_detail_layout.home[0].color_light = "#ABCDEF";
+  card._powerFlowDraftDirty = true;
+  setServiceResponses(card, { save_power_flow_display: () => ({
+    schema_version: 1,
+    entities: draft.entities,
+    node_details: draft.node_details,
+    node_detail_layout: draft.node_detail_layout,
+    chip_rows: draft.chip_rows,
+  }) });
+  await card.savePowerFlowDisplay();
+  const call = card._serviceCalls.find(
+    (args) => args[0] === "deye_energy" && args[1] === "save_power_flow_display"
+  );
+  assert.ok(call, "save service must be called");
+  const payload = JSON.parse(call[2].data);
+  assert.equal(payload.node_detail_layout.home[0].color_dark, "#123456");
+  assert.equal(payload.node_detail_layout.home[0].color_light, "#ABCDEF");
+  assert.equal(payload.node_details.home[0].color_dark, "#123456");
+  assert.equal(payload.node_details.home[0].color_light, "#ABCDEF");
 }
 
 function testPowerFlowChipAndItemControlsRender() {
@@ -994,6 +1042,8 @@ module.exports = async function run() {
   await testPowerFlowSavePreservesWeatherFlagAndProbe();
   testWeatherSlopeProviderDropdownAndUsagePeriod();
   await testPowerFlowSaveIncludesProviderAndUsageMode();
+  testPowerFlowHomeForecastBarColours();
+  await testPowerFlowSavePreservesBarColours();
   testPowerFlowChipAndItemControlsRender();
   await testInverterConfigButtonsAndActionsAreWired();
   await testApplyCancelDiscardsPendingApply();
