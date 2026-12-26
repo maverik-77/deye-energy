@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-from test_manager_logic import FakeState, const, make_runtime, manager
+from test_manager_logic import FakeState, const, make_runtime
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,126 +98,3 @@ def test_issue_7_apply_targets_never_writes_direct_current_entities():
         if call[:2] == ("number", "set_value")
         and call[2].get("entity_id") in direct_current_entities
     ]
-
-
-def _set_solcast_inputs(runtime, *, forecast: float, actual: float) -> None:
-    runtime.hass.states.values[runtime.solcast_forecast_today_sensor] = FakeState(str(forecast))
-    runtime.hass.states.values[runtime.daily_pv_production_sensor] = FakeState(str(actual))
-
-
-def test_issue_8_fresh_empty_tracking_initializes_current_local_date(monkeypatch):
-    runtime = make_runtime()
-    now = datetime(2026, 8, 29, 9, 15, tzinfo=timezone.utc)
-    monkeypatch.setattr(manager, "ha_now", lambda: now)
-    runtime.solcast_tracking = {}
-    _set_solcast_inputs(runtime, forecast=12, actual=2)
-
-    asyncio.run(runtime.async_update_solcast_history())
-
-    assert runtime.solcast_tracking["date"] == "2026-08-29"
-    assert runtime.solcast_tracking["actual"] == 2
-
-
-def test_issue_8_solcast_missing_date_self_heals_and_preserves_snapshots(monkeypatch):
-    runtime = make_runtime()
-    now = datetime(2026, 8, 29, 12, 15, tzinfo=timezone.utc)
-    monkeypatch.setattr(manager, "ha_now", lambda: now)
-    snapshot = {"timestamp": "2026-08-29T11:00:00+00:00", "forecast_kwh": 11.0}
-    runtime.solcast_tracking = {"forecast_snapshots": [snapshot]}
-    runtime.energy_samples = [{"timestamp": "preserve-energy"}]
-    _set_solcast_inputs(runtime, forecast=12, actual=5)
-
-    asyncio.run(runtime.async_update_solcast_history())
-
-    assert runtime.solcast_tracking["date"] == "2026-08-29"
-    assert runtime.solcast_tracking["initial_forecast_kwh"] == 12
-    assert runtime.solcast_tracking["latest_forecast_kwh"] == 12
-    assert snapshot in runtime.solcast_tracking["forecast_snapshots"]
-    assert runtime.solcast_history == []
-    assert runtime.energy_samples == [{"timestamp": "preserve-energy"}]
-
-
-def test_issue_8_solcast_same_day_restart_keeps_initial_and_updates_latest(monkeypatch):
-    runtime = make_runtime()
-    now = datetime(2026, 8, 29, 13, 0, tzinfo=timezone.utc)
-    monkeypatch.setattr(manager, "ha_now", lambda: now)
-    runtime.solcast_tracking = {
-        "date": "2026-08-29",
-        "forecast": 10.0,
-        "initial_forecast_kwh": 10.0,
-        "latest_forecast_kwh": 11.0,
-        "forecast_snapshots": [],
-        "actual": 3.0,
-    }
-    _set_solcast_inputs(runtime, forecast=12, actual=5)
-
-    asyncio.run(runtime.async_update_solcast_history())
-
-    assert runtime.solcast_tracking["initial_forecast_kwh"] == 10
-    assert runtime.solcast_tracking["latest_forecast_kwh"] == 12
-    assert runtime.solcast_tracking["actual"] == 5
-
-
-def test_issue_8_solcast_rollover_closes_valid_day_once(monkeypatch):
-    runtime = make_runtime()
-    now = datetime(2026, 8, 29, 0, 15, tzinfo=timezone.utc)
-    monkeypatch.setattr(manager, "ha_now", lambda: now)
-    runtime.solcast_tracking = {
-        "date": (now.date() - timedelta(days=1)).isoformat(),
-        "forecast": 10.0,
-        "initial_forecast_kwh": 10.0,
-        "latest_forecast_kwh": 12.0,
-        "forecast_snapshots": [],
-        "actual": 8.0,
-    }
-    _set_solcast_inputs(runtime, forecast=9, actual=0.2)
-
-    asyncio.run(runtime.async_update_solcast_history())
-    asyncio.run(runtime.async_update_solcast_history())
-
-    assert len(runtime.solcast_history) == 1
-    row = runtime.solcast_history[0]
-    assert row["date"] == (now.date() - timedelta(days=1)).isoformat()
-    assert row["forecast_kwh"] == 10
-    assert row["actual_kwh"] == 8
-    assert row["day_complete"] is True
-    assert row["accuracy_percent"] is not None
-    assert runtime.solcast_tracking["date"] == now.date().isoformat()
-
-
-def test_issue_8_solcast_rollover_does_not_close_day_without_forecast(monkeypatch):
-    runtime = make_runtime()
-    now = datetime(2026, 8, 29, 0, 15, tzinfo=timezone.utc)
-    monkeypatch.setattr(manager, "ha_now", lambda: now)
-    runtime.solcast_tracking = {
-        "date": (now.date() - timedelta(days=1)).isoformat(),
-        "forecast": 0.0,
-        "forecast_snapshots": [],
-        "actual": 4.0,
-    }
-    _set_solcast_inputs(runtime, forecast=9, actual=0.2)
-
-    asyncio.run(runtime.async_update_solcast_history())
-
-    assert runtime.solcast_history == []
-    assert runtime.solcast_tracking["date"] == now.date().isoformat()
-
-
-def test_issue_8_solcast_progress_uses_latest_forecast_denominator(monkeypatch):
-    runtime = make_runtime()
-    monkeypatch.setattr(
-        manager,
-        "ha_now",
-        lambda: datetime(2026, 8, 29, 12, 0, tzinfo=timezone.utc),
-    )
-    runtime.solcast_tracking = {
-        "date": "2026-08-29",
-        "forecast": 10.0,
-        "initial_forecast_kwh": 10.0,
-        "latest_forecast_kwh": 20.0,
-        "actual": 5.0,
-    }
-
-    today = next(row for row in runtime.history_daily_summary() if row["date"] == "2026-08-29")
-    assert today["forecast_kwh"] == 20
-    assert today["forecast_progress_percent"] == 25

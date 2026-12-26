@@ -4,7 +4,7 @@ import asyncio
 import contextvars
 from contextlib import asynccontextmanager, contextmanager
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
 import math
@@ -14,12 +14,6 @@ from typing import Any, Callable
 import uuid
 
 _LOGGER = logging.getLogger(__name__)
-
-# A daily forecast may legitimately be published only a few times per day.
-# Thirty hours also covers the longest local DST day without accepting an
-# entity that has not refreshed since the preceding local day.
-_SOLCAST_DAILY_FORECAST_STALE_SECONDS = 30 * 60 * 60
-_SOLCAST_TRACKING_STALE_SECONDS = 30 * 60
 
 # A dropped inverter connection leaves every mapped Deye control entity
 # unavailable. Pause the rule engine only after a short stable outage and resume
@@ -58,7 +52,6 @@ from .forecast import (
     compute_bias,
     daily_effective_hdd_from_hourly,
     fit_daily_model,
-    forecast_series,
     hourly_usage_profile,
     normalise_weather_slope_table,
     sanitise_samples,
@@ -96,7 +89,6 @@ from .const import (
     CONF_INVERTER_DEVICE_ID,
     CONF_INVERTER_DATETIME_ENTITY,
     CONF_INVERTER_MAX_POWER_W,
-    CONF_INVERTER_PROVIDER,
     CONF_LOAD_FREQUENCY_SENSOR,
     CONF_LOAD_L1_POWER_SENSOR,
     CONF_LOAD_L2_POWER_SENSOR,
@@ -114,17 +106,6 @@ from .const import (
     CONF_PV_POWER_SENSOR,
     CONF_PRICE_SENSOR,
     CONF_SELL_PRICE_TOMORROW_SENSOR,
-    CONF_SOLCAST_CURRENT_POWER_SENSOR,
-    CONF_SOLCAST_FORECAST_DAY_3_SENSOR,
-    CONF_SOLCAST_FORECAST_DAY_4_SENSOR,
-    CONF_SOLCAST_FORECAST_DAY_5_SENSOR,
-    CONF_SOLCAST_FORECAST_DAY_6_SENSOR,
-    CONF_SOLCAST_FORECAST_DAY_7_SENSOR,
-    CONF_SOLCAST_FORECAST_TODAY_SENSOR,
-    CONF_SOLCAST_FORECAST_TOMORROW_SENSOR,
-    CONF_SOLCAST_PEAK_POWER_TODAY_SENSOR,
-    CONF_SOLCAST_PEAK_TIME_TODAY_SENSOR,
-    CONF_SOLCAST_REMAINING_TODAY_SENSOR,
     CONF_WORK_MODE_SELECT,
     CONF_WORK_MODE_AUX_ENTITY,
     CONF_WEATHER_ENTITY,
@@ -149,7 +130,6 @@ from .const import (
     MODE_SELLING_FIRST,
     MODE_CHARGE,
     MODE_NORMAL_OPERATION,
-    MODE_ZERO_EXPORT,
     MODE_ZERO_EXPORT_CT,
     normalize_manager_mode,
     PHYSICAL_NORMAL_MODES,
@@ -175,7 +155,6 @@ from .const import (
     DEFAULT_GRID_POWER_SENSOR,
     DEFAULT_INVERTER_AC_TEMPERATURE_SENSOR,
     DEFAULT_INVERTER_MAX_POWER_W,
-    DEFAULT_INVERTER_PROVIDER,
     DEFAULT_LOAD_FREQUENCY_SENSOR,
     DEFAULT_LOAD_L1_POWER_SENSOR,
     DEFAULT_LOAD_L2_POWER_SENSOR,
@@ -191,17 +170,6 @@ from .const import (
     DEFAULT_PV3_POWER_SENSOR,
     DEFAULT_PV_POWER_SENSOR,
     DEFAULT_PRICE_SENSOR,
-    DEFAULT_SOLCAST_CURRENT_POWER_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_DAY_3_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_DAY_4_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_DAY_5_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_DAY_6_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_DAY_7_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_TODAY_SENSOR,
-    DEFAULT_SOLCAST_FORECAST_TOMORROW_SENSOR,
-    DEFAULT_SOLCAST_PEAK_POWER_TODAY_SENSOR,
-    DEFAULT_SOLCAST_PEAK_TIME_TODAY_SENSOR,
-    DEFAULT_SOLCAST_REMAINING_TODAY_SENSOR,
     DEFAULT_WEATHER_ENTITY,
     DEFAULT_DSO_PROVIDER,
     DEFAULT_TARIFF_PLAN,
@@ -209,7 +177,6 @@ from .const import (
     DEFAULT_DISTRIBUTION_OFFPEAK_RATE,
     DEFAULT_CUSTOM_OFFPEAK_WINDOWS,
     DEFAULT_TARIFF_MODE,
-    DEFAULT_PRICE_INCLUDES_DISTRIBUTION,
     DEFAULT_TARIFF_CATALOG_URL,
     DEFAULT_BUY_SELLER_ID,
     DEFAULT_BUY_SELLER_TARIFF_ID,
@@ -227,7 +194,6 @@ from .const import (
     POWER_FORECAST_VALIDATION_FOLDS,
     PROVIDER_LEWA_REKA,
     PROVIDER_SOLARMAN,
-    PROVIDER_SUNSYNK,
     conf_tou_entity,
 )
 
@@ -235,7 +201,6 @@ from .config_backup import configuration_snapshot
 from .price_sources import (
     SUPPORTED_ECONOMIC_ROLES,
     build_canonical_direction,
-    canonical_maps,
     detect_source_adapter,
     effective_contract_for_day,
     price_mapping_fingerprint,
@@ -243,7 +208,6 @@ from .price_sources import (
     resolve_contract_schemas,
 )
 from .inverter_config import (
-    FIELDS_BY_KEY,
     INVERTER_CONFIG_GROUPS,
     INVERTER_CONFIG_GROUP_KEYS,
     fields_for_group,
@@ -278,7 +242,6 @@ from .history import (
     energy_kwh,
     finite_float,
     migrate_energy_payload,
-    migrate_solcast_payload,
     power_w,
     update_energy_counter,
 )
@@ -494,19 +457,11 @@ class DeyeEnergyRuntime:
     _tou_pending_owner: object | None = None
     _tou_confirmation_event_obj: asyncio.Event | None = None
     _tou_confirmation_unsub: Callable[[], None] | None = None
-    sold_energy_today: float = 0
-    sold_value_today: float = 0
-    sold_energy_current_hour: float = 0
-    sold_value_current_hour: float = 0
-    _energy_last_update: datetime | None = None
-    _energy_day: str = ""
-    _stats_store: Store | None = None
     _ai_store: Store | None = None
     _trigger_log_store: Store | None = None
     _trigger_log_dirty: bool = False
     _charge_profile_loaded_from_store: bool = False
     _default_profile_loaded_from_store: bool = False
-    _solcast_store: Store | None = None
     _ai_save_task: Any = None
     _ai_save_dirty: bool = False
     _ai_last_saved_fingerprint: str = ""
@@ -526,8 +481,6 @@ class DeyeEnergyRuntime:
     _price_adapter_cache: dict[str, dict[str, Any]] = field(default_factory=dict)
     _price_resolution_cache: dict[str, dict[str, Any]] = field(default_factory=dict)
     _canonical_price_snapshot: dict[str, Any] = field(default_factory=dict)
-    _stats_dirty: bool = False
-    sales_stats: dict[str, Any] = field(default_factory=dict)
     _sensor_snapshot_task: Any = None
     _sensor_snapshot_pending: bool = False
     _sensor_snapshot_requested_keys: set[str] = field(default_factory=set)
@@ -543,8 +496,6 @@ class DeyeEnergyRuntime:
         "skipped_inverter_unavailable": 0,
         "inverter_unavailable_reason": "",
     })
-    solcast_history: list[dict[str, Any]] = field(default_factory=list)
-    solcast_tracking: dict[str, Any] = field(default_factory=dict)
     history_watermark: str = ""
     energy_samples: list[dict[str, Any]] = field(default_factory=list)
     daily_archive: list[dict[str, Any]] = field(default_factory=list)
@@ -1461,14 +1412,6 @@ class DeyeEnergyRuntime:
         return contract
 
     @property
-    def solcast_current_power_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_CURRENT_POWER_SENSOR, DEFAULT_SOLCAST_CURRENT_POWER_SENSOR)
-
-    @property
-    def solcast_forecast_today_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_TODAY_SENSOR, DEFAULT_SOLCAST_FORECAST_TODAY_SENSOR)
-
-    @property
     def daily_pv_production_sensor(self) -> str | None:
         return self.configured_sensor(CONF_DAILY_PV_PRODUCTION_SENSOR, DEFAULT_DAILY_PV_PRODUCTION_SENSOR)
 
@@ -1582,42 +1525,6 @@ class DeyeEnergyRuntime:
         return self.configured_sensor(CONF_INVERTER_AC_TEMPERATURE_SENSOR, DEFAULT_INVERTER_AC_TEMPERATURE_SENSOR)
 
     @property
-    def solcast_forecast_tomorrow_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_TOMORROW_SENSOR, DEFAULT_SOLCAST_FORECAST_TOMORROW_SENSOR)
-
-    @property
-    def solcast_forecast_day_3_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_DAY_3_SENSOR, DEFAULT_SOLCAST_FORECAST_DAY_3_SENSOR)
-
-    @property
-    def solcast_forecast_day_4_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_DAY_4_SENSOR, DEFAULT_SOLCAST_FORECAST_DAY_4_SENSOR)
-
-    @property
-    def solcast_forecast_day_5_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_DAY_5_SENSOR, DEFAULT_SOLCAST_FORECAST_DAY_5_SENSOR)
-
-    @property
-    def solcast_forecast_day_6_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_DAY_6_SENSOR, DEFAULT_SOLCAST_FORECAST_DAY_6_SENSOR)
-
-    @property
-    def solcast_forecast_day_7_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_FORECAST_DAY_7_SENSOR, DEFAULT_SOLCAST_FORECAST_DAY_7_SENSOR)
-
-    @property
-    def solcast_remaining_today_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_REMAINING_TODAY_SENSOR, DEFAULT_SOLCAST_REMAINING_TODAY_SENSOR)
-
-    @property
-    def solcast_peak_power_today_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_PEAK_POWER_TODAY_SENSOR, DEFAULT_SOLCAST_PEAK_POWER_TODAY_SENSOR)
-
-    @property
-    def solcast_peak_time_today_sensor(self) -> str | None:
-        return self.configured_sensor(CONF_SOLCAST_PEAK_TIME_TODAY_SENSOR, DEFAULT_SOLCAST_PEAK_TIME_TODAY_SENSOR)
-
-    @property
     def weather_entity(self) -> str | None:
         return self.data.get(CONF_WEATHER_ENTITY) or DEFAULT_WEATHER_ENTITY
 
@@ -1645,10 +1552,6 @@ class DeyeEnergyRuntime:
     def tariff_mode(self) -> str:
         value = str(self.data.get(CONF_TARIFF_MODE, DEFAULT_TARIFF_MODE)).lower()
         return value if value in ("automatic", "manual") else DEFAULT_TARIFF_MODE
-
-    @property
-    def price_includes_distribution(self) -> bool:
-        return bool(self.data.get(CONF_PRICE_INCLUDES_DISTRIBUTION, DEFAULT_PRICE_INCLUDES_DISTRIBUTION))
 
     @property
     def tariff_catalog(self) -> dict[str, Any]:
@@ -2026,7 +1929,7 @@ class DeyeEnergyRuntime:
         attrs = dict(state.attributes) if state is not None else {}
         cloud = self.safe_float(attrs.get("cloud_coverage"), 0)
         precipitation = self.safe_float(attrs.get("precipitation_probability"), 0)
-        # Weather is a conservative auxiliary signal. Solcast remains the primary forecast.
+        # Weather is a conservative auxiliary signal.
         risk_factor = max(0.75, min(1.0, 1.0 - cloud * 0.0015 - precipitation * 0.001))
         return {
             "entity_id": self.weather_entity,
@@ -2185,30 +2088,6 @@ class DeyeEnergyRuntime:
         for _local_date, hour, value in self._price_entries(entity_id, allow_state_fallback):
             result.setdefault(hour, value)
         return result
-
-    def price_maps(
-        self,
-        today_entity_id: str | None,
-        tomorrow_entity_id: str | None,
-        *,
-        current: datetime | None = None,
-    ) -> list[dict[int, float]]:
-        """Bucket localized entries into DEM Today/Tomorrow maps."""
-        reference = current or ha_now()
-        maps: list[dict[int, float]] = [{}, {}]
-        for source_day, (entity_id, allow_fallback) in enumerate((
-            (today_entity_id, True),
-            (tomorrow_entity_id, False),
-        )):
-            for local_date, hour, value in self._price_entries(entity_id, allow_fallback):
-                day_offset = (
-                    source_day
-                    if local_date is None
-                    else (local_date - reference.date()).days
-                )
-                if day_offset in (0, 1):
-                    maps[day_offset].setdefault(hour, value)
-        return maps
 
     @staticmethod
     def _canonical_price_day_signature(contract: dict[str, Any], day_name: str) -> tuple[Any, ...]:
@@ -2570,7 +2449,6 @@ class DeyeEnergyRuntime:
             "tariff": self.tariff_context(),
             "daily_summary": self.history_daily_summary(),
             "monthly_summary": self.history_monthly_summary(),
-            "solcast_history": self.solcast_history,
             "energy_samples": (
                 self._energy_recent_details[-288:]
                 if self._energy_recent_details
@@ -2678,15 +2556,6 @@ class DeyeEnergyRuntime:
             if start <= minute < next_start:
                 return index, start, next_start
         return None
-
-    def _physical_tou_soc_at_minute(self, minute_of_day: int) -> float | None:
-        """Read the physical Deye TOU SOC covering a minute, when available."""
-        selected = self._tou_range_at_minute(minute_of_day)
-        if selected is None:
-            return None
-        index, _start, _end = selected
-        value = self.state_float(self._tou_entity(index + 1, "soc"), float("nan"))
-        return value if math.isfinite(value) and 0 <= value <= 100 else None
 
     def _decision_from_manual_row(self, row: dict[str, Any], index: int, minute: int) -> ActiveDecision:
         """Convert one active Manual Schedule row into a minute decision."""
@@ -3816,7 +3685,6 @@ class DeyeEnergyRuntime:
             "load_power": self.load_power_sensor,
             "battery_power": self.battery_power_sensor,
             "sell_price": self.price_sensor,
-            "solcast_today": self.solcast_forecast_today_sensor,
         }
         for idx in range(1, 7):
             for kind in ("start", "soc", "grid", "mode", "charge", "sell", "power", "voltage"):
@@ -3830,7 +3698,7 @@ class DeyeEnergyRuntime:
             "full_tou": tuple(
                 f"tou_{idx}_{kind}" for idx in range(1, 7) for kind in ("start", "soc", "grid")
             ),
-            "schedule_data": ("soc", "grid_power", "pv_power", "load_power", "battery_power", "sell_price", "solcast_today"),
+            "schedule_data": ("soc", "grid_power", "pv_power", "load_power", "battery_power", "sell_price"),
         }
         result: dict[str, Any] = {}
         for name, keys in groups.items():
@@ -4092,7 +3960,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.16", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.17", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -4170,55 +4038,6 @@ class DeyeEnergyRuntime:
                 "data_quality": quality_context,
                 "energy_counters": self.data_quality.get("energy_counters", {}),
                 "energy_samples": len(self.energy_samples), "weather": self.weather_context(), "tariff": self.tariff_context()}
-
-    def empty_hourly_stats(self) -> dict[str, dict[str, float]]:
-        return {f"{hour:02d}": {"kwh": 0.0, "value": 0.0} for hour in range(24)}
-
-    def empty_sales_stats(self) -> dict[str, Any]:
-        return {
-            "current_day": ha_now().date().isoformat(),
-            "hourly": self.empty_hourly_stats(),
-            "daily": {},
-            "last_update": None,
-        }
-
-    def normalize_sales_stats(self, raw: dict[str, Any] | None) -> dict[str, Any]:
-        stats = self.empty_sales_stats()
-        if isinstance(raw, dict):
-            stats.update(raw)
-        hourly = stats.get("hourly")
-        if not isinstance(hourly, dict):
-            hourly = {}
-        normalized_hourly = self.empty_hourly_stats()
-        for hour, values in hourly.items():
-            key = f"{int(hour):02d}" if str(hour).isdigit() else str(hour).zfill(2)
-            if key not in normalized_hourly or not isinstance(values, dict):
-                continue
-            normalized_hourly[key]["kwh"] = self.safe_float(values.get("kwh"), 0)
-            normalized_hourly[key]["value"] = self.safe_float(values.get("value"), 0)
-        stats["hourly"] = normalized_hourly
-        daily = stats.get("daily")
-        stats["daily"] = daily if isinstance(daily, dict) else {}
-        return stats
-
-    async def async_load_sales_stats(self) -> None:
-        self._stats_store = Store(self.hass, 1, f"{DOMAIN}_{self.entry_id}_sales_stats")
-        self.sales_stats = self.normalize_sales_stats(await self._stats_store.async_load())
-        last_update = self.sales_stats.get("last_update")
-        if last_update:
-            try:
-                self._energy_last_update = datetime.fromisoformat(last_update)
-            except (TypeError, ValueError):
-                self._energy_last_update = None
-        self._energy_day = str(self.sales_stats.get("current_day") or ha_now().date().isoformat())
-        self.refresh_sales_totals()
-
-    async def async_save_sales_stats(self) -> None:
-        if self._stats_store is None or not self._stats_dirty:
-            return
-        self.sales_stats["last_update"] = self._energy_last_update.isoformat() if self._energy_last_update else None
-        await self._stats_store.async_save(self.sales_stats)
-        self._stats_dirty = False
 
     def _prune_trigger_log(self) -> None:
         cutoff = ha_now() - timedelta(days=TRIGGER_LOG_RETENTION_DAYS)
@@ -4488,111 +4307,6 @@ class DeyeEnergyRuntime:
         if self._ai_save_dirty and not self._unloading:
             self.request_ai_save()
 
-
-
-    async def async_load_solcast_history(self) -> None:
-        self._solcast_store = Store(self.hass, 1, f"{DOMAIN}_{self.entry_id}_solcast_history")
-        raw = await self._solcast_store.async_load()
-        data, migrated = migrate_solcast_payload(raw)
-        history = data.get("history")
-        tracking = data.get("tracking")
-        self.solcast_history = history[:1825] if isinstance(history, list) else []
-        self.solcast_tracking = tracking if isinstance(tracking, dict) else {}
-        if migrated:
-            await self.async_save_solcast_history()
-
-    async def async_save_solcast_history(self) -> None:
-        if self._solcast_store is None:
-            return
-        await self._solcast_store.async_save({
-            "schema_version": HISTORY_SCHEMA_VERSION,
-            "history": self.solcast_history[:1825],
-            "tracking": self.solcast_tracking,
-        })
-
-    async def async_update_solcast_history(self) -> None:
-        now = ha_now()
-        today = now.date().isoformat()
-        forecast_reading = self.solcast_forecast_today_reading()
-        forecast = max(0, self.safe_float(forecast_reading.get("value"), 0))
-        actual = max(0, self.state_float(self.daily_pv_production_sensor, 0))
-        tracked_day = str(self.solcast_tracking.get("date") or "")
-        try:
-            valid_tracked_day = (
-                datetime.strptime(tracked_day, "%Y-%m-%d").date().isoformat()
-                if tracked_day
-                else ""
-            )
-        except ValueError:
-            valid_tracked_day = ""
-        if valid_tracked_day > today:
-            valid_tracked_day = ""
-        missing_day = not valid_tracked_day
-        tracked_day = valid_tracked_day
-        changed_day = bool(tracked_day and tracked_day != today)
-        if changed_day:
-            previous_forecast = self.safe_float(
-                self.solcast_tracking.get("initial_forecast_kwh", self.solcast_tracking.get("forecast")),
-                0,
-            )
-            previous_latest = self.safe_float(
-                self.solcast_tracking.get("latest_forecast_kwh", self.solcast_tracking.get("forecast")),
-                previous_forecast,
-            )
-            previous_actual = self.safe_float(self.solcast_tracking.get("actual"), 0)
-            if previous_forecast > 0:
-                error = previous_actual - previous_forecast
-                error_percent = error / previous_forecast * 100
-                accuracy = max(0, 100 - abs(error_percent))
-                self.solcast_history = [{
-                    "date": tracked_day,
-                    "forecast_kwh": round(previous_forecast, 3),
-                    "initial_forecast_kwh": round(previous_forecast, 3),
-                    "latest_forecast_kwh": round(previous_latest, 3),
-                    "forecast_snapshots": list(self.solcast_tracking.get("forecast_snapshots") or []),
-                    "actual_kwh": round(previous_actual, 3),
-                    "error_kwh": round(error, 3),
-                    "error_percent": round(error_percent, 1),
-                    "accuracy_percent": round(accuracy, 1),
-                    "day_complete": True,
-                }, *[row for row in self.solcast_history if row.get("date") != tracked_day]][:1825]
-            self.solcast_tracking = {}
-        if missing_day or not self.solcast_tracking:
-            preserved_snapshots = [
-                dict(row)
-                for row in (self.solcast_tracking.get("forecast_snapshots") or [])[-72:]
-                if isinstance(row, dict)
-            ]
-            self.solcast_tracking = {
-                "date": today,
-                "forecast": forecast,
-                "initial_forecast_kwh": forecast if forecast > 0 else None,
-                "latest_forecast_kwh": forecast if forecast > 0 else None,
-                "forecast_snapshots": preserved_snapshots,
-                "actual": actual,
-                "updated_at": now.isoformat(),
-                "forecast_status": forecast_reading.get("status"),
-                "forecast_source": forecast_reading.get("entity_id"),
-                "forecast_last_updated": forecast_reading.get("last_updated"),
-            }
-        else:
-            if self.safe_float(self.solcast_tracking.get("initial_forecast_kwh"), 0) <= 0 and forecast > 0:
-                self.solcast_tracking["initial_forecast_kwh"] = forecast
-                self.solcast_tracking["forecast"] = forecast
-            if forecast > 0:
-                self.solcast_tracking["latest_forecast_kwh"] = forecast
-            self.solcast_tracking["actual"] = actual
-            self.solcast_tracking["updated_at"] = now.isoformat()
-            self.solcast_tracking["forecast_status"] = forecast_reading.get("status")
-            self.solcast_tracking["forecast_source"] = forecast_reading.get("entity_id")
-            self.solcast_tracking["forecast_last_updated"] = forecast_reading.get("last_updated")
-        snapshots = self.solcast_tracking.setdefault("forecast_snapshots", [])
-        snapshot_hour = now.replace(minute=0, second=0, microsecond=0).isoformat()
-        if forecast > 0 and not any(str(row.get("timestamp")) == snapshot_hour for row in snapshots if isinstance(row, dict)):
-            snapshots.append({"timestamp": snapshot_hour, "forecast_kwh": round(forecast, 3)})
-            self.solcast_tracking["forecast_snapshots"] = snapshots[-72:]
-        if changed_day or missing_day or now.minute % 15 == 0:
-            await self.async_save_solcast_history()
 
 
     async def async_load_energy_history(self) -> None:
@@ -4892,11 +4606,6 @@ class DeyeEnergyRuntime:
                 "mode": live_state.get("active_mode"),
                 "power_w": live_state.get("active_power_w"),
                 "slot_key": live_state.get("slot_key"),
-            },
-            "solcast": {
-                "current_power_w": self._measurement(self.solcast_current_power_sensor).get("value"),
-                "forecast_today_kwh": self.solcast_forecast_today_value(),
-                "forecast_remaining_kwh": self.state_float_or_none(self.solcast_remaining_today_sensor),
             },
             "weather": {
                 key: weather.get(key)
@@ -6645,33 +6354,6 @@ class DeyeEnergyRuntime:
 
     def history_daily_summary(self) -> list[dict[str, Any]]:
         grouped: dict[str, dict[str, Any]] = {}
-        for day, values in self.sales_stats.get("daily", {}).items():
-            item = grouped.setdefault(day, {"date": day})
-            item["sold_kwh"] = self.safe_float(values.get("kwh"), 0)
-            item["sold_value"] = self.safe_float(values.get("value"), 0)
-        for row in self.solcast_history:
-            day = str(row.get("date") or "")
-            item = grouped.setdefault(day, {"date": day})
-            item.update({
-                "forecast_kwh": self.safe_float(row.get("forecast_kwh"), 0),
-                "actual_kwh": self.safe_float(row.get("actual_kwh"), 0),
-                "accuracy_percent": self.safe_float(row.get("accuracy_percent"), 0),
-            })
-        tracking_day = str(self.solcast_tracking.get("date") or "")
-        if tracking_day:
-            metrics = self.solcast_current_day_metrics()
-            forecast = metrics.get("forecast_today_kwh")
-            actual = metrics.get("production_today_kwh")
-            grouped.setdefault(tracking_day, {"date": tracking_day}).update({
-                "forecast_kwh": forecast,
-                "actual_kwh": actual,
-                "accuracy_percent": None,
-                "realization_today_pct": metrics.get("realization_today_pct"),
-                "forecast_progress_percent": metrics.get("realization_today_pct"),
-                "forecast_difference_today_kwh": metrics.get("forecast_difference_today_kwh"),
-                "solcast_data_status": metrics.get("data_status"),
-                "day_complete": False,
-            })
         for row in self.daily_archive:
             day = str(row.get("date") or "")
             if day:
@@ -6689,7 +6371,7 @@ class DeyeEnergyRuntime:
                 continue
             item = grouped.setdefault(month, {"month": month, "days": 0})
             item["days"] += 1
-            for key in ("pv_kwh", "load_kwh", "grid_import_kwh", "grid_export_kwh", "battery_charge_kwh", "battery_discharge_kwh", "sold_kwh", "sold_value", "forecast_kwh", "actual_kwh"):
+            for key in ("pv_kwh", "load_kwh", "grid_import_kwh", "grid_export_kwh", "battery_charge_kwh", "battery_discharge_kwh"):
                 item[key] = self.safe_float(item.get(key), 0) + self.safe_float(row.get(key), 0)
         for row in self.monthly_archive:
             month = str(row.get("month") or "")
@@ -6703,302 +6385,6 @@ class DeyeEnergyRuntime:
     def safe_float(self, value: Any, default: float = 0) -> float:
         number = finite_float(value)
         return default if number is None else number
-
-    def solcast_forecast_today_reading(self) -> dict[str, Any]:
-        """Resolve today's full forecast with source and freshness metadata."""
-        configured = self._measurement(
-            self.solcast_forecast_today_sensor,
-            kind="energy",
-            stale_after_seconds=_SOLCAST_DAILY_FORECAST_STALE_SECONDS,
-        )
-        if configured.get("status") == "ok" and self.safe_float(configured.get("value"), 0) > 0:
-            return configured
-
-        for state in self.hass.states.async_all("sensor"):
-            entity_id = state.entity_id.lower()
-            friendly_name = str(state.attributes.get("friendly_name") or "").lower()
-            searchable = f"{entity_id} {friendly_name}"
-            if "solcast" not in searchable:
-                continue
-            if not any(token in searchable for token in ("forecast_today", "forecast today")):
-                continue
-            if any(token in searchable for token in ("remaining", "current_power", "peak")):
-                continue
-            candidate = self._measurement(
-                state.entity_id,
-                kind="energy",
-                stale_after_seconds=_SOLCAST_DAILY_FORECAST_STALE_SECONDS,
-            )
-            if candidate.get("status") == "ok" and self.safe_float(candidate.get("value"), 0) > 0:
-                candidate["source"] = "discovered_renamed_entity"
-                return candidate
-
-        actual = self._measurement(
-            self.daily_pv_production_sensor,
-            kind="energy",
-            stale_after_seconds=_SOLCAST_TRACKING_STALE_SECONDS,
-        )
-        remaining = self._measurement(
-            self.solcast_remaining_today_sensor,
-            kind="energy",
-            stale_after_seconds=_SOLCAST_TRACKING_STALE_SECONDS,
-        )
-        remaining_value = self.safe_float(remaining.get("value"), 0)
-        if (
-            actual.get("status") == "ok"
-            and remaining.get("status") == "ok"
-            and remaining_value > 0
-        ):
-            return {
-                "entity_id": self.solcast_remaining_today_sensor,
-                "value": max(0, self.safe_float(actual.get("value"), 0)) + remaining_value,
-                "unit": "kWh",
-                "last_updated": remaining.get("last_updated"),
-                "status": "derived_actual_plus_remaining",
-                "quality": "degraded",
-                "source": "actual_plus_remaining",
-            }
-        if configured.get("status") == "ok":
-            configured["status"] = "zero_forecast"
-            configured["quality"] = "unavailable"
-        return configured
-
-    def solcast_forecast_today_value(self) -> float:
-        """Return the fresh full-day forecast value or the compatibility zero."""
-        reading = self.solcast_forecast_today_reading()
-        if reading.get("status") not in ("ok", "derived_actual_plus_remaining"):
-            return 0
-        return max(0, self.safe_float(reading.get("value"), 0))
-
-    def solcast_current_day_metrics(
-        self,
-        *,
-        historical_accuracy_pct: Any = None,
-    ) -> dict[str, Any]:
-        """Return the single O(1) current-day Solcast presentation contract."""
-        now = ha_now()
-        today = now.date().isoformat()
-        tracking = self.solcast_tracking if isinstance(self.solcast_tracking, dict) else {}
-        tracking_day = str(tracking.get("date") or "")
-        updated_at = tracking.get("updated_at")
-        forecast = finite_float(
-            tracking.get("latest_forecast_kwh", tracking.get("forecast"))
-        )
-        production = finite_float(tracking.get("actual"))
-        status = str(tracking.get("forecast_status") or "legacy_tracking")
-        stale_tracking = False
-        if updated_at:
-            try:
-                updated = datetime.fromisoformat(str(updated_at))
-                tracking_age = self._timestamp_age_seconds(updated)
-                stale_tracking = (
-                    tracking_age is not None
-                    and tracking_age > _SOLCAST_TRACKING_STALE_SECONDS
-                )
-            except (TypeError, ValueError):
-                stale_tracking = True
-        if tracking_day != today:
-            status = "stale_local_day"
-        elif stale_tracking:
-            status = "stale"
-        elif (
-            status in ("ok", "derived_actual_plus_remaining", "legacy_tracking")
-            and (forecast is None or forecast <= 0)
-        ):
-            status = "zero_forecast"
-
-        forecast_usable = (
-            status in ("ok", "derived_actual_plus_remaining", "legacy_tracking")
-            and forecast is not None
-            and forecast > 0
-        )
-        production_usable = (
-            tracking_day == today
-            and production is not None
-            and production >= 0
-        )
-        usable = forecast_usable and production_usable
-        canonical_forecast = max(0.0, forecast) if forecast_usable else None
-        canonical_production = max(0.0, production) if production_usable else None
-        realization = (
-            canonical_production / canonical_forecast * 100
-            if usable and canonical_forecast is not None and canonical_production is not None
-            else None
-        )
-        difference = (
-            canonical_production - canonical_forecast
-            if usable and canonical_forecast is not None and canonical_production is not None
-            else None
-        )
-        remaining = self._measurement(
-            self.solcast_remaining_today_sensor,
-            kind="energy",
-            stale_after_seconds=_SOLCAST_TRACKING_STALE_SECONDS,
-        )
-        tomorrow = self._measurement(
-            self.solcast_forecast_tomorrow_sensor,
-            kind="energy",
-            stale_after_seconds=_SOLCAST_DAILY_FORECAST_STALE_SECONDS,
-        )
-
-        def rounded(value: Any, digits: int = 3) -> float | None:
-            number = finite_float(value)
-            return round(number, digits) if number is not None else None
-
-        return {
-            "local_day": today,
-            "tracking_day": tracking_day or None,
-            "forecast_today_kwh": rounded(canonical_forecast),
-            "production_today_kwh": rounded(canonical_production),
-            "remaining_forecast_kwh": (
-                rounded(max(0.0, self.safe_float(remaining.get("value"), 0)))
-                if remaining.get("status") == "ok"
-                else None
-            ),
-            "realization_today_pct": rounded(realization, 1),
-            "historical_accuracy_pct": rounded(historical_accuracy_pct, 1),
-            "forecast_difference_today_kwh": rounded(difference),
-            "forecast_tomorrow_kwh": (
-                rounded(max(0.0, self.safe_float(tomorrow.get("value"), 0)))
-                if tomorrow.get("status") == "ok"
-                else None
-            ),
-            "data_status": (
-                "ok"
-                if usable
-                else "production_unavailable"
-                if forecast_usable and not production_usable
-                else status
-            ),
-            "forecast_source": tracking.get("forecast_source") or self.solcast_forecast_today_sensor,
-            "forecast_source_status": status,
-            "tracking_updated_at": updated_at,
-            "initial_forecast_kwh": rounded(tracking.get("initial_forecast_kwh", tracking.get("forecast"))),
-        }
-
-    def ensure_current_day_stats(self, day: str) -> None:
-        if not self.sales_stats:
-            self.sales_stats = self.empty_sales_stats()
-        if self.sales_stats.get("current_day") == day:
-            return
-
-        previous_day = str(self.sales_stats.get("current_day") or "")
-        if previous_day:
-            kwh = sum(self.safe_float(values.get("kwh"), 0) for values in self.sales_stats.get("hourly", {}).values())
-            value = sum(self.safe_float(values.get("value"), 0) for values in self.sales_stats.get("hourly", {}).values())
-            daily = self.sales_stats.setdefault("daily", {})
-            daily[previous_day] = {"kwh": round(kwh, 4), "value": round(value, 4)}
-            for old_day in sorted(daily)[:-1825]:
-                daily.pop(old_day, None)
-
-        self.sales_stats["current_day"] = day
-        self.sales_stats["hourly"] = self.empty_hourly_stats()
-        self._stats_dirty = True
-
-    def refresh_sales_totals(self) -> None:
-        hourly = self.sales_stats.get("hourly", {}) if self.sales_stats else {}
-        current_hour = f"{ha_now().hour:02d}"
-        current = hourly.get(current_hour, {})
-        integrated_kwh = sum(self.safe_float(values.get("kwh"), 0) for values in hourly.values())
-        integrated_value = sum(self.safe_float(values.get("value"), 0) for values in hourly.values())
-        counter = self._measurement(self.daily_energy_sold_sensor, kind="energy")
-        provider_kwh = counter.get("value")
-        self.sold_energy_today = round(float(provider_kwh) if provider_kwh is not None else integrated_kwh, 4)
-        # The provider counter has no hourly price breakdown. Keep the monetary
-        # result based on the Manager's hourly integration instead of inventing
-        # a historical price for the counter difference.
-        self.sold_value_today = round(integrated_value, 4)
-        self.data_quality["sales_today"] = {
-            "energy_source": "daily_export_counter" if provider_kwh is not None else "integrated_grid_power",
-            "provider_export_kwh": None if provider_kwh is None else round(float(provider_kwh), 4),
-            "integrated_export_kwh": round(integrated_kwh, 4),
-            "difference_kwh": None if provider_kwh is None else round(float(provider_kwh) - integrated_kwh, 4),
-            "value_source": "integrated_hourly_prices",
-        }
-        self.sold_energy_current_hour = round(self.safe_float(current.get("kwh"), 0), 4)
-        self.sold_value_current_hour = round(self.safe_float(current.get("value"), 0), 4)
-
-    def sales_hourly_today(self) -> list[dict[str, Any]]:
-        hourly = self.sales_stats.get("hourly", {}) if self.sales_stats else {}
-        data: list[dict[str, Any]] = []
-        for hour in range(24):
-            key = f"{hour:02d}"
-            values = hourly.get(key, {})
-            kwh = round(self.safe_float(values.get("kwh"), 0), 4)
-            value = round(self.safe_float(values.get("value"), 0), 4)
-            data.append(
-                {
-                    "hour": hour,
-                    "label": f"{hour:02d}-{(hour + 1) % 24:02d}",
-                    "kwh": kwh,
-                    "value": value,
-                    "avg_price": round(value / kwh, 4) if kwh > 0 else 0,
-                }
-            )
-        return data
-
-    def sales_daily_rows(self, days: int | None = None, month_only: bool = False) -> list[dict[str, Any]]:
-        now = ha_now()
-        today = now.date()
-        today_actual_devices = today_actual_devices or {}
-        daily = dict(self.sales_stats.get("daily", {}) if self.sales_stats else {})
-        daily[today.isoformat()] = {"kwh": self.sold_energy_today, "value": self.sold_value_today}
-        rows: list[dict[str, Any]] = []
-        for day, values in sorted(daily.items()):
-            try:
-                date_obj = datetime.fromisoformat(day).date()
-            except ValueError:
-                continue
-            if month_only and (date_obj.year != today.year or date_obj.month != today.month):
-                continue
-            rows.append(
-                {
-                    "date": day,
-                    "label": _format_power_flow_date(date_obj),
-                    "kwh": round(self.safe_float(values.get("kwh"), 0), 4),
-                    "value": round(self.safe_float(values.get("value"), 0), 4),
-                }
-            )
-        if days is not None:
-            rows = rows[-days:]
-        return rows
-
-    @property
-    def sales_week_rows(self) -> list[dict[str, Any]]:
-        return self.sales_daily_rows(days=7)
-
-    @property
-    def sales_month_rows(self) -> list[dict[str, Any]]:
-        return self.sales_daily_rows(month_only=True)
-
-    async def async_update_sold_energy_today(self) -> None:
-        current = ha_now()
-        current_day = current.date().isoformat()
-        self.ensure_current_day_stats(current_day)
-        self._energy_day = current_day
-        if self._energy_last_update is None:
-            self._energy_last_update = current
-            self._stats_dirty = True
-            self.refresh_sales_totals()
-            await self.async_save_sales_stats()
-            return
-        delta_seconds = max((current - self._energy_last_update).total_seconds(), 0)
-        delta_seconds = min(delta_seconds, 300)
-        delta_hours = delta_seconds / 3600
-        self._energy_last_update = current
-        grid_power = self.normalized_grid_power()
-        exported_power_w = max(0, -grid_power)
-        if exported_power_w > 0 and delta_hours > 0:
-            kwh = (exported_power_w / 1000) * delta_hours
-            value = kwh * max(self.state_float(self.price_sensor, 0), 0)
-            hour_key = f"{current.hour:02d}"
-            hourly = self.sales_stats.setdefault("hourly", self.empty_hourly_stats())
-            values = hourly.setdefault(hour_key, {"kwh": 0.0, "value": 0.0})
-            values["kwh"] = round(self.safe_float(values.get("kwh"), 0) + kwh, 6)
-            values["value"] = round(self.safe_float(values.get("value"), 0) + value, 6)
-            self._stats_dirty = True
-        self.refresh_sales_totals()
-        await self.async_save_sales_stats()
 
     @property
     def active_min_sell_soc(self) -> float:
@@ -7363,16 +6749,6 @@ class DeyeEnergyRuntime:
                 target_value=value,
             )
 
-    async def async_set_number_if_needed(self, entity_id: str | None, value: float) -> bool:
-        """Write a number only when Deye does not already report that value."""
-        state = self.hass.states.get(entity_id) if entity_id else None
-        current = None if state is None else self.safe_float(state.state, float("nan"))
-        if current is not None and math.isfinite(current) and math.isclose(current, float(value), abs_tol=0.1):
-            self._performance.inc("inverter_write_skipped_same_value")
-            return False
-        await self.async_set_number(entity_id, value)
-        return True
-
     async def async_set_switch(self, entity_id: str | None, value: bool) -> None:
         if entity_id:
             await self._async_physical_service_call(
@@ -7381,15 +6757,6 @@ class DeyeEnergyRuntime:
                 {"entity_id": entity_id},
                 target_value="on" if value else "off",
             )
-
-    async def async_set_switch_if_needed(self, entity_id: str | None, value: bool) -> bool:
-        """Write a switch only if its current state differs from the target."""
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is not None and state.state == ("on" if value else "off"):
-            self._performance.inc("inverter_write_skipped_same_value")
-            return False
-        await self.async_set_switch(entity_id, value)
-        return True
 
     async def async_set_time(self, entity_id: str | None, value: str) -> None:
         if entity_id:
@@ -7712,14 +7079,6 @@ class DeyeEnergyRuntime:
             ("soc", (self.battery_soc_sensor,)),
             ("price_today", (self.price_sensor, self.buy_price_today_sensor)),
             ("price_tomorrow", (self.sell_price_tomorrow_sensor, self.buy_price_tomorrow_sensor)),
-            (
-                "solcast",
-                (
-                    self.solcast_forecast_today_sensor,
-                    self.solcast_remaining_today_sensor,
-                    self.solcast_forecast_tomorrow_sensor,
-                ),
-            ),
             ("pv", (self.pv_power_sensor,)),
             ("load", (self.load_power_sensor,)),
             ("grid", (self.grid_power_sensor,)),
@@ -8712,16 +8071,6 @@ class DeyeEnergyRuntime:
                     self._active_tou_cancel_event = None
                 self.notify_update()
 
-    def schedule_to_tou_mapping(
-        self, decisions: list[ActiveDecision] | None = None
-    ) -> TouMapping:
-        """Build the physical 6-range Deye TOU mapping.
-
-        Manual Schedule is independent and does not produce physical TOU writes.
-        This mapping represents direct inverter TOU baseline/ranges only.
-        """
-        return self._physical_tou_baseline_mapping()
-
     def _physical_tou_baseline_mapping(self, decisions: list[ActiveDecision] | None = None) -> TouMapping:
         """Use the six physical TOU ranges as the baseline mapping."""
         slots: list[TouMappingSlot] = []
@@ -8897,24 +8246,6 @@ class DeyeEnergyRuntime:
             return mapping
         except Exception:
             return None
-
-    @staticmethod
-    def _tou_mapping_rows(mapping: TouMapping) -> list[tuple[int, int, float, bool]]:
-        """Return the physical fields used by the strict 5C.2 round-trip check."""
-        return [
-            (
-                int(slot.start) % MINUTES_PER_DAY,
-                int(slot.end) % MINUTES_PER_DAY,
-                round(float(slot.soc), 1),
-                bool(slot.grid_charge),
-            )
-            for slot in mapping.slots
-        ]
-
-    @classmethod
-    def _tou_mappings_match(cls, actual: TouMapping, expected: TouMapping) -> bool:
-        """Compare exact six-slot physical boundaries, SOC and Grid Charge."""
-        return len(actual.slots) == 6 and len(expected.slots) == 6 and cls._tou_mapping_rows(actual) == cls._tou_mapping_rows(expected)
 
     @staticmethod
     def _tou_signature(rows: list[tuple[int, int, float, bool]]) -> str:
@@ -9233,44 +8564,6 @@ class DeyeEnergyRuntime:
             self._last_tou_signature = signature
             self._last_physical_tou_signature = self.tou_physical_signature
         return True
-
-    async def _async_reverse_sync_after_manual_tou_locked(
-        self,
-        transaction_id: str | None,
-        items: list[dict[str, Any]],
-        physical_snapshot: dict[str, str],
-        schedule_snapshot: Any = None,
-    ) -> None:
-        """Refresh local state after a confirmed manual physical TOU write."""
-        self.tou_contract_status = "waiting"
-        self.reverse_sync_status = "applying"
-        self.reverse_sync_last_error = ""
-        self.reverse_sync_changed_hours = []
-        self.reverse_sync_round_trip_ok = None
-        self.notify_update()
-        try:
-            confirmed_mapping = self.read_physical_tou_mapping()
-            async with self._operation_lock:
-                self._manual_tou_mapping = confirmed_mapping
-                self._last_tou_signature = self._tou_signature(self._expected_tou_readback_rows(confirmed_mapping))
-                self._refresh_tou_reconciliation_state(confirmed_mapping)
-                self.reverse_sync_status = "confirmed"
-                self.reverse_sync_round_trip_ok = self.tou_reconciliation_in_sync
-                self.tou_contract_status = "confirmed" if self.tou_reconciliation_in_sync else "error"
-                self.tou_operation_status = "success" if self.tou_reconciliation_in_sync else "error"
-                if not self.tou_reconciliation_in_sync:
-                    self.reverse_sync_status = "round_trip_mismatch"
-                    self.reverse_sync_last_error = self.tou_last_reconciliation_error or "Physical TOU readback mismatch"
-            self.request_ai_save()
-            self.notify_update()
-        except Exception as err:
-            self.reverse_sync_status = "readback_error"
-            self.reverse_sync_round_trip_ok = False
-            self.reverse_sync_last_error = f"{type(err).__name__}: {err}"
-            self.tou_contract_status = "error"
-            self.tou_last_error = self.reverse_sync_last_error
-            self.notify_update()
-            raise
 
     async def async_set_physical_tou_slot(
         self,
@@ -11001,9 +10294,6 @@ class DeyeEnergyRuntime:
         self.control_mode = "Charge Battery"
         await self.async_tick()
 
-    async def async_stop_selling(self, reason: str = "Stopped") -> None:
-        await self.async_apply_safe_defaults(reason)
-
     async def async_request_stop(self) -> None:
         async with self._operation_lock:
             self._clear_pending_control_transaction()
@@ -11079,8 +10369,6 @@ class DeyeEnergyRuntime:
 
     async def _async_tick_impl(self, *_args: Any) -> bool:
         inverter_unavailable = self._update_inverter_link_gate()
-        await self.async_update_sold_energy_today()
-        await self.async_update_solcast_history()
         await self.async_update_energy_sample()
         if not self.weather_last_updated or ha_now().minute == 0:
             await self.async_update_weather_forecast()
@@ -11236,11 +10524,8 @@ class DeyeEnergyRuntime:
                 str(self.data.get(CONF_TARIFF_CATALOG_URL, DEFAULT_TARIFF_CATALOG_URL)),
             )
             await self._tariff_catalog_manager.async_load()
-            await self.async_load_sales_stats()
             await self.async_load_trigger_log()
             await self.async_load_ai_data()
-            await self.async_load_solcast_history()
-            await self.async_update_solcast_history()
             await self.async_load_energy_history()
             await self.async_update_energy_sample()
             await self.async_update_weather_forecast()
@@ -11338,8 +10623,6 @@ class DeyeEnergyRuntime:
         await self.async_save_ai_data(force=True)
         if self._energy_revision != self._energy_saved_revision:
             await self.async_save_energy_history(force=True)
-        await self.async_save_sales_stats()
-        await self.async_save_solcast_history()
 
     def set_control_mode(self, mode: str) -> None:
         if mode in CONTROL_MODES and mode != self.control_mode:

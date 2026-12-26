@@ -1032,7 +1032,7 @@ class PriceMappingConfigFlowTests(unittest.TestCase):
         async def next_step(user_input=None):
             return {"next": True}
 
-        wizard.async_step_solcast = next_step
+        wizard.async_step_weather = next_step
         schema = wizard._entity_schema(config_flow.PRICE_FIELDS)
         submitted = schema({
             const.CONF_PRICE_SENSOR: sell_today,

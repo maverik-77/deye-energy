@@ -1092,13 +1092,13 @@ check(
     && toneTip.innerHTML.includes("8.0°C/8.7°C"),
   "elapsed-hour hover shows actual and forecast kWh and temperature together",
 );
-check(toneTip.style.background === "#EDE9FE" && toneTip.style.color === "#5B21B6", "light over-predicted tooltip uses soft violet");
+check(toneTip.style.background === "#4C1D95" && toneTip.style.color === "#DDD6FE", "light over-predicted tooltip uses the same deep violet as dark mode");
 card._hass.themes = { darkMode: true };
 card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(1.2, 2.2));
 check(toneTip.style.background === "#4C1D95" && toneTip.style.color === "#DDD6FE", "dark over-predicted tooltip uses deep violet");
 card._hass.themes = { darkMode: false };
 card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(2.2, 1.2));
-check(toneTip.style.background === "#CCFBF1" && toneTip.style.color === "#115E59", "light under-predicted tooltip uses soft teal");
+check(toneTip.style.background === "#134E4A" && toneTip.style.color === "#99F6E4", "light under-predicted tooltip uses the same deep teal as dark mode");
 card._hass.themes = { darkMode: true };
 card._hoverHeat({ clientX: 300, clientY: 120 }, heatHoverBox, toneTip, toneCell(2.2, 1.2));
 check(toneTip.style.background === "#134E4A" && toneTip.style.color === "#99F6E4", "dark under-predicted tooltip uses deep teal");
@@ -1171,17 +1171,28 @@ const todayModal = card._todayModal(todayDetailPayload);
 check(todayModal.includes("Today: actual so far + forecast for remaining day"), "today overlay title");
 check(
   todayModal.includes('class="fc-modal-panel fc-modal-panel-today"')
-    && source.includes(".fc-modal-panel-today { width: min(920px, 100%); }"),
-  "today overlay panel is wider than the shared modal panel so its six columns fit without horizontal scroll on desktop",
+    && source.includes(".fc-modal-panel-today { width: min(700px, 100%); }"),
+  "today overlay panel is only slightly wider than the shared modal panel to avoid desktop column gaps",
+);
+check(
+  todayModal.includes('class="fc-table-scroll"')
+    && source.includes(".fc-table-scroll { overflow-x: auto;"),
+  "modal tables scroll horizontally inside the panel instead of widening it on mobile",
+);
+check(
+  source.includes(".fc-modal-panel { position: relative; width: min(680px, 100%); max-width: 100%; min-width: 0;")
+    && source.includes("overflow-y: auto; overflow-x: hidden;")
+    && source.includes("@media (max-width: 520px) {\n            .fc-pill-value { font-size: 18px; }\n            .fc-modal { padding: 10px; }"),
+  "today overlay is constrained to the viewport on mobile with compact spacing",
 );
 check(
   todayModal.includes("Item")
-    && todayModal.includes("Full Day Forecast")
-    && todayModal.includes("Actual so far")
-    && todayModal.includes("Forecasted remaining")
-    && todayModal.includes("Potential Difference")
+    && todayModal.includes("Full Day<br>Forecast")
+    && todayModal.includes("Actual<br>so far")
+    && todayModal.includes("Forecasted<br>remaining")
+    && todayModal.includes("Potential<br>Difference")
     && todayModal.includes("Status"),
-  "today overlay columns",
+  "today overlay columns use two-line headers to keep the table compact",
 );
 check(todayModal.includes("All items") && todayModal.includes("3.90") && todayModal.includes("8.15") && todayModal.includes("12.05"), "today overlay totals row");
 check(todayModal.includes("Left AC"), "today overlay includes device row");

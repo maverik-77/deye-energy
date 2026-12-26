@@ -213,7 +213,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             "flow_animation_speed:",
             "prices_ratio:",
             "buy_prices_ratio:",
-            "solcast_ratio:",
         ):
             self.assertIn(key, source)
 
@@ -246,7 +245,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
 
     def test_tou_edit_and_rollback_controls_are_bound_on_the_page(self):
         for source in self.sources:
-            bind = extract_between(source, "bindDashboardControls()", "renderDialogOnly()")
+            bind = extract_method(source, "bindDashboardControls() {")
             self.assertIn('root.querySelectorAll("[data-mapping-field]")', bind)
             self.assertIn("this.collectMappingDraft()", bind)
             self.assertIn('root.querySelectorAll("[data-save-mapping]")', bind)
@@ -278,14 +277,29 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('numberCell("power")', tou)
         self.assertIn('numberCell("voltage")', tou)
 
-    def test_settings_menu_has_only_tariff_and_system_tabs(self):
+    def test_schedule_tabs_include_tariff_and_system_not_settings_overlay(self):
         source = self.sources[0]
-        dialog = extract_method(source, "renderDialog()")
-        self.assertIn('tabButton("tariff", "Tariff and distribution")', dialog)
-        self.assertIn('tabButton("system", "System and diagnostics")', dialog)
+        schedule_tabs = extract_method(source, 'renderScheduleTabs(manualPanel, touPanel = "", tariffPanel = "", systemPanel = "") {')
+        for required in (
+            'scheduleTabButton("manual", "Manual schedule")',
+            'scheduleTabButton("tou", "Deye Time Of Use")',
+            'scheduleTabButton("tariff", "Tariff and distribution")',
+            'scheduleTabButton("system", "System and diagnostics")',
+            'panel("tariff", tariffPanel)',
+            'panel("system", systemPanel)',
+            '["manual", "tou", "tariff", "system"]',
+        ):
+            self.assertIn(required, schedule_tabs)
         for removed in (
-            'tabButton("defaults"',
-            'tabButton("history"',
+            'data-open-settings',
+            'data-settings-tab',
+            '_settingsTab',
+            'settings-dialog',
+            'settings-layout',
+            'settings-nav',
+            'settings-content',
+            'tabButton("tariff"',
+            'tabButton("system"',
             "Mode settings",
             "History and data",
             "data-save-default-settings",
@@ -293,10 +307,12 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             "data-save-normal-profile",
             "renderHistoryTab()",
         ):
-            self.assertNotIn(removed, dialog)
-        self.assertIn('const tab = this._settingsTab || "tariff";', dialog)
-        self.assertIn('this._settingsTab = "tariff";', source)
-        self.assertIn('tab && tab !== "1" ? tab : "tariff"', source)
+            self.assertNotIn(removed, source)
+        render = extract_method(source, "renderV073()")
+        self.assertIn(
+            "this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderTariffTab(), this.renderDiagnostics())",
+            render,
+        )
 
     def test_charge_slot_is_editable_and_profile_is_only_a_template(self):
         source = self.sources[0]
@@ -378,13 +394,14 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         ):
             self.assertIn(required, method)
 
-    def test_settings_dialog_scrolls_on_desktop_tablet_and_phone(self):
+    def test_schedule_tariff_and_system_panels_keep_responsive_diagnostics(self):
         source = self.sources[0]
-        self.assertIn(".settings-content{min-width:0;overflow:auto", source)
+        self.assertIn(".diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))", source)
         self.assertIn("@media(max-width:980px)", source)
-        self.assertIn(".settings-layout{grid-template-columns:1fr", source)
+        self.assertIn(".diagnostic-summary{grid-template-columns:repeat(2,minmax(0,1fr))}", source)
         self.assertIn("@media(max-width:620px)", source)
-        self.assertIn(".settings-content{padding:9px}", source)
+        self.assertIn(".diagnostic-summary{grid-template-columns:1fr}", source)
+        self.assertIn(".diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}", source)
 
     def test_layout_config_has_defaults_and_mobile_overrides(self):
         source = self.sources[0]
@@ -397,7 +414,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             "allow_horizontal_scroll: false",
             "prices_ratio: 0.80",
             "buy_prices_ratio: 0.80",
-            "solcast_ratio: 1.40",
             "flow_animation_speed: 6",
             'mobile: {',
             'mode: "auto"',
@@ -409,6 +425,8 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn("asNumber(", method)
         self.assertIn("asBool(", method)
         self.assertIn("clamp(", method)
+        self.assertIn('["prices", "schedule"]', method)
+        self.assertNotIn('"settings"', method)
 
     def test_render_uses_layout_config_for_dashboard(self):
         source = self.sources[0]
@@ -423,38 +441,34 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('dashStyle.push("overflow-x:auto")', render)
         self.assertIn('dashStyle.push("overflow-x:hidden")', render)
         self.assertIn('layout.is_mobile ? "grid-template-columns:minmax(0,1fr)"', render)
-        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr ${layout.solcast_ratio}fr", render)
+        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr", render)
         self.assertIn('if (layout.layout_mode === "grid" && layout.grid_columns)', render)
         self.assertIn("const showPrices = isSingle ? layout.section === \"prices\" : layout.sections.prices;", render)
-        self.assertIn("const showSolcast = isSingle ? layout.section === \"solcast\" : layout.sections.solcast;", render)
-        self.assertIn("if (isSingle && [\"settings\"].includes(layout.section) && !this._dialog)", render)
+        self.assertIn('const showSchedule = isSingle ? layout.section === "schedule" : layout.sections.schedule;', render)
         self.assertIn('<div class="dem-v073" style="${demStyle}">', render)
         self.assertIn("${infoGridSection}", render)
         self.assertNotIn("status_energy", render)
         self.assertNotIn("${statusSection}", render)
         # Mobile-safe min-width/max-width reset
-        self.assertIn(".dem-v073>*,.info-grid>*,.panel,.schedule-shell,.sales-panel{min-width:0;max-width:100%;box-sizing:border-box}", render)
+        self.assertIn(".dem-v073>*,.info-grid>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}", render)
         self.assertIn(".dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box", render)
         self.assertIn("${scheduleSection}", render)
-        self.assertIn("${salesSection}", render)
 
-    def test_dialog_host_renders_outside_dashboard_container(self):
+    def test_settings_overlay_scaffolding_is_removed(self):
         source = self.sources[0]
-        render = extract_method(source, "renderV073()")
-        # Dialog host must be a sibling of .dem-v073, not inside it.
-        self.assertIn('</div>\n          <div class="dialog-host">${this.renderDialog()}</div>', render)
-
-    def test_render_dialog_only_updates_dialog_independently(self):
-        source = self.sources[0]
-        method = extract_method(source, "renderDialogOnly() {")
-        for required in (
-            'const host = this.querySelector(".dialog-host");',
-            "this.captureScrollPositions();",
-            "host.innerHTML = this.renderDialog();",
-            "this.bindDialogControls();",
-            "this.restoreScrollPositions();",
+        for marker in (
+            "dialog-host",
+            "renderDialog(",
+            "renderDialogOnly",
+            "bindDialogControls",
+            "closeDialog",
+            "data-close-dialog",
+            "_dialog",
+            "dialog-head",
+            "dialog-actions",
+            ".overlay{",
         ):
-            self.assertIn(required, method)
+            self.assertNotIn(marker, source)
 
     def test_effective_layout_reports_mobile_flag(self):
         source = self.sources[0]
@@ -475,7 +489,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         source = self.sources[0]
         render = extract_method(source, "renderV073()")
         # Desktop path keeps proportional ratios
-        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr ${layout.solcast_ratio}fr", render)
+        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr", render)
         # Mobile path collapses to single column
         self.assertIn('layout.is_mobile ? "grid-template-columns:minmax(0,1fr)"', render)
 
@@ -491,12 +505,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn(".schedule-table-card{width:100%;max-width:100%;min-width:0;box-sizing:border-box", source)
         self.assertIn("overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain", source)
         self.assertIn(".schedule-table{min-width:", source)
-        # Solcast days can scroll horizontally on mobile
-        self.assertIn(".solcast-days{display:grid;grid-template-columns:repeat(7,minmax(58px,1fr))", source)
-        self.assertIn(".solcast-days{display:flex;max-width:100%;gap:6px;overflow-x:auto;overscroll-behavior-x:contain", source)
-        self.assertIn(".solcast-panel{width:100%;max-width:100%;min-width:0;overflow:hidden", source)
-        self.assertIn(".solcast-bars{height:138px;min-width:0;width:100%;max-width:100%", source)
-        self.assertNotIn(".solcast-bars{height:138px;min-width:560px}", source)
         # Price table scrolls inside its own card
         self.assertIn(".price-scroll{height:auto;flex:0 0 auto;min-height:0;overflow:visible", source)
         self.assertIn(".price-scroll{height:260px;overflow:auto", source)
@@ -579,7 +587,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         ):
             self.assertNotIn(marker, source)
 
-    def test_ai_dialog_switching_is_removed_but_dialog_only_render_remains(self):
+    def test_ai_dialog_switching_and_dialog_host_are_removed(self):
         source = self.sources[0]
         for marker in (
             '["overview",',
@@ -587,10 +595,9 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             '["quality",',
             "renderAiDialog(slots)",
             '<section class="dialog ai-dialog ai-dialog-v2"',
+            "renderDialogOnly",
         ):
             self.assertNotIn(marker, source)
-        self.assertIn("renderDialogOnly()", source)
-        self.assertIn("this.renderDialogOnly();", source)
 
     def test_layout_mode_grid_columns_one_on_mobile(self):
         source = self.sources[0]
@@ -598,13 +605,13 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('grid-template-columns:repeat(${layout.grid_columns},minmax(0,1fr))', render)
 
 
-    def test_manual_schedule_header_shares_settings_and_control_buttons(self):
+    def test_manual_schedule_header_shares_control_button_without_settings_gear(self):
         source = self.sources[0]
         render = extract_method(source, "renderManualScheduleTab() {")
         self.assertIn('data-control-toggle="1"', render)
         self.assertIn("Deye control — ${this.escapeHtml(control.status)}", render)
-        self.assertIn('data-open-settings="1"', render)
-        self.assertIn('class="gear-btn"', render)
+        self.assertNotIn('data-open-settings', render)
+        self.assertNotIn('gear-btn', render)
         self.assertIn('class="schedule-table manual-schedule-table"', render)
         self.assertIn("data-manual-edit-all=", render)
         row = extract_method(source, "renderManualScheduleRow(row, index, rows, modeOptions) {")
@@ -660,13 +667,13 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn("physicalTou.length && desiredControlOn", apply)
         self.assertIn("no physical TOU was sent to the inverter", apply)
 
-    def test_dialog_host_and_dashboard_render_unchanged(self):
+    def test_dashboard_render_without_dialog_host(self):
         source = self.sources[0]
         render = extract_method(source, "renderV073()")
-        self.assertIn('</div>\n          <div class="dialog-host">${this.renderDialog()}</div>', render)
+        self.assertNotIn("dialog-host", render)
+        self.assertNotIn("renderDialog", render)
         self.assertIn("${infoGridSection}", render)
         self.assertIn("${scheduleSection}", render)
-        self.assertIn("${salesSection}", render)
         self.assertNotIn("${statusSection}", render)
         self.assertNotIn("status_energy", render)
 

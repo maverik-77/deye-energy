@@ -20,15 +20,13 @@ views:
           layout_mode: auto
 
           # Section to show when layout_mode: section
-          # allowed: prices, solcast, schedule, sales_stats, settings
+          # allowed: prices, schedule
           # section: schedule
 
           # Section visibility toggles (sections not listed are hidden)
           sections:
             prices: true
-            solcast: true
             schedule: true
-            sales_stats: true
 
           # Dashboard width used in auto/fit/section modes (px)
           dashboard_width: 1280
@@ -55,7 +53,6 @@ views:
           # Relative chart heights
           prices_ratio: 0.80
           buy_prices_ratio: 0.80
-          solcast_ratio: 1.40
   - title: Graphs
     path: graphs
     icon: mdi:chart-line

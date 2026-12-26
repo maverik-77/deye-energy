@@ -87,24 +87,6 @@ def source_sensor_attrs(source_fn):
     return attrs
 
 
-def sales_stats_attrs(runtime):
-    week = runtime.sales_week_rows
-    month = runtime.sales_month_rows
-    return {
-        "hourly_today": runtime.sales_hourly_today(),
-        "week": week,
-        "month": month,
-        "sold_value_today": runtime.sold_value_today,
-        "sold_energy_current_hour": runtime.sold_energy_current_hour,
-        "sold_value_current_hour": runtime.sold_value_current_hour,
-        "sold_energy_week": round(sum(row["kwh"] for row in week), 4),
-        "sold_value_week": round(sum(row["value"] for row in week), 4),
-        "sold_energy_month": round(sum(row["kwh"] for row in month), 4),
-        "sold_value_month": round(sum(row["value"] for row in month), 4),
-        "energy_reconciliation": runtime.data_quality.get("sales_today", {}),
-    }
-
-
 def dashboard_state_attrs(runtime):
     """Return only the ready runtime cache; never run Store work."""
     return runtime._dashboard_state_snapshot
@@ -262,33 +244,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             DeyeManagerSensor(runtime, "battery_power", "Battery power", lambda r: r.normalized_battery_power(), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.battery_power_sensor),
             DeyeManagerSensor(runtime, "grid_power", "Grid power", lambda r: r.normalized_grid_power(), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.grid_power_sensor),
             DeyeManagerSensor(runtime, "energy_price", "Energy price", lambda r: r.state_float(r.price_sensor, 0), "GBP/kWh", source_fn=lambda r: r.price_sensor),
-            DeyeManagerSensor(
-                runtime,
-                "sold_energy_today",
-                "Sold energy today",
-                lambda r: round(r.sold_energy_today, 3),
-                "kWh",
-                SensorDeviceClass.ENERGY,
-                attrs_fn=sales_stats_attrs,
-            ),
-            DeyeManagerSensor(runtime, "sold_value_today", "Sold value today", lambda r: round(r.sold_value_today, 2), "GBP"),
-            DeyeManagerSensor(runtime, "sold_energy_current_hour", "Sold energy current hour", lambda r: round(r.sold_energy_current_hour, 3), "kWh", SensorDeviceClass.ENERGY),
-            DeyeManagerSensor(runtime, "sold_value_current_hour", "Sold value current hour", lambda r: round(r.sold_value_current_hour, 2), "GBP"),
             DeyeManagerSensor(runtime, "sell_price_today", "Sell price today", lambda r: r.state_float(r.price_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.price_sensor), source_fn=lambda r: r.price_sensor),
             DeyeManagerSensor(runtime, "sell_price_tomorrow", "Sell price tomorrow", lambda r: r.state_float(r.sell_price_tomorrow_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.sell_price_tomorrow_sensor), source_fn=lambda r: r.sell_price_tomorrow_sensor),
             DeyeManagerSensor(runtime, "buy_price_today", "Buy price today", lambda r: r.state_float(r.buy_price_today_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.buy_price_today_sensor), source_fn=lambda r: r.buy_price_today_sensor),
             DeyeManagerSensor(runtime, "buy_price_tomorrow", "Buy price tomorrow", lambda r: r.state_float(r.buy_price_tomorrow_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.buy_price_tomorrow_sensor), source_fn=lambda r: r.buy_price_tomorrow_sensor),
-            DeyeManagerSensor(runtime, "solcast_current_power", "Solcast current power", lambda r: r.state_float(r.solcast_current_power_sensor, 0), "W", SensorDeviceClass.POWER, attrs_fn=source_sensor_attrs(lambda r: r.solcast_current_power_sensor), source_fn=lambda r: r.solcast_current_power_sensor),
-            DeyeManagerSensor(runtime, "solcast_forecast_today", "Solcast forecast today", lambda r: r.solcast_forecast_today_value(), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_today_sensor), source_fn=lambda r: r.solcast_forecast_today_sensor),
-            DeyeManagerSensor(runtime, "solcast_forecast_tomorrow", "Solcast forecast tomorrow", lambda r: r.state_float(r.solcast_forecast_tomorrow_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_tomorrow_sensor)),
-            DeyeManagerSensor(runtime, "solcast_forecast_day_3", "Solcast forecast day 3", lambda r: r.state_float(r.solcast_forecast_day_3_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_day_3_sensor)),
-            DeyeManagerSensor(runtime, "solcast_forecast_day_4", "Solcast forecast day 4", lambda r: r.state_float(r.solcast_forecast_day_4_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_day_4_sensor)),
-            DeyeManagerSensor(runtime, "solcast_forecast_day_5", "Solcast forecast day 5", lambda r: r.state_float(r.solcast_forecast_day_5_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_day_5_sensor)),
-            DeyeManagerSensor(runtime, "solcast_forecast_day_6", "Solcast forecast day 6", lambda r: r.state_float(r.solcast_forecast_day_6_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_day_6_sensor)),
-            DeyeManagerSensor(runtime, "solcast_forecast_day_7", "Solcast forecast day 7", lambda r: r.state_float(r.solcast_forecast_day_7_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_forecast_day_7_sensor)),
-            DeyeManagerSensor(runtime, "solcast_remaining_today", "Solcast remaining today", lambda r: r.state_float(r.solcast_remaining_today_sensor, 0), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.solcast_remaining_today_sensor)),
-            DeyeManagerSensor(runtime, "solcast_peak_power_today", "Solcast peak power today", lambda r: r.state_float(r.solcast_peak_power_today_sensor, 0), "W", SensorDeviceClass.POWER, attrs_fn=source_sensor_attrs(lambda r: r.solcast_peak_power_today_sensor)),
-            DeyeManagerSensor(runtime, "solcast_peak_time_today", "Solcast peak time today", lambda r: r.state_text(r.solcast_peak_time_today_sensor), attrs_fn=source_sensor_attrs(lambda r: r.solcast_peak_time_today_sensor)),
             DeyeManagerSensor(runtime, "current_work_mode", "Current work mode", lambda r: r.state_text(r.work_mode_select), source_fn=lambda r: r.work_mode_select),
             DeyeManagerSensor(runtime, "current_sell_power", "Current sell power", lambda r: r.state_float(r.max_sell_power_number, 0), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.max_sell_power_number),
             DeyeManagerSensor(runtime, "last_action", "Last action", lambda r: r.last_action),

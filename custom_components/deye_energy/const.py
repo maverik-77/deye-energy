@@ -11,11 +11,6 @@ from . import entity_map
 DOMAIN = "deye_energy"
 PLATFORMS = ["switch", "select", "number", "sensor", "binary_sensor", "button"]
 
-# Optional user override file in the Home Assistant configuration directory.
-CONF_ENTITY_MAP_OVERRIDE_FILE = entity_map.bundled_document().get(
-    "override_file", "deye_energy_entity_map.json"
-)
-
 CONF_WORK_MODE_SELECT = "work_mode_select"
 CONF_MAX_SELL_POWER_NUMBER = "max_sell_power_number"
 CONF_DISCHARGE_CURRENT_NUMBER = "discharge_current_number"
@@ -30,17 +25,6 @@ CONF_GRID_POWER_SENSOR = "grid_power_sensor"
 CONF_PV_POWER_SENSOR = "pv_power_sensor"
 CONF_LOAD_POWER_SENSOR = "load_power_sensor"
 CONF_BATTERY_POWER_SENSOR = "battery_power_sensor"
-CONF_SOLCAST_CURRENT_POWER_SENSOR = "solcast_current_power_sensor"
-CONF_SOLCAST_FORECAST_TODAY_SENSOR = "solcast_forecast_today_sensor"
-CONF_SOLCAST_FORECAST_TOMORROW_SENSOR = "solcast_forecast_tomorrow_sensor"
-CONF_SOLCAST_FORECAST_DAY_3_SENSOR = "solcast_forecast_day_3_sensor"
-CONF_SOLCAST_FORECAST_DAY_4_SENSOR = "solcast_forecast_day_4_sensor"
-CONF_SOLCAST_FORECAST_DAY_5_SENSOR = "solcast_forecast_day_5_sensor"
-CONF_SOLCAST_FORECAST_DAY_6_SENSOR = "solcast_forecast_day_6_sensor"
-CONF_SOLCAST_FORECAST_DAY_7_SENSOR = "solcast_forecast_day_7_sensor"
-CONF_SOLCAST_REMAINING_TODAY_SENSOR = "solcast_remaining_today_sensor"
-CONF_SOLCAST_PEAK_POWER_TODAY_SENSOR = "solcast_peak_power_today_sensor"
-CONF_SOLCAST_PEAK_TIME_TODAY_SENSOR = "solcast_peak_time_today_sensor"
 CONF_DAILY_PV_PRODUCTION_SENSOR = "daily_pv_production_sensor"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_PRICE_SOURCE = "price_source"
@@ -135,17 +119,6 @@ DEFAULT_GRID_POWER_SENSOR = entity_map.entity_default("grid_power_sensor")
 DEFAULT_PV_POWER_SENSOR = entity_map.entity_default("pv_power_sensor")
 DEFAULT_LOAD_POWER_SENSOR = entity_map.entity_default("load_power_sensor")
 DEFAULT_BATTERY_POWER_SENSOR = entity_map.entity_default("battery_power_sensor")
-DEFAULT_SOLCAST_CURRENT_POWER_SENSOR = entity_map.entity_default("solcast_current_power_sensor")
-DEFAULT_SOLCAST_FORECAST_TODAY_SENSOR = entity_map.entity_default("solcast_forecast_today_sensor")
-DEFAULT_SOLCAST_FORECAST_TOMORROW_SENSOR = entity_map.entity_default("solcast_forecast_tomorrow_sensor")
-DEFAULT_SOLCAST_FORECAST_DAY_3_SENSOR = entity_map.entity_default("solcast_forecast_day_3_sensor")
-DEFAULT_SOLCAST_FORECAST_DAY_4_SENSOR = entity_map.entity_default("solcast_forecast_day_4_sensor")
-DEFAULT_SOLCAST_FORECAST_DAY_5_SENSOR = entity_map.entity_default("solcast_forecast_day_5_sensor")
-DEFAULT_SOLCAST_FORECAST_DAY_6_SENSOR = entity_map.entity_default("solcast_forecast_day_6_sensor")
-DEFAULT_SOLCAST_FORECAST_DAY_7_SENSOR = entity_map.entity_default("solcast_forecast_day_7_sensor")
-DEFAULT_SOLCAST_REMAINING_TODAY_SENSOR = entity_map.entity_default("solcast_remaining_today_sensor")
-DEFAULT_SOLCAST_PEAK_POWER_TODAY_SENSOR = entity_map.entity_default("solcast_peak_power_today_sensor")
-DEFAULT_SOLCAST_PEAK_TIME_TODAY_SENSOR = entity_map.entity_default("solcast_peak_time_today_sensor")
 DEFAULT_DAILY_PV_PRODUCTION_SENSOR = entity_map.entity_default("daily_pv_production_sensor")
 DEFAULT_WEATHER_ENTITY = entity_map.entity_default("weather_entity")
 DEFAULT_DSO_PROVIDER = "octopus"

@@ -297,11 +297,6 @@ def validate_catalog(catalog: Any) -> dict[str, Any]:
 
 
 _BUNDLED: dict[str, Any] | None = None
-# Labels are resolved from the asynchronously loaded runtime catalog.  Keeping
-# import-time constants empty avoids opening tariff_catalog.json on HA's event
-# loop while preserving backward-compatible names for external imports.
-PROVIDER_LABELS: dict[str, str] = {}
-TARIFF_LABELS: dict[str, str] = {"custom": "Custom profile"}
 
 
 def bundled_catalog_cached() -> dict[str, Any]:
@@ -383,36 +378,6 @@ def day_type(moment: datetime) -> str:
     if moment.weekday() >= 5:
         return "weekend"
     return "workday"
-
-
-def parse_windows(value: str | Iterable[tuple[int, int]] | None) -> list[tuple[int, int]]:
-    if not value:
-        return []
-    if not isinstance(value, str):
-        return [(max(0, int(start)), min(24, int(end))) for start, end in value]
-    windows: list[tuple[int, int]] = []
-    for item in value.split(","):
-        if "-" not in item:
-            continue
-        raw_start, raw_end = item.strip().split("-", 1)
-        try:
-            start = int(raw_start.split(":", 1)[0])
-            end = int(raw_end.split(":", 1)[0])
-        except (TypeError, ValueError):
-            continue
-        if 0 <= start <= 23 and 0 <= end <= 24 and start != end:
-            windows.append((start, end))
-    return windows
-
-
-def hour_in_windows(hour: int, windows: Iterable[tuple[int, int]]) -> bool:
-    hour = int(hour) % 24
-    for start, end in windows:
-        if start < end and start <= hour < end:
-            return True
-        if start > end and (hour >= start or hour < end):
-            return True
-    return False
 
 
 def get_tariff(catalog: dict[str, Any], provider: str, plan: str) -> dict[str, Any] | None:

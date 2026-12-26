@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.16` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.17` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -23,7 +23,7 @@ repo so you don't have to re-derive the module map.
 | --- | --- |
 | `custom_components/deye_energy/` | The integration as installed into HA (backend + packaged `www/`). |
 | `www/` | Top-level copies of card JS used by tests/dev. **Must stay byte-identical** to `custom_components/deye_energy/www/` for the same card files. (The packaged copy additionally carries `pf-*.svg` power-flow assets.) |
-| `tests/` | 41 Python (`unittest`/pytest-style) + 39 JS (plain Node scripts) tests. |
+| `tests/` | 42 Python (`unittest`/pytest-style) + 38 JS (plain Node scripts) test files. |
 | `dashboard/energy_manager.yaml` | Sample dashboard. |
 | `docs/` | Assets (`banner.svg`) and this file. |
 | `brand/` | 8 PNG assets (dark_icon, dark_logo, icon, logo variants + `@2x`). |
@@ -32,7 +32,7 @@ repo so you don't have to re-derive the module map.
 | `references/` | Empty (0 entries). |
 | `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`, `CONTRIBUTING.md` | User/developer docs. |
 
-Backend totals 20,983 lines of Python (27 modules).
+Backend totals 20,149 lines of Python (26 modules).
 
 ---
 
@@ -40,25 +40,25 @@ Backend totals 20,983 lines of Python (27 modules).
 
 | Module | Lines | Role |
 | --- | --- | --- |
-| `manager.py` | 11,205 | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, price/forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
-| `config_flow.py` | 1,105 | Config/options flow and mapping/setup UI logic. |
-| `price_sources.py` | 1,018 | Price contract v1 (`PRICE_CONTRACT_VERSION = 1`): adapter detection, per-day contract rebuild, interval helpers, canonical direction. |
-| `tariffs.py` | 864 | Tariff engine and 30-minute profile handling. |
+| `manager.py` | 10,637 | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, price/forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
+| `config_flow.py` | 1,015 | Config/options flow and mapping/setup UI logic. |
+| `price_sources.py` | 1,006 | Price contract v1 (`PRICE_CONTRACT_VERSION = 1`): adapter detection, per-day contract rebuild, interval helpers, canonical direction. |
 | `forecast_ai.py` | 843 | Deterministic pure-Python ML helpers: backtest, GBM challenger, features, conformal intervals, provider weighting, regime/outlier helpers. **No HA imports.** |
+| `tariffs.py` | 829 | Tariff engine and 30-minute profile handling. |
 | `forecast.py` | 820 | Deterministic forecast math: HDD regression, sanitisation, walk-forward selection, hourly profile. **No HA imports.** |
-| `entity_map.py` | 781 | Entity mapping/catalogue; source of truth for mapped HA entity IDs/defaults. |
-| `__init__.py` | 753 | Integration setup, config-entry/runtime wiring, config migrations. |
+| `entity_map.py` | 804 | Entity mapping/catalogue; source of truth for mapped HA entity IDs/defaults. |
+| `__init__.py` | 752 | Integration setup, config-entry/runtime wiring, config migrations. |
 | `inverter_provider.py` | 599 | Provider-specific behavior. |
-| `sensor.py` | 361 | Forecast/schedule/status sensors exposing runtime payloads. |
-| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.16"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
-| `performance.py` | 322 | Performance helpers. |
-| `config_backup.py` | 312 | Config backup/restore via HA storage helpers. |
-| `const.py` | 283 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
+| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.17"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
+| `sensor.py` | 320 | Forecast/schedule/status sensors exposing runtime payloads. |
+| `performance.py` | 314 | Performance helpers. |
+| `config_backup.py` | 290 | Config backup/restore validation (no HA imports). |
+| `const.py` | 268 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
 | `inverter_config.py` | 234 | Inverter config metadata/provider-specific behavior. |
-| `history.py` | 205 | History handling. |
-| `telemetry.py` | 166 | Telemetry helpers. |
+| `tariff_catalog.py` | 169 | Tariff catalog loader/refresh (data: `tariff_catalog.json`); HTTPS-only remote refresh, 1 MB cap. |
+| `history.py` | 168 | History handling. |
 | `number.py` | 163 | Number platform. |
-| `tariff_catalog.py` | 159 | Tariff catalog loader (data: `tariff_catalog.json`). |
+| `telemetry.py` | 128 | Pure telemetry quality helpers (no HA imports). |
 | `select.py` | 114 | Select platform. |
 | `switch.py` | 100 | Switch platform. |
 | `schedule_helpers.py` | 67 | Schedule helpers. |
@@ -94,41 +94,41 @@ No physical Deye write path may bypass the central guard:
 
 | Method | Line |
 | --- | --- |
-| `_ensure_control_active` | 654 |
-| `_control_operation` (async context manager) | 659 |
-| `_finish_control_operation` | 689 |
-| `_set_control_transaction_snapshot` | 699 |
-| `_control_rollback_scope` | 712 |
-| `_guard_physical_write` | 766 |
-| `_async_physical_service_call` | 797 |
-| `_control_result_is_current` | 840 |
-| `_control_transaction_is_stale` | 852 |
-| `_async_persist_control_enabled` | 858 |
-| `async_disable_control` | 861 |
-| `async_enable_control` | 918 |
+| `_ensure_control_active` | 639 |
+| `_control_operation` (async context manager) | 644 |
+| `_finish_control_operation` | 674 |
+| `_set_control_transaction_snapshot` | 684 |
+| `_control_rollback_scope` | 697 |
+| `_guard_physical_write` | 751 |
+| `_async_physical_service_call` | 782 |
+| `_control_result_is_current` | 825 |
+| `_control_transaction_is_stale` | 837 |
+| `_async_persist_control_enabled` | 843 |
+| `async_disable_control` | 846 |
+| `async_enable_control` | 903 |
 
 ### 3.3 Sell-power / sell gating (`manager.py`)
 
 | Member | Line |
 | --- | --- |
-| `max_sell_power_number` | 956 |
-| `max_sell_power_range` | 986 |
-| `validate_manual_sell_power_w` | 990 |
-| `normalize_automatic_sell_power_w` | 1029 |
-| `async_set_max_sell_power_number` | 1053 |
-| `async_set_max_sell_power_number_if_needed` | 1068 |
-| `_last_sell_block_signature` (state, L589; assigned 10590/10592) | 589 |
+| `max_sell_power_number` | 941 |
+| `max_sell_power_range` | 971 |
+| `validate_manual_sell_power_w` | 975 |
+| `normalize_automatic_sell_power_w` | 1014 |
+| `async_set_max_sell_power_number` | 1038 |
+| `async_set_max_sell_power_number_if_needed` | 1053 |
+| `_last_sell_block_signature` (state, L574; assigned 10032/10034) | 574 |
 
 ### 3.4 Decision engine (manual schedule vs physical TOU)
 
 | Member | Line |
 | --- | --- |
-| `_tou_range_at_minute` | 2628 |
-| `_physical_tou_soc_at_minute` | 2648 (also defined 7984 in the physical TOU engine block) |
-| `active_decision_at_minute` | 2737 |
-| `active_decision` | 2751 |
-| `soc_diagnostics` (default `stale_after_seconds=900`) | 2906 |
-| `active_decision_control_diagnostics` | 3953 |
+| `_tou_range_at_minute` | 2540 |
+| `physical_tou_soc_at_minute` (public; `_physical_tou_soc_at_minute` delegates, L7492) | 7480 |
+| `active_decision_at_minute` | 2640 |
+| `active_decision` | 2654 |
+| `soc_diagnostics` (default `stale_after_seconds=900`) | 2809 |
+| `active_decision_control_diagnostics` | 3855 |
 
 Key rules:
 - **Manual Schedule activation** controls the timed control source (manual rows).
@@ -140,33 +140,31 @@ Key rules:
 
 | Method | Line |
 | --- | --- |
-| `async_set_work_mode` | 7160 |
-| `async_set_work_mode_if_needed` | 7180 |
-| `async_set_number` | 7198 |
-| `async_set_select` | 7207 |
-| `async_set_number_if_needed` | 7217 |
-| `async_set_switch` | 7227 |
-| `async_set_switch_if_needed` | 7236 |
-| `async_set_time` | 7245 |
-| `async_set_boolean_control` | 7277 |
+| `async_set_work_mode` | 6695 |
+| `async_set_work_mode_if_needed` | 6715 |
+| `async_set_number` | 6733 |
+| `async_set_select` | 6742 |
+| `async_set_switch` | 6752 |
+| `async_set_time` | 6761 |
+| `async_set_boolean_control` | 6793 |
 
 ### 3.6 Pending-control lifecycle (`manager.py`)
 
 | Member | Line |
 | --- | --- |
-| `_start_schedule_input_listener` | 7554 |
-| `_spawn_control_task` | 7653 |
-| `_tou_transaction_lock_obj` (creation) | 8002 |
+| `_start_schedule_input_listener` | 7070 |
+| `_spawn_control_task` | 7161 |
+| `_tou_transaction_lock_obj` (creation) | 7510 |
 
 ### 3.7 Forecast entry points (`manager.py`)
 
 | Member | Line |
 | --- | --- |
-| `power_forecast` (dataclass field) | 529 |
-| `power_forecast_items` | 5121 |
-| `power_forecast_temperature_entity` | 5184 |
-| `build_power_forecast` | 5627 |
-| `integration_version` (hard-coded payload) | 4061 |
+| `power_forecast` (dataclass field) | 514 |
+| `power_forecast_items` | 4864 |
+| `power_forecast_temperature_entity` | 4931 |
+| `build_power_forecast` | 5432 |
+| `integration_version` (hard-coded payload) | 3963 |
 
 ---
 
@@ -196,10 +194,8 @@ Key rules:
 
 ### Staleness constants (`manager.py`)
 
-- `_SOLCAST_DAILY_FORECAST_STALE_SECONDS = 30 * 60 * 60` (L20)
-- `_SOLCAST_TRACKING_STALE_SECONDS = 30 * 60` (L21)
-- `_INVERTER_LINK_STALE_SECONDS = 600` (L30)
-- `_INVERTER_LINK_UNAVAILABLE_TICKS = 2` / `_INVERTER_LINK_AVAILABLE_TICKS = 2` (L31–32)
+- `_INVERTER_LINK_STALE_SECONDS = 600` (L25)
+- `_INVERTER_LINK_UNAVAILABLE_TICKS = 2` / `_INVERTER_LINK_AVAILABLE_TICKS = 2` (L26–27)
 - Measurement sources normalize to W/kWh with `stale_after_seconds=900` and **no zero fallback**.
 
 ---
@@ -210,7 +206,7 @@ Key rules:
   `PriceInterval` (L58), `detect_source_adapter` (L75), `default_price_contract` (L101),
   `normalize_price_contract` (L175), `rebuild_price_contract` (L332),
   `migrate_legacy_price_contracts` (L451), `resolve_price_schema` (L509),
-  `aggregate_hourly` (L831), `canonical_maps` (L1008).
+  `aggregate_hourly` (L831).
 - `tariffs.py` + `tariff_catalog.py` + `tariff_catalog.json` — tariff catalog and
   30-minute profile engine.
 
@@ -306,12 +302,12 @@ for f in tests/test_*.js; do node "$f"; done
 ```
 
 Notes:
-- `pytest` may not be installed; 9 test modules are pytest-style and fail under
+- `pytest` may not be installed; 8 test modules are pytest-style and fail under
   `unittest` discovery without it: `test_power_forecast.py`,
   `test_stage5g3b1_performance.py`, `test_stage5g3c_runtime_diagnostics.py`,
   `test_stage5g4i_soc_health.py`, `test_stage5g4k3_price_sources.py`,
   `test_stage5g4k3a_price_mapping.py`, `test_stage5g4k3e_v2_seller_tariffs.py`,
-  `test_stage5g4k5_open_issues.py`, `test_stage5h3_solcast_consistency.py`.
+  `test_stage5g4k5_open_issues.py`.
 - No live Home Assistant runtime/integration harness exists in this environment;
   never claim HA runtime/integration tests passed unless actually run.
 - Tests must use local fixtures/mocks; never depend on live Home Assistant, real APIs,
@@ -324,7 +320,7 @@ Notes:
 
 - `custom_components/deye_energy/manifest.json` (`version`)
 - `custom_components/deye_energy/frontend.py` (`CARD_RESOURCE_REVISION` / resource URL version)
-- `custom_components/deye_energy/manager.py` (hard-coded `integration_version` payload, L4061)
+- `custom_components/deye_energy/manager.py` (hard-coded `integration_version` payload, L3963)
 - `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`
 - `CHANGELOG.md` (full history) and `RELEASE_NOTES.md` (current release notes)
 - Any card `// Resource revision:` headers/comments as used by this repo

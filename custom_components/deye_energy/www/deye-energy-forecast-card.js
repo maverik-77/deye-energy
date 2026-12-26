@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.16
+// Resource revision: v=0.8.3.17
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -589,20 +589,22 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           </div>
           <div class="fc-modal-body">
             ${tempCompare}
-            <table class="fc-table">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col" class="fc-num">Full Day Forecast</th>
-                  <th scope="col" class="fc-num">Actual so far</th>
-                  <th scope="col" class="fc-num">Forecasted remaining</th>
-                  <th scope="col" class="fc-num">Potential Difference</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>${body}</tbody>
-              <tfoot>${footerRow}</tfoot>
-            </table>
+            <div class="fc-table-scroll">
+              <table class="fc-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col" class="fc-num">Full Day<br>Forecast</th>
+                    <th scope="col" class="fc-num">Actual<br>so far</th>
+                    <th scope="col" class="fc-num">Forecasted<br>remaining</th>
+                    <th scope="col" class="fc-num">Potential<br>Difference</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>${body}</tbody>
+                <tfoot>${footerRow}</tfoot>
+              </table>
+            </div>
           </div>
           <div class="fc-modal-foot">${this._esc(this._todaySummary(rows))} Potential Difference = (actual so far + forecasted remaining) − full-day forecast; Status uses the same tolerance as Yesterday.</div>
         </div>
@@ -682,19 +684,21 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           </div>
           <div class="fc-modal-body">
             ${tempCompare}
-            <table class="fc-table">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col" class="fc-num">Forecast</th>
-                  <th scope="col" class="fc-num">Actual</th>
-                  <th scope="col" class="fc-num">Difference</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>${body}</tbody>
-              <tfoot>${footerRow}</tfoot>
-            </table>
+            <div class="fc-table-scroll">
+              <table class="fc-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col" class="fc-num">Forecast</th>
+                    <th scope="col" class="fc-num">Actual</th>
+                    <th scope="col" class="fc-num">Difference</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>${body}</tbody>
+                <tfoot>${footerRow}</tfoot>
+              </table>
+            </div>
           </div>
           <div class="fc-modal-foot">${this._esc(this._yesterdaySummary(rows))}</div>
         </div>
@@ -1279,13 +1283,12 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const showBothTemp = isActual && tempKind === "actual"
       && temp !== null && temp !== "" && Number.isFinite(Number(temp))
       && fcTemp !== null && fcTemp !== "" && Number.isFinite(Number(fcTemp));
-    const dark = this._isDarkMode();
     let tone = "";
     if (showBothKwh && fcKwh !== kwh) {
       const under = fcKwh < kwh;
-      tone = dark
-        ? (under ? { bg: "#134E4A", fg: "#99F6E4" } : { bg: "#4C1D95", fg: "#DDD6FE" })
-        : (under ? { bg: "#CCFBF1", fg: "#115E59" } : { bg: "#EDE9FE", fg: "#5B21B6" });
+      // Same deep tone in light and dark mode so the coloured tooltip stays
+      // readable on the light card instead of washing out to near-white.
+      tone = under ? { bg: "#134E4A", fg: "#99F6E4" } : { bg: "#4C1D95", fg: "#DDD6FE" };
     }
     const inherit = tone ? ' style="color:inherit"' : "";
     let kwhText;
@@ -1697,19 +1700,20 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-tip-temp { margin-top: 6px; color: #ffd9a0; font-size: 10px; }
           .fc-tip-devices { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(158,184,200,.25); }
           .fc-tip-note { margin-top: 4px; color: #9fe3a8; font-size: 11px; }
-          .fc-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; font-family: Roboto,Arial,sans-serif; }
+          .fc-modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; font-family: Roboto,Arial,sans-serif; }
           .fc-modal[hidden] { display: none; }
           .fc-modal-backdrop { position: absolute; inset: 0; background: rgba(2,9,19,.74); }
-          .fc-modal-panel { position: relative; width: min(680px, 100%); max-height: min(84vh, 640px); overflow: auto; background: linear-gradient(180deg,#06131c,#040d14); border: 1px solid rgba(118,166,190,.4); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6); color: #eef7ff; }
-          .fc-modal-panel-today { width: min(920px, 100%); }
+          .fc-modal-panel { position: relative; width: min(680px, 100%); max-width: 100%; min-width: 0; max-height: min(84vh, 640px); overflow-y: auto; overflow-x: hidden; box-sizing: border-box; background: linear-gradient(180deg,#06131c,#040d14); border: 1px solid rgba(118,166,190,.4); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6); color: #eef7ff; }
+          .fc-modal-panel-today { width: min(700px, 100%); }
           .fc-modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; background: linear-gradient(180deg,#071620,rgba(7,22,32,.92)); border-bottom: 1px solid rgba(118,166,190,.22); }
           .fc-modal-title { font-size: 16px; font-weight: 700; }
           .fc-modal-sub { font-size: 11px; color: #9eb8c8; margin-top: 2px; }
           .fc-modal-close { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(118,166,190,.35); background: rgba(255,255,255,.04); color: #cfe3f0; font-size: 18px; line-height: 1; cursor: pointer; }
           .fc-modal-close:hover, .fc-modal-close:focus-visible { border-color: rgba(255,183,77,.6); color: #ffd9a0; outline: none; }
-          .fc-modal-body { padding: 4px 16px 0; }
+          .fc-modal-body { padding: 4px 16px 0; min-width: 0; }
+          .fc-table-scroll { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
           .fc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          .fc-table th { padding: 8px 6px; text-align: left; color: #9eb8c8; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid rgba(118,166,190,.22); white-space: nowrap; }
+          .fc-table th { padding: 8px 6px; text-align: left; color: #9eb8c8; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid rgba(118,166,190,.22); white-space: normal; line-height: 1.25; vertical-align: bottom; }
           .fc-table td { padding: 8px 6px; border-bottom: 1px solid rgba(118,166,190,.12); vertical-align: middle; }
           .fc-table tfoot td { border-bottom: none; border-top: 1px solid rgba(118,166,190,.28); font-weight: 700; }
           .fc-table .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1742,7 +1746,17 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-empty { margin-top: 10px; color: #9eb8c8; font-size: 13px; }
           @media (max-width: 520px) {
             .fc-pill-value { font-size: 18px; }
-            .fc-chip-fit { display: none; }
+            .fc-modal { padding: 10px; }
+            .fc-modal-panel { max-height: calc(100vh - 20px); }
+            .fc-modal-head { padding: 12px 12px 9px; gap: 8px; }
+            .fc-modal-title { font-size: 15px; }
+            .fc-modal-body { padding: 4px 10px 0; }
+            .fc-modal-foot { padding: 10px 12px 14px; }
+            .fc-table { font-size: 11px; }
+            .fc-table th { padding: 6px 4px; font-size: 10px; }
+            .fc-table td { padding: 6px 4px; }
+            .fc-table-item { gap: 5px; }
+            .fc-badge { padding: 2px 6px; }
           }
         </style>
         <div class="fc-root" data-status="${this._esc(payload.status)}" style="padding:16px;">

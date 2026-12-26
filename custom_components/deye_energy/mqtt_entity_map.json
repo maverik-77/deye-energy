@@ -19,17 +19,6 @@
       "pv_power_sensor": "sensor.deye_pv_power",
       "load_power_sensor": "sensor.deye_load_power",
       "battery_power_sensor": "sensor.deye_battery_power",
-      "solcast_current_power_sensor": "sensor.solcast_pv_forecast_power_now",
-      "solcast_forecast_today_sensor": "sensor.solcast_pv_forecast_forecast_today",
-      "solcast_forecast_tomorrow_sensor": "sensor.solcast_pv_forecast_forecast_tomorrow",
-      "solcast_forecast_day_3_sensor": "sensor.solcast_pv_forecast_forecast_day_3",
-      "solcast_forecast_day_4_sensor": "sensor.solcast_pv_forecast_forecast_day_4",
-      "solcast_forecast_day_5_sensor": "sensor.solcast_pv_forecast_forecast_day_5",
-      "solcast_forecast_day_6_sensor": "sensor.solcast_pv_forecast_forecast_day_6",
-      "solcast_forecast_day_7_sensor": "sensor.solcast_pv_forecast_forecast_day_7",
-      "solcast_remaining_today_sensor": "sensor.solcast_pv_forecast_forecast_remaining_today",
-      "solcast_peak_power_today_sensor": "sensor.solcast_pv_forecast_peak_forecast_today",
-      "solcast_peak_time_today_sensor": "sensor.solcast_pv_forecast_peak_time_today",
       "daily_pv_production_sensor": "sensor.deye_day_pv_energy",
       "weather_entity": "weather.home",
       "pv1_power_sensor": "sensor.deye_pv1_power",
@@ -186,105 +175,6 @@
         "tokens": [
           "buy price tomorrow",
           "import next day rates"
-        ]
-      },
-      "solcast_current_power_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "power now"
-        ]
-      },
-      "solcast_forecast_today_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "forecast today"
-        ]
-      },
-      "solcast_forecast_tomorrow_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "forecast tomorrow"
-        ]
-      },
-      "solcast_forecast_day_3_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "day 3"
-        ]
-      },
-      "solcast_forecast_day_4_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "day 4"
-        ]
-      },
-      "solcast_forecast_day_5_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "day 5"
-        ]
-      },
-      "solcast_forecast_day_6_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "day 6"
-        ]
-      },
-      "solcast_forecast_day_7_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "day 7"
-        ]
-      },
-      "solcast_remaining_today_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "remaining"
-        ]
-      },
-      "solcast_peak_power_today_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "peak forecast"
-        ]
-      },
-      "solcast_peak_time_today_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "solcast",
-          "peak time"
         ]
       },
       "weather_entity": {

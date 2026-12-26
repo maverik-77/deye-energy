@@ -2,21 +2,21 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.16-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.17-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
 
 Deye Energy is a custom Home Assistant integration for planning and safely
 controlling a Deye hybrid inverter. It combines a 24-hour manual schedule, the
-six physical Deye Time Of Use (TOU) ranges, energy prices, Solcast forecasts and
-statistics in a family of Lovelace cards. It is built and tested for the **Deye
+six physical Deye Time Of Use (TOU) ranges, energy prices and statistics in a
+family of Lovelace cards. It is built and tested for the **Deye
 SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT via
 the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.16:** Small visual refinements — in light mode the forecast chart's temperature line and markers are now white `#FFFFFF` (dark mode keeps cream `#FEF3C7`), the power-flow battery SOC bar is taller with no inset padding so its ten segments fill the full gauge height, and the dark solar-pv node artwork is re-encoded as a true 256×256 PNG inside its `.svg` (was a mislabelled 1024×1024 JPEG). The resource revision moves to `v=0.8.3.16`, so browsers fetch the updated cards instead of cached modules. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.17:** Simplification release — the obsolete Solcast forecast ingestion, the Sales statistics section and its sold-energy/value sensors, and the Schedule settings overlay (gear button) are removed. The Schedule page is now four tabs on the base page (Manual schedule, Deye Time Of Use, Tariff and distribution, System and diagnostics), and the forecast card's Today overlay table is wrapped in a scrollable container. Selling-mode controls and the `daily_energy_sold` grid-export sensor are kept. A full codebase audit removed dead code across the backend and cards and made tariff-catalog refresh HTTPS-only. The resource revision moves to `v=0.8.3.17`, so browsers fetch the updated cards instead of cached modules; restart Home Assistant and hard-refresh the browser after upgrading. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -40,12 +40,9 @@ adaptation to work correctly.
   `layout.phase_count: 3` where separate L1/L2/L3 readings are needed.
 - **Power formatting:** the main card's live power readouts and backend decision
   text switch W→kW at 10 kW (2 decimals on the card, 1 decimal in backend
-  decisions), while the generic `formatPower` helper used for Solcast/graph-style
-  readouts switches at 1 kW with 2 decimals. Power-flow links switch at 10 kW and
-  use 1 decimal in kW.
+  decisions). Power-flow links switch at 10 kW and use 1 decimal in kW.
 - **Prices** from Octopus Energy or any mapped entity, an Octopus tariff
   catalogue and a fully manual tariff mode.
-- **Solcast forecast analysis** with history.
 - **Seven-day appliance power forecast** card
   (`custom:deye-energy-forecast-card`) and sensors
   (`sensor.deye_energy_power_forecast_today`, `_tomorrow`, `_7_days`) fitted to
@@ -117,7 +114,7 @@ adaptation to work correctly.
   coloured by charge level and shown with one decimal, and per-node click to
   open Home Assistant more-info are supported.
 
-  A summary row above the four main nodes shows Overall grid (import/export
+  A summary row below the power flow diagram shows Overall grid (import/export
   power), Electricity (import energy and cost today), Gas (import and cost today)
   and Export (export energy and income today) by default; optional
   backend-configured summary chip groups can also appear, and both values in
@@ -126,10 +123,9 @@ adaptation to work correctly.
   and live timestamp once data has loaded. Energy-period values keep the kWh unit
   on the same row.
 
-  Active links carry discrete SVG glow balls: the base duration is
-  `18 / flow_animation_speed` seconds (`flow_animation_speed` defaults to 6,
-  clamped to 1–20), divided by `clamp(sqrt(abs(power) / 1000), 0.4, 3)` and
-  clamped to 0.35–8 seconds, so higher link power means faster travel. Direction
+   Active links carry discrete SVG glow balls: the travel duration is linear in
+   link power, from 8 seconds at 0 W down to 0.8 seconds at 5000 W (power is
+   clamped to 0–5000 W), so higher link power means faster travel. Direction
   comes from the signed flow, so the arrowhead and ball travel always agree. A
   reversal runs a 1.6 s staged transition: dim the current glow and old arrow,
   cross-fade the arrowhead to the other end, re-brighten the glow and resume
@@ -173,8 +169,7 @@ adaptation to work correctly.
 - Home Assistant 2026.6 or newer;
 - a **Deye SUN-16K-SG01LP1-EU** inverter whose entities are available in Home Assistant (this is the model the integration is configured and tested for; other Deye inverters/models will likely need configuration/entity-mapping adaptation);
 - **[Sunsynk / Deye Inverter Add-on (multi)](https://github.com/kbialek/deye-inverter-mqtt) by kbialek** — required for the Sunsynk/Deye MQTT profile used by the SUN-16K-SG01LP1-EU setup; ESPHome Deye (Lewa-Reka), Solarman and custom-mapping profiles do not require it, and the `deye_addon` profile is read-only;
-- optional: the Solcast PV Forecast integration, a weather entity, an energy
-  price entity.
+- optional: a weather entity, an energy price entity.
 
 ## Supported inverter connections
 
@@ -220,8 +215,8 @@ limit; Grid Charge permission remains a separate TOU setting.
 
 The **Inverter configuration** card (`custom:deye-energy-inverter-config-card`)
 is a standalone card, separate from the main Energy Manager settings. Add it
-manually to any dashboard; the bundled `deye-energy` dashboard has only Manager,
-Graphs and Power flow tabs.
+manually to any dashboard; the bundled `deye-energy` dashboard has Manager,
+Graphs, Power flow and Forecast tabs.
 
 The card has three top-level tabs: **Inverter configuration**, **Power flow**
 and **Graph config**. The Inverter configuration tab contains the sub-tabs
@@ -277,7 +272,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.16
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
       type: module
 ```
 
@@ -317,9 +312,10 @@ Enable/Disable saves internally without clearing edit mode; new rows added durin
 an edit session stay editable, and removing a row asks for confirmation.
 The row covering the current time has a slow amber/orange text/icon glow so the
 active window is easy to spot. The manual header also contains the shared
-Settings gear and Deye control button.
-The gear opens **Settings and diagnostics** on its **Tariff and distribution**
-tab by default; the only other tab is **System and diagnostics**.
+Deye control button.
+The base Schedule page has four tabs: **Manual schedule**, **Deye Time Of Use**,
+**Tariff and distribution**, and **System and diagnostics**. There is no
+separate settings overlay or gear button.
 
 Manual rows use `minimum_sell_soc` for **Stop selling at SOC**; legacy `tou_soc`
 on manual rows is ignored. The physical TOU SOC stays with each physical TOU
@@ -349,17 +345,18 @@ From.
 - The tab keeps the operation status and schedule-synchronisation summary, so
   confirmed writes and reverse-sync changes remain visible.
 
-## Settings and diagnostics
+## Tariff and distribution / System and diagnostics
 
-The shared Settings gear opens a single overlay with two tabs:
+These are tabs on the base Schedule page alongside **Manual schedule** and
+**Deye Time Of Use**:
 
-- **Tariff and distribution** (the default tab) for the tariff provider, plan
-  and manual rates;
+- **Tariff and distribution** for the tariff provider, plan and manual rates;
 - **System and diagnostics** for connection status, required entities, mapping,
   physical TOU read-back, capabilities, last apply attempt and backup/restore
   controls.
 
-There is no separate Mode settings, profile-form, mapping or history overlay.
+There is no separate settings overlay, or Mode settings, profile-form, mapping
+or history overlay.
 Manual rows are edited in the **Manual schedule** tab and the six physical TOU
 ranges are edited inline in the **Deye Time Of Use** tab; inverter current
 limits are edited in the standalone **Inverter configuration** card. The backend
@@ -397,7 +394,7 @@ Octopus Go uses the selected seller tariff's rates; the bundled DSO entry adds
 `0` because account unit rates already include distribution. Agile needs the
 rates events, and Flexible has no fixed bundled rate — enter your unit rate in
 manual mode or map the Octopus rates entities. Change the plan or enter your own
-values under the gear's **Tariff and distribution** tab.
+values under the Schedule page's **Tariff and distribution** tab.
 
 ### Known limitations of the tariff engine
 
@@ -430,7 +427,7 @@ python3 -m pytest -q                    # full Python suite
 for file in tests/*.js; do node "$file"; done  # all frontend suites
 ```
 
-The suite currently holds 41 Python and 39 JavaScript test files, including
+The suite currently holds 42 Python and 38 JavaScript test files, including
 `tests/test_power_forecast.py` (model, sanitisation, dynamic Home items,
 per-item weather flags, power/energy conversion, yesterday actuals, cache
 signature and payload) and `tests/test_forecast_card.js` (card rendering,

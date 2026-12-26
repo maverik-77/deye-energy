@@ -8,7 +8,6 @@ renaming historical rows.
 
 from __future__ import annotations
 
-from copy import deepcopy
 from dataclasses import dataclass
 import math
 from typing import Any
@@ -109,42 +108,6 @@ def update_energy_counter(
         "total_increasing": bool(total_increasing),
     }
     return CounterUpdate(max(0.0, delta), reset, first, state)
-
-
-def migrate_solcast_payload(raw: Any) -> tuple[dict[str, Any], bool]:
-    """Add unambiguous forecast snapshot fields to old Solcast rows."""
-    data = deepcopy(raw) if isinstance(raw, dict) else {}
-    changed = int(finite_float(data.get("schema_version")) or 1) < HISTORY_SCHEMA_VERSION
-    history = data.get("history") if isinstance(data.get("history"), list) else []
-    migrated: list[dict[str, Any]] = []
-    for source in history:
-        row = dict(source) if isinstance(source, dict) else {}
-        legacy = finite_float(row.get("forecast_kwh"))
-        if "initial_forecast_kwh" not in row:
-            row["initial_forecast_kwh"] = legacy
-            changed = True
-        if "latest_forecast_kwh" not in row:
-            row["latest_forecast_kwh"] = legacy
-            changed = True
-        row.setdefault("forecast_snapshots", [])
-        migrated.append(row)
-    tracking = dict(data.get("tracking")) if isinstance(data.get("tracking"), dict) else {}
-    legacy_tracking = finite_float(tracking.get("forecast"))
-    if tracking and "initial_forecast_kwh" not in tracking:
-        tracking["initial_forecast_kwh"] = legacy_tracking
-        changed = True
-    if tracking and "latest_forecast_kwh" not in tracking:
-        tracking["latest_forecast_kwh"] = legacy_tracking
-        changed = True
-    if tracking and "forecast_snapshots" not in tracking:
-        tracking["forecast_snapshots"] = []
-        changed = True
-    data.update(
-        schema_version=HISTORY_SCHEMA_VERSION,
-        history=migrated,
-        tracking=tracking,
-    )
-    return data, changed
 
 
 def compact_energy_sample(value: Any) -> dict[str, Any]:

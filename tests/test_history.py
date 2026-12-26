@@ -35,26 +35,6 @@ class HistoryMigrationTests(unittest.TestCase):
         self.assertNotIn("schema_version", raw)
 
 
-    def test_solcast_migration_marks_legacy_forecast_as_initial_and_latest(self):
-        raw = {"history": [{"date": "2026-07-27", "forecast_kwh": 22.5}]}
-        migrated, _changed = history.migrate_solcast_payload(raw)
-        row = migrated["history"][0]
-        self.assertEqual(row["initial_forecast_kwh"], 22.5)
-        self.assertEqual(row["latest_forecast_kwh"], 22.5)
-        self.assertEqual(row["forecast_snapshots"], [])
-
-    def test_issue_8_solcast_migration_keeps_empty_tracking_truly_empty(self):
-        raw = {
-            "schema_version": history.HISTORY_SCHEMA_VERSION,
-            "history": [],
-            "tracking": {},
-        }
-
-        migrated, changed = history.migrate_solcast_payload(raw)
-
-        self.assertFalse(changed)
-        self.assertEqual(migrated["tracking"], {})
-
 
 
 class CounterTests(unittest.TestCase):

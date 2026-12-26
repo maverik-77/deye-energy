@@ -1,10 +1,9 @@
-// Resource revision: v=0.8.3.16
+// Resource revision: v=0.8.3.17
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
     this._interacting = false;
     this._pendingRender = false;
-    this._dialog = null;
     this._lastTouDiagnosticsSignature = "";
     this._mappingDraft = null;
     this._mappingEditing = false;
@@ -42,7 +41,6 @@ export class DeyeEnergyCard extends HTMLElement {
     this._defaultsStatus = "idle";
     this._defaultsMessage = "";
     this._resumeApplying = false;
-    this._settingsTab = "tariff";
     this._scheduleTab = "manual";
     this._updateFrame = null;
     this._lastSlowSignature = "";
@@ -86,9 +84,7 @@ export class DeyeEnergyCard extends HTMLElement {
       section: null,
       sections: {
         prices: true,
-        solcast: true,
         schedule: true,
-        sales_stats: true,
       },
       mobile: {
         mode: "auto",
@@ -100,7 +96,6 @@ export class DeyeEnergyCard extends HTMLElement {
       },
       prices_ratio: 0.80,
       buy_prices_ratio: 0.80,
-      solcast_ratio: 1.40,
       flow_animation_speed: 6,
     };
     const phaseCount = asNumber(cfg.phase_count, defaults.phase_count, 1, 3);
@@ -122,17 +117,14 @@ export class DeyeEnergyCard extends HTMLElement {
       allow_horizontal_scroll: asBool(cfg.allow_horizontal_scroll, defaults.allow_horizontal_scroll),
       grid_columns: cfg.grid_columns === null || cfg.grid_columns === undefined ? defaults.grid_columns : asNumber(cfg.grid_columns, defaults.grid_columns, 1, 6),
       grid_gap: asNumber(cfg.grid_gap, defaults.grid_gap, 0, 64),
-      section: asString(cfg.section, defaults.section, ["prices", "solcast", "schedule", "sales_stats", "settings"]),
+      section: asString(cfg.section, defaults.section, ["prices", "schedule"]),
       sections: {
         prices: asBool(cfg.sections?.prices, defaults.sections.prices),
-        solcast: asBool(cfg.sections?.solcast, defaults.sections.solcast),
         schedule: asBool(cfg.sections?.schedule, defaults.sections.schedule),
-        sales_stats: asBool(cfg.sections?.sales_stats, defaults.sections.sales_stats),
       },
       mobile,
       prices_ratio: asNumber(cfg.prices_ratio, defaults.prices_ratio, 0.1, 5),
       buy_prices_ratio: asNumber(cfg.buy_prices_ratio, defaults.buy_prices_ratio, 0.1, 5),
-      solcast_ratio: asNumber(cfg.solcast_ratio, defaults.solcast_ratio, 0.1, 5),
       flow_animation_speed: asNumber(cfg.flow_animation_speed, defaults.flow_animation_speed, 1, 20),
     };
   }
@@ -170,24 +162,6 @@ export class DeyeEnergyCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (!this._dialogCloseHandler) {
-      this._dialogCloseHandler = (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        const closeControl = target?.closest("[data-close-dialog]");
-        if (!closeControl || !this.contains(closeControl)) return;
-        if (closeControl.classList.contains("overlay") && target !== closeControl) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.closeDialog();
-      };
-      this.addEventListener("click", this._dialogCloseHandler);
-    }
-    if (!this._dialogEscapeHandler) {
-      this._dialogEscapeHandler = (event) => {
-        if (event.key === "Escape" && this._dialog) this.closeDialog();
-      };
-      this.ownerDocument?.addEventListener("keydown", this._dialogEscapeHandler);
-    }
     if (!this._wheelInteractionHandler) {
       this._wheelInteractionHandler = () => this.holdInteraction(900);
       this.addEventListener("wheel", this._wheelInteractionHandler, { passive: true });
@@ -230,10 +204,6 @@ export class DeyeEnergyCard extends HTMLElement {
       el._demScrollController = null;
     });
     this._pageScrollTops = [];
-    if (this._dialogEscapeHandler) {
-      this.ownerDocument?.removeEventListener("keydown", this._dialogEscapeHandler);
-      this._dialogEscapeHandler = null;
-    }
     if (this._wheelInteractionHandler) {
       this.removeEventListener("wheel", this._wheelInteractionHandler);
       this._wheelInteractionHandler = null;
@@ -254,19 +224,7 @@ export class DeyeEnergyCard extends HTMLElement {
       this.removeEventListener("focusout", this._focusOutInteractionHandler);
       this._focusOutInteractionHandler = null;
     }
-    if (this._dialogCloseHandler) {
-      this.removeEventListener("click", this._dialogCloseHandler);
-      this._dialogCloseHandler = null;
-    }
     window.clearTimeout(this._interactionRelease);
-  }
-
-  closeDialog() {
-    if (!this._dialog) return;
-    this._dialog = null;
-    this._interacting = false;
-    this.render();
-    return true;
   }
 
   scheduleStateSignature(hass = this._hass) {
@@ -285,7 +243,7 @@ export class DeyeEnergyCard extends HTMLElement {
       const touSignature = this.touDiagnosticsSignature();
       if (touSignature !== this._lastTouDiagnosticsSignature) {
         this._lastTouDiagnosticsSignature = touSignature;
-        if (this._scheduleTab === "tou" && !this._dialog) this.requestScheduleRender();
+        if (this._scheduleTab === "tou") this.requestScheduleRender();
       }
       if (scheduleChanged) {
         this.requestScheduleRender();
@@ -462,24 +420,10 @@ export class DeyeEnergyCard extends HTMLElement {
     const rawStatus = this.state(statusEntity);
     const [modeText, modeClass] = this.readMode(rawStatus);
     const batterySoc = this.entity("sensor", "battery_soc");
-    const soldEnergyToday = this.entity("sensor", "sold_energy_today");
-    const soldValueToday = this.entity("sensor", "sold_value_today");
     const sellPriceToday = this.entity("sensor", ["sell_price_today", "energy_price"]);
     const sellPriceTomorrow = this.entity("sensor", "sell_price_tomorrow");
     const buyPriceToday = this.entity("sensor", "buy_price_today");
     const buyPriceTomorrow = this.entity("sensor", "buy_price_tomorrow");
-    const solcastPower = this.entity("sensor", "solcast_current_power");
-    const solcastToday = this.entity("sensor", "solcast_forecast_today");
-    const solcastTomorrow = this.entity("sensor", "solcast_forecast_tomorrow");
-    const solcastDay3 = this.entity("sensor", "solcast_forecast_day_3");
-    const solcastDay4 = this.entity("sensor", "solcast_forecast_day_4");
-    const solcastDay5 = this.entity("sensor", "solcast_forecast_day_5");
-    const solcastDay6 = this.entity("sensor", "solcast_forecast_day_6");
-    const solcastDay7 = this.entity("sensor", "solcast_forecast_day_7");
-    const solcastRemaining = this.entity("sensor", "solcast_remaining_today");
-    const solcastPeakPower = this.entity("sensor", "solcast_peak_power_today");
-    const dailyPvProduction = this.entity("sensor", "daily_pv_production");
-    const solcastAccuracy = this.entity("sensor", "solcast_accuracy");
     const minSellPrice = this.entity("number", "minimum_sell_price");
     const priceThreshold = this.asNumber(this.numberState(minSellPrice, 0)) || 0;
     const scheduler = this.entity("switch", "scheduler");
@@ -557,10 +501,6 @@ export class DeyeEnergyCard extends HTMLElement {
     this.setText("[data-live='inverter-ac-voltage']", fmtNum(this.asNumber(this.state(this.acVoltageEntity("inverter"))), 1));
 
     this.setText("[data-live='inverter-temp']", detailed("inverter_ac_temperature") === null ? "—" : `${Math.round(detailed("inverter_ac_temperature"))}`);
-    const soldKwh = this.asNumber(this.state(this.energyStatusEntity("sold_energy_today")), null);
-    const soldGbp = this.asNumber(this.state(this.energyStatusEntity("sold_value_today")), null);
-    this.setText("[data-live='sold-today-kwh']", `${fmtNum(soldKwh, 2)} kWh`);
-    this.setText("[data-live='sold-today-gbp']", `${fmtNum(soldGbp, 2)} GBP`);
 
     this.setText("[data-live='manager-mode']", modeText);
     this.setText("[data-live='manager-active-mode']", modeText);
@@ -585,10 +525,7 @@ export class DeyeEnergyCard extends HTMLElement {
     this.setText("[data-live='current-mode']", this.state(this.entity("sensor", "current_work_mode")));
     this.setText("[data-live='current-sell-power']", `${this.state(this.entity("sensor", "current_sell_power"))} W`);
 
-    const slowEntities = [sellPriceToday, sellPriceTomorrow, buyPriceToday, buyPriceTomorrow, this.entity("sensor", "dashboard_state"),
-      solcastToday, solcastTomorrow, solcastDay3, solcastDay4, solcastDay5, solcastDay6,
-      solcastDay7, solcastRemaining, solcastPeakPower, dailyPvProduction, solcastAccuracy,
-      soldEnergyToday, soldValueToday];
+    const slowEntities = [sellPriceToday, sellPriceTomorrow, buyPriceToday, buyPriceTomorrow, this.entity("sensor", "dashboard_state")];
     const slowSignature = slowEntities.map((entityId) => {
       const entity = this._hass?.states?.[entityId];
       return `${entityId}:${entity?.state}:${entity?.last_updated || ""}`;
@@ -607,41 +544,6 @@ export class DeyeEnergyCard extends HTMLElement {
     const canonicalBuyNow = this.canonicalPriceMaps("buy")[0].get(currentHour);
     this.setText("[data-live='buy-now']", `${this.formatPrice(canonicalBuyNow)} GBP/kWh`);
     this.updatePriceTable("buy-prices", buyPriceToday, buyPriceTomorrow, 0, false);
-    this.setText("[data-live='solcast-power']", this.formatPower(this.state(solcastPower)));
-    const solcastAccuracyAttrs = this._hass?.states?.[solcastAccuracy]?.attributes || {};
-    const solcastForecastValue = this.asNumber(solcastAccuracyAttrs.forecast_today_kwh);
-    const dailyPvValue = this.asNumber(solcastAccuracyAttrs.production_today_kwh);
-    const solcastDifference = this.asNumber(solcastAccuracyAttrs.forecast_difference_today_kwh);
-    const realizationTodayValue = this.asNumber(solcastAccuracyAttrs.realization_today_pct);
-    const historicalAccuracyValue = this.asNumber(solcastAccuracyAttrs.historical_accuracy_pct)
-      ?? this.asNumber(this.state(solcastAccuracy));
-    const remainingForecastValue = this.asNumber(solcastAccuracyAttrs.remaining_forecast_kwh);
-    const forecastTomorrowValue = this.asNumber(solcastAccuracyAttrs.forecast_tomorrow_kwh);
-    this.setText("[data-live='solcast-today']", this.formatEnergy(solcastForecastValue));
-    this.setText("[data-live='solcast-remaining']", this.formatEnergy(remainingForecastValue));
-    this.setText("[data-live='solcast-tomorrow']", this.formatEnergy(forecastTomorrowValue));
-    this.setText("[data-live='solcast-peak-power']", this.formatPower(this.state(solcastPeakPower)));
-    this.setText("[data-live='solcast-best-day']", this.bestSolcastDay([solcastToday, solcastTomorrow, solcastDay3, solcastDay4, solcastDay5, solcastDay6, solcastDay7]));
-    this.setText("[data-live='solcast-performance-forecast']", this.formatEnergy(solcastForecastValue));
-    this.setText("[data-live='solcast-performance-actual']", this.formatEnergy(dailyPvValue));
-    this.setText("[data-live='solcast-performance-difference']", this.formatSignedEnergy(solcastDifference));
-    this.setText("[data-live='solcast-performance-progress']", realizationTodayValue === null ? "missing" : `${realizationTodayValue.toFixed(1)} %`);
-    this.setText("[data-live='solcast-performance-accuracy']", historicalAccuracyValue === null ? "missing" : `${historicalAccuracyValue.toFixed(1)} %`);
-    if (!this.isInteracting()) {
-      this.setHtml("[data-live-html='solcast-days']", this.solcastDaysChart([solcastToday, solcastTomorrow, solcastDay3, solcastDay4, solcastDay5, solcastDay6, solcastDay7]));
-      this.setHtml("[data-live-html='solcast-chart']", this.solcastChart(solcastToday, solcastTomorrow));
-    }
-    if (!this.isInteracting()) {
-      const salesScrollTop = this.querySelector("[data-scroll-key='sales-month']")?.scrollTop;
-      const salesHourlyTop = this.querySelector("[data-scroll-key='sales-hourly']")?.scrollTop;
-      this.setHtml("[data-live-html='sales-stats']", this.salesStatsPanel());
-      const salesScroll = this.querySelector("[data-scroll-key='sales-month']");
-      const salesHourly = this.querySelector("[data-scroll-key='sales-hourly']");
-      if (salesScrollTop !== undefined && salesScroll) salesScroll.scrollTop = salesScrollTop;
-      if (salesHourlyTop !== undefined && salesHourly) salesHourly.scrollTop = salesHourlyTop;
-      if (salesScroll) this.attachScrollHandlers(salesScroll);
-      if (salesHourly) this.attachScrollHandlers(salesHourly);
-    }
     this.updateToggleButtons();
   }
 
@@ -862,10 +764,6 @@ export class DeyeEnergyCard extends HTMLElement {
     return { date: null, hour: fallback };
   }
 
-  hourFromValue(value, fallback = null) {
-    return this.priceSlotFromValue(value, fallback).hour;
-  }
-
   priceCell(value, threshold = 0, highIsGood = true) {
     const number = this.asNumber(value);
     if (number === null) return `<span class="price missing">missing</span>`;
@@ -891,244 +789,6 @@ export class DeyeEnergyCard extends HTMLElement {
     const number = this.asNumber(value);
     if (number === null) return "—";
     return Math.abs(number) >= 10000 ? `${(number / 1000).toFixed(2)} kW` : `${Math.round(number)} W`;
-  }
-
-  formatPower(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "missing";
-    if (Math.abs(number) >= 1000) return `${(number / 1000).toFixed(2)} kW`;
-    return `${Math.round(number)} W`;
-  }
-
-  formatEnergy(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "missing";
-    return `${number.toFixed(2)} kWh`;
-  }
-
-  formatSignedEnergy(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "missing";
-    return `${number > 0 ? "+" : ""}${number.toFixed(2)} kWh`;
-  }
-
-  forecastFromObject(item) {
-    if (!item || typeof item !== "object") return null;
-    const keys = ["pv_estimate", "estimate", "value", "energy", "kwh", "forecast", "state"];
-    for (const key of keys) {
-      if (item[key] !== undefined) {
-        const value = this.asNumber(item[key]);
-        if (value !== null) return value;
-      }
-    }
-    return null;
-  }
-
-  forecastTimeFromObject(item) {
-    if (!item || typeof item !== "object") return null;
-    const keys = ["period_start", "start", "from", "time", "datetime", "timestamp", "hour"];
-    for (const key of keys) {
-      if (item[key] !== undefined) return item[key];
-    }
-    return null;
-  }
-
-  addForecastCandidate(map, item, fallbackHour = null, aggregate = false) {
-    let hour = null;
-    let value = null;
-    if (Array.isArray(item)) {
-      hour = this.hourFromValue(item[0], fallbackHour);
-      value = this.asNumber(item[1]);
-    } else if (item && typeof item === "object") {
-      hour = this.hourFromValue(this.forecastTimeFromObject(item), fallbackHour);
-      value = this.forecastFromObject(item);
-    } else {
-      hour = fallbackHour;
-      value = this.asNumber(item);
-    }
-    if (hour === null || value === null || value < 0) return;
-    map.set(hour, aggregate ? (map.get(hour) || 0) + value : (map.has(hour) ? map.get(hour) : value));
-  }
-
-  readForecastMap(entityId) {
-    const entity = this._hass?.states?.[entityId];
-    const map = new Map();
-    if (!entity) return map;
-    const attrs = entity.attributes || {};
-
-    const parseSource = (source, aggregate = false) => {
-      if (!source) return;
-      if (Array.isArray(source)) {
-        source.forEach((item, index) => this.addForecastCandidate(map, item, index < 24 ? index : null, aggregate));
-        return;
-      }
-      if (typeof source === "object") {
-        Object.entries(source).forEach(([key, value], index) => {
-          const fallbackHour = index < 24 ? index : null;
-          if (value && typeof value === "object" && !Array.isArray(value)) {
-            this.addForecastCandidate(map, { ...value, hour: value.hour ?? key }, fallbackHour, aggregate);
-          } else {
-            this.addForecastCandidate(map, [key, value], fallbackHour, aggregate);
-          }
-        });
-      }
-    };
-
-    [
-      attrs.detailedHourly,
-      attrs.detailed_hourly,
-      attrs.hourly,
-      attrs.hours,
-      attrs.today,
-      attrs.tomorrow,
-    ].forEach((source) => parseSource(source, false));
-
-    if (map.size === 0) {
-      [attrs.detailedForecast, attrs.detailed_forecast, attrs.forecast, attrs.intervals].forEach((source) => parseSource(source, true));
-    }
-    return map;
-  }
-
-  solcastChart(todayEntity, tomorrowEntity) {
-    const today = this.readForecastMap(todayEntity);
-    const tomorrow = this.readForecastMap(tomorrowEntity);
-    const values = [...today.values(), ...tomorrow.values()].map((value) => this.asNumber(value) || 0);
-    const max = Math.max(0.001, ...values);
-    const currentHour = new Date().getHours();
-    const bars = Array.from({ length: 24 }, (_, hour) => {
-      const todayValue = this.asNumber(today.get(hour)) || 0;
-      const tomorrowValue = this.asNumber(tomorrow.get(hour)) || 0;
-      const todayHeight = Math.max(3, Math.round((todayValue / max) * 100));
-      const tomorrowHeight = Math.max(3, Math.round((tomorrowValue / max) * 100));
-      return `<div class="solcast-bar ${hour === currentHour ? "now" : ""}" title="${this.hourLabel(hour)}: today ${todayValue.toFixed(2)} kWh, tomorrow ${tomorrowValue.toFixed(2)} kWh">
-        <div class="solcast-columns">
-          <span class="today" style="height:${todayHeight}%"></span>
-          <span class="tomorrow" style="height:${tomorrowHeight}%"></span>
-        </div>
-        <em>${String(hour).padStart(2, "0")}</em>
-      </div>`;
-    }).join("");
-    return `<div class="solcast-chart"><div class="solcast-bars">${bars}</div></div>
-      <div class="solcast-legend"><span class="today"></span>Today <span class="tomorrow"></span>Tomorrow</div>`;
-  }
-
-  solcastDaysChart(entities) {
-    const days = this.solcastDayData(entities);
-    const max = Math.max(0.001, ...days.map((day) => day.value || 0));
-    const bars = days.map((day) => {
-      const number = day.value || 0;
-      const height = Math.max(6, Math.round((number / max) * 100));
-      const missing = day.value === null;
-      return `<div class="solcast-day ${missing ? "missing" : ""}" title="${day.label}: ${missing ? "missing" : `${number.toFixed(2)} kWh`}">
-        <div class="solcast-day-head"><strong>${day.label}</strong><em>${day.date}</em></div>
-        <div class="solcast-day-meter"><span style="height:${height}%"></span></div>
-        <b>${missing ? "-" : number.toFixed(1)} kWh</b>
-      </div>`;
-    }).join("");
-    return `<div class="solcast-days">${bars}</div>`;
-  }
-
-  solcastDayData(entities) {
-    const labels = ["Today", "Tomorrow", "in 2 days", "in 3 days", "in 4 days", "in 5 days", "in 6 days"];
-    return entities.map((entityId, index) => {
-      const date = new Date();
-      date.setHours(12, 0, 0, 0);
-      date.setDate(date.getDate() + index);
-      return {
-        label: labels[index],
-        date: this.powerFlowDateStamp(date),
-        value: this.asNumber(this.state(entityId)),
-      };
-    });
-  }
-
-  bestSolcastDay(entities) {
-    const days = this.solcastDayData(entities).filter((day) => day.value !== null);
-    if (!days.length) return "missing";
-    const best = days.reduce((winner, day) => (day.value > winner.value ? day : winner), days[0]);
-    return `${best.label} / ${best.value.toFixed(1)} kWh`;
-  }
-
-  salesAttributes() {
-    return this._hass?.states?.[this.entity("sensor", "sold_energy_today")]?.attributes || {};
-  }
-
-  salesRows(key) {
-    const attrs = this.salesAttributes();
-    const rows = attrs[key];
-    return Array.isArray(rows) ? rows : [];
-  }
-
-  formatKwh(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "0.000";
-    return number.toFixed(3);
-  }
-
-  formatMoney(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "0.00";
-    return number.toFixed(2);
-  }
-
-  salesStatsPanel() {
-    const attrs = this.salesAttributes();
-    const hourly = this.salesRows("hourly_today");
-    const week = this.salesRows("week");
-    const month = this.salesRows("month");
-    const todayKwh = this.asNumber(this.state(this.entity("sensor", "sold_energy_today"), 0)) || 0;
-    const todayValue = this.asNumber(attrs.sold_value_today) || this.asNumber(this.state(this.entity("sensor", "sold_value_today"), 0)) || 0;
-    const hourKwh = this.asNumber(attrs.sold_energy_current_hour) || this.asNumber(this.state(this.entity("sensor", "sold_energy_current_hour"), 0)) || 0;
-    const hourValue = this.asNumber(attrs.sold_value_current_hour) || this.asNumber(this.state(this.entity("sensor", "sold_value_current_hour"), 0)) || 0;
-    const maxHour = Math.max(0.001, ...hourly.map((row) => this.asNumber(row.kwh) || 0));
-    const weekKwh = this.asNumber(attrs.sold_energy_week) || week.reduce((sum, row) => sum + (this.asNumber(row.kwh) || 0), 0);
-    const weekValue = this.asNumber(attrs.sold_value_week) || week.reduce((sum, row) => sum + (this.asNumber(row.value) || 0), 0);
-    const monthKwh = this.asNumber(attrs.sold_energy_month) || month.reduce((sum, row) => sum + (this.asNumber(row.kwh) || 0), 0);
-    const monthValue = this.asNumber(attrs.sold_value_month) || month.reduce((sum, row) => sum + (this.asNumber(row.value) || 0), 0);
-    const currentHour = new Date().getHours();
-
-    const bars = hourly.map((row) => {
-      const hour = this.asNumber(row.hour) ?? 0;
-      const kwh = this.asNumber(row.kwh) || 0;
-      const value = this.asNumber(row.value) || 0;
-      const height = Math.max(4, Math.round((kwh / maxHour) * 86));
-      return `<div class="sales-bar ${hour === currentHour ? "now" : ""}" title="${row.label}: ${this.formatKwh(kwh)} kWh / ${this.formatMoney(value)} GBP">
-        <span style="height:${height}%"></span><em>${String(hour).padStart(2, "0")}</em>
-      </div>`;
-    }).join("");
-
-    const dailyRows = (rows, emptyText) => {
-      if (!rows.length) return `<tr><td colspan="3">${emptyText}</td></tr>`;
-      return rows.slice(-31).reverse().map((row) => `<tr>
-        <td>${row.label || row.date || "-"}</td>
-        <td>${this.formatKwh(row.kwh)} kWh</td>
-        <td>${this.formatMoney(row.value)} GBP</td>
-      </tr>`).join("");
-    };
-    const hourlyRows = hourly.map((row) => `<tr>
-      <td>${row.label || this.hourLabel(row.hour || 0)}</td>
-      <td>${this.formatKwh(row.kwh)} kWh</td>
-      <td>${this.formatMoney(row.value)} GBP</td>
-    </tr>`).join("");
-
-    return `
-      <div class="sales-summary">
-        ${this.stat("Today's energy", `${this.formatKwh(todayKwh)} kWh`, "sales-energy", "", "sell")}
-        ${this.stat("Today's value", `${this.formatMoney(todayValue)} GBP`, "sales-value", "", "money")}
-        ${this.stat("This hour", `${this.formatKwh(hourKwh)} kWh / ${this.formatMoney(hourValue)} GBP`, "sales-hour", "", "clock")}
-        ${this.stat("Week", `${this.formatKwh(weekKwh)} kWh / ${this.formatMoney(weekValue)} GBP`, "sales-week", "", "chart")}
-        ${this.stat("Month", `${this.formatKwh(monthKwh)} kWh / ${this.formatMoney(monthValue)} GBP`, "sales-month", "", "calendar")}
-      </div>
-      <div class="sales-chart">${bars}</div>
-      <div class="sales-tables">
-        <div><div class="section-label">Today hour by hour</div><div class="sales-scroll" data-scroll-key="sales-hourly"><table class="mini-table"><tbody>${hourlyRows}</tbody></table></div></div>
-        <div><div class="section-label">Last 7 days</div><table class="mini-table"><tbody>${dailyRows(week, "No week history")}</tbody></table></div>
-        <div><div class="section-label">Current month</div><div class="sales-scroll" data-scroll-key="sales-month"><table class="mini-table"><tbody>${dailyRows(month, "No month history")}</tbody></table></div></div>
-      </div>`;
-  }
-
-  options(entityId, fallback = []) {
-    return this._hass?.states?.[entityId]?.attributes?.options || fallback;
   }
 
   norm(value) {
@@ -1222,10 +882,6 @@ export class DeyeEnergyCard extends HTMLElement {
 
   controlEntityId() {
     return this.controlState().entity_id;
-  }
-
-  controlEnabled() {
-    return this.controlState().enabled;
   }
 
   controlStatus() {
@@ -1509,13 +1165,6 @@ export class DeyeEnergyCard extends HTMLElement {
     }
   }
 
-  pill(entityId, text = null) {
-    const state = this.displayState(entityId, "missing");
-    const cls = state === "on" ? "on" : state === "off" ? "off" : "missing";
-    const label = text || (state === "on" ? "yes" : state === "off" ? "no" : "missing");
-    return `<button class="pill ${cls}" data-toggle="${entityId}" ${this.exists(entityId) ? "" : "disabled"}>${label}</button>`;
-  }
-
   escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   }
@@ -1760,7 +1409,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.16")} \u00b7 card 0.8.3.16 (resource revision v=0.8.3.16)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.17")} \u00b7 card 0.8.3.17 (resource revision v=0.8.3.17)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -2969,18 +2618,20 @@ export class DeyeEnergyCard extends HTMLElement {
     );
   }
 
-  renderScheduleTabs(manualPanel, touPanel = "") {
-    const tab = ["manual", "tou"].includes(this._scheduleTab) ? this._scheduleTab : "manual";
+  renderScheduleTabs(manualPanel, touPanel = "", tariffPanel = "", systemPanel = "") {
+    const tab = ["manual", "tou", "tariff", "system"].includes(this._scheduleTab) ? this._scheduleTab : "manual";
     const scheduleTabButton = (key, label) => `<button type="button" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}">${label}</button>`;
     const panel = (key, content) => `<div class="schedule-tab-panel" data-schedule-panel="${key}" ${tab === key ? "" : "hidden"}>${content}</div>`;
     const sourceBanner = this.manualScheduleIsActive()
       ? `<div class="good schedule-source-banner" data-schedule-source-banner>Manual schedule is active — its rows are applied to the inverter. Use Disable here to stop applying them.</div>`
       : "";
     return `<section class="schedule-shell">
-      <div class="schedule-tabs">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}</div>
+      <div class="schedule-tabs">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}${scheduleTabButton("tariff", "Tariff and distribution")}${scheduleTabButton("system", "System and diagnostics")}</div>
       ${sourceBanner}
       ${panel("manual", manualPanel)}
       ${touPanel ? panel("tou", touPanel) : ""}
+      ${panel("tariff", tariffPanel)}
+      ${panel("system", systemPanel)}
     </section>`;
   }
 
@@ -3039,13 +2690,12 @@ export class DeyeEnergyCard extends HTMLElement {
       : `<button type="button" class="tool-btn" data-manual-activate="1" ${this._manualScheduleSaving ? "disabled" : ""}>Manual schedule — Enable</button>`;
     const control = this.controlState();
     const controlButton = `<button class="tool-btn ${control.enabled ? "active" : ""}" data-control-toggle="1" ${control.pending ? "disabled" : ""}>Deye control — ${this.escapeHtml(control.status)}</button>`;
-    const settingsButton = `<button class="gear-btn" data-open-settings="1" title="Settings">${this.iconSvg("gear")}</button>`;
     return `<div class="schedule-head manual-panel-head">
         <div class="schedule-title">
           <h2>Manual schedule</h2>
           <p>Define time ranges for each row. Rows are applied to the inverter while the manual schedule is enabled.</p>
         </div>
-        <div class="schedule-tools">${toggle}${controlButton}${settingsButton}</div>
+        <div class="schedule-tools">${toggle}${controlButton}</div>
       </div>
       <div class="schedule-table-card">
         <table class="schedule-table manual-schedule-table">
@@ -3183,10 +2833,6 @@ export class DeyeEnergyCard extends HTMLElement {
     const liveCard = liveKey ? ` data-live-card="${liveKey}"` : "";
     const liveValue = liveKey ? ` data-live="${liveKey}"` : "";
     return `<div class="stat ${cls}"${liveCard}>${icon ? `<i class="stat-icon">${this.iconSvg(icon)}</i>` : ""}<div class="stat-copy"><span>${label}</span><strong${liveValue}>${value}</strong></div></div>`;
-  }
-
-  row(label, value, cls = "") {
-    return `<div class="row ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
   }
 
   readMode(rawStatus) {
@@ -3376,15 +3022,9 @@ export class DeyeEnergyCard extends HTMLElement {
       edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13 6l4 4"/></svg>',
       drag: '<svg viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></svg>',
       remove: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
-      gear: '<svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/><path d="M4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4"/></svg>',
       check: '<svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg>',
-      close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-      clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-      chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>',
-      money: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.8-.7-1.8-1-3-1-1.7 0-3 .9-3 2s1 1.8 3 2.2 3 1.1 3 2.3-1.3 2-3 2c-1.3 0-2.5-.4-3.3-1.2M12 5v14"/></svg>',
-      calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h.01m4 0h.01m4 0h.01M8 18h.01m4 0h.01"/></svg>',
     };
-    return icons[type] || icons.gear;
+    return icons[type] || "";
   }
 
   modePill(mode, enabled) {
@@ -3403,35 +3043,6 @@ export class DeyeEnergyCard extends HTMLElement {
     return `<span class="bad">Incomplete mapping: ${count}/6 Deye ranges</span>`;
   }
 
-  renderDialog() {
-    if (!this._dialog) return "";
-
-    if (this._dialog.type === "settings") {
-      const tab = this._settingsTab || "tariff";
-      const tabButton = (key, label) => `<button class="${tab === key ? "active" : ""}" data-settings-tab="${key}">${label}</button>`;
-      let body = "";
-      if (tab === "tariff") {
-        body = this.renderTariffTab();
-      } else if (tab === "system") {
-        body = this.renderDiagnostics();
-      }
-
-      return `<div class="overlay" data-close-dialog="1">
-        <section class="dialog settings-dialog" data-dialog-box="1">
-          <div class="dialog-head"><strong>Settings and diagnostics</strong><button type="button" data-close-dialog="1">${this.iconSvg("close")}</button></div>
-          <div class="settings-layout">
-            <nav class="settings-nav">
-              ${tabButton("tariff", "Tariff and distribution")}
-              ${tabButton("system", "System and diagnostics")}
-            </nav>
-            <div class="settings-content">${body}</div>
-          </div>
-        </section>
-      </div>`;
-    }
-    return "";
-  }
-
   renderV073() {
     if (!this._hass) return;
     this._pendingRender = false;
@@ -3441,28 +3052,8 @@ export class DeyeEnergyCard extends HTMLElement {
     const sellPriceTomorrow = this.entity("sensor", "sell_price_tomorrow");
     const buyPriceToday = this.entity("sensor", "buy_price_today");
     const buyPriceTomorrow = this.entity("sensor", "buy_price_tomorrow");
-    const solcastPower = this.entity("sensor", "solcast_current_power");
-    const solcastToday = this.entity("sensor", "solcast_forecast_today");
-    const solcastTomorrow = this.entity("sensor", "solcast_forecast_tomorrow");
-    const solcastDay3 = this.entity("sensor", "solcast_forecast_day_3");
-    const solcastDay4 = this.entity("sensor", "solcast_forecast_day_4");
-    const solcastDay5 = this.entity("sensor", "solcast_forecast_day_5");
-    const solcastDay6 = this.entity("sensor", "solcast_forecast_day_6");
-    const solcastDay7 = this.entity("sensor", "solcast_forecast_day_7");
-    const solcastPeakPower = this.entity("sensor", "solcast_peak_power_today");
-    const solcastAccuracy = this.entity("sensor", "solcast_accuracy");
     const minSellPrice = this.entity("number", "minimum_sell_price");
     const priceThreshold = this.asNumber(this.numberState(minSellPrice, 0)) || 0;
-    const solcastEntities = [solcastToday, solcastTomorrow, solcastDay3, solcastDay4, solcastDay5, solcastDay6, solcastDay7];
-    const solcastAccuracyAttrs = this._hass?.states?.[solcastAccuracy]?.attributes || {};
-    const solcastForecastValue = this.asNumber(solcastAccuracyAttrs.forecast_today_kwh);
-    const dailyPvValue = this.asNumber(solcastAccuracyAttrs.production_today_kwh);
-    const solcastDifference = this.asNumber(solcastAccuracyAttrs.forecast_difference_today_kwh);
-    const realizationTodayValue = this.asNumber(solcastAccuracyAttrs.realization_today_pct);
-    const historicalAccuracyValue = this.asNumber(solcastAccuracyAttrs.historical_accuracy_pct)
-      ?? this.asNumber(this.state(solcastAccuracy));
-    const remainingForecastValue = this.asNumber(solcastAccuracyAttrs.remaining_forecast_kwh);
-    const forecastTomorrowValue = this.asNumber(solcastAccuracyAttrs.forecast_tomorrow_kwh);
 
     const layout = this.effectiveLayout();
     const dashStyle = [];
@@ -3487,17 +3078,12 @@ export class DeyeEnergyCard extends HTMLElement {
       ? "display:contents"
       : layout.layout_mode === "single"
         ? (layout.section === "prices" && !layout.is_mobile ? "grid-template-columns:minmax(0,1fr) minmax(0,1fr)" : "grid-template-columns:minmax(0,1fr)")
-        : (layout.is_mobile ? "grid-template-columns:minmax(0,1fr)" : `grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr ${layout.solcast_ratio}fr`);
+        : (layout.is_mobile ? "grid-template-columns:minmax(0,1fr)" : `grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr`);
 
     const isSingle = layout.layout_mode === "single";
     const showPrices = isSingle ? layout.section === "prices" : layout.sections.prices;
     const showBuyPrices = isSingle ? layout.section === "prices" : layout.sections.prices;
-    const showSolcast = isSingle ? layout.section === "solcast" : layout.sections.solcast;
     const showSchedule = isSingle ? layout.section === "schedule" : layout.sections.schedule;
-    const showSales = isSingle ? layout.section === "sales_stats" : layout.sections.sales_stats;
-    if (isSingle && ["settings"].includes(layout.section) && !this._dialog) {
-      this._dialog = { type: layout.section };
-    }
 
     const pricesSection = showPrices ? `
              <section class="panel price-panel">
@@ -3515,96 +3101,56 @@ export class DeyeEnergyCard extends HTMLElement {
                </div>
                ${this.priceTable(buyPriceToday, buyPriceTomorrow, 0, false, "buy-prices")}
              </section>` : "";
-    const solcastSection = showSolcast ? `
-             <section class="panel solcast-panel">
-               <h2 class="panel-title">Solcast forecast</h2>
-               <div class="solcast-summary">
-                 ${this.stat("Now", this.formatPower(this.state(solcastPower)), "", "solcast-power")}
-                 ${this.stat("Today", this.formatEnergy(solcastForecastValue), "", "solcast-today")}
-                 ${this.stat("Remaining", this.formatEnergy(remainingForecastValue), "", "solcast-remaining")}
-                 ${this.stat("Tomorrow", this.formatEnergy(forecastTomorrowValue), "", "solcast-tomorrow")}
-                 ${this.stat("Peak", this.formatPower(this.state(solcastPeakPower)), "", "solcast-peak-power")}
-                 ${this.stat("Best day", this.bestSolcastDay(solcastEntities), "", "solcast-best-day")}
-               </div>
-               <div data-live-html="solcast-days">${this.solcastDaysChart(solcastEntities)}</div>
-               <div data-live-html="solcast-chart">${this.solcastChart(solcastToday, solcastTomorrow)}</div>
-               <div class="solcast-performance">
-                 ${this.stat("Forecast for today", this.formatEnergy(solcastForecastValue), "", "solcast-performance-forecast")}
-                 ${this.stat("Actual production", this.formatEnergy(dailyPvValue), "", "solcast-performance-actual")}
-                 ${this.stat("Difference", this.formatSignedEnergy(solcastDifference), "", "solcast-performance-difference")}
-                 ${this.stat("Today's fulfilment", realizationTodayValue === null ? "missing" : `${realizationTodayValue.toFixed(1)} %`, "", "solcast-performance-progress")}
-                 ${this.stat("Historical accuracy", historicalAccuracyValue === null ? "missing" : `${historicalAccuracyValue.toFixed(1)} %`, "", "solcast-performance-accuracy")}
-               </div>
-             </section>` : "";
-    const infoGridSection = (showPrices || showBuyPrices || showSolcast) ? `
+    const infoGridSection = (showPrices || showBuyPrices) ? `
            <div class="info-grid" style="${infoGridStyle}">
             ${pricesSection}
             ${buyPricesSection}
-            ${solcastSection}
            </div>` : "";
     const scheduleSection = showSchedule
-      ? this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent())
+      ? this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderTariffTab(), this.renderDiagnostics())
       : "";
-    const salesSection = showSales ? `
-           <section class="panel sales-panel"><h2 class="panel-title">${this.iconSvg("chart")} Selling statistics</h2><div data-live-html="sales-stats">${this.salesStatsPanel()}</div></section>` : "";
 
     this.innerHTML = `
       <ha-card class="theme-schedule-dark">
         <style>
           ha-card{--bg:#020b12;--panel:rgba(9,24,35,.92);--panel2:rgba(13,31,45,.88);--panel3:rgba(16,38,54,.72);--line:rgba(118,166,190,.22);--line2:rgba(80,169,226,.38);--text:#eef7ff;--muted:#9eb8c8;--blue:#159bff;--blue2:#0a6ad8;--green:#7ee22d;--green2:#35d66f;--purple:#bc63ff;--gold:#f6a619;--red:#ff4242;overflow:hidden;background:radial-gradient(circle at 18% 0%,rgba(26,106,164,.22),transparent 34%),linear-gradient(180deg,#020913,#06131c 54%,#050b10);color:var(--text);border:1px solid rgba(101,142,164,.32);box-shadow:0 18px 45px rgba(0,0,0,.35)}
- .dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;font-size:14px}.dialog-host{position:relative}.dem-v073>*,.info-grid>*,.panel,.schedule-shell,.sales-panel{min-width:0;max-width:100%;box-sizing:border-box}
+ .dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;font-size:14px}.dem-v073>*,.info-grid>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}
            svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
           button{font:inherit}
-           .panel,.schedule-shell,.table-wrap{box-sizing:border-box;border:1px solid rgba(107,157,182,.34);border-radius:10px;background:radial-gradient(circle at 12% 8%,rgba(20,85,130,.16),transparent 32%),linear-gradient(180deg,rgba(5,16,26,.98),rgba(7,21,32,.98));box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.18)}
+           .panel,.schedule-shell{box-sizing:border-box;border:1px solid rgba(107,157,182,.34);border-radius:10px;background:radial-gradient(circle at 12% 8%,rgba(20,85,130,.16),transparent 32%),linear-gradient(180deg,rgba(5,16,26,.98),rgba(7,21,32,.98));box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.18)}
           .panel-title{margin:0;padding:12px 14px;background:linear-gradient(180deg,rgba(16,45,61,.92),rgba(6,20,31,.86));border-bottom:1px solid rgba(107,157,182,.24);font-size:18px;font-weight:800;color:#fff}
           .stat{border:1px solid rgba(111,154,178,.45);border-radius:7px;background:rgba(7,18,28,.74);padding:10px;min-width:0}
           .stat span{display:block;color:#a9c1d0;font-size:12px}.stat strong{display:block;margin-top:4px;color:#fff;font-size:18px;line-height:1.2}.stat.good strong,.good{color:#2dff95!important}.stat.warn strong,.warn{color:#ffd95c!important}.bad{color:#ff6b7a!important}
-           .info-grid{display:grid;grid-template-columns:0.85fr 0.85fr 1.30fr;gap:14px;align-items:stretch;width:100%;box-sizing:border-box}.info-grid>.panel{height:auto;min-height:470px;display:flex;flex-direction:column;min-width:0}
-          .price-summary,.solcast-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:9px}.price-summary.single{grid-template-columns:1fr}.price-summary .stat strong,.solcast-summary .stat strong{font-size:14px}
+           .info-grid{display:grid;grid-template-columns:0.85fr 0.85fr;gap:14px;align-items:stretch;width:100%;box-sizing:border-box}.info-grid>.panel{height:auto;min-height:470px;display:flex;flex-direction:column;min-width:0}
+          .price-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:9px}.price-summary.single{grid-template-columns:1fr}.price-summary .stat strong{font-size:14px}
           .price-scroll{height:auto;flex:0 0 auto;min-height:0;overflow:visible;border-top:1px solid var(--line);overscroll-behavior:contain}.price-table{width:100%;border-collapse:collapse;table-layout:fixed}.price-table th,.price-table td{padding:3px 8px;border-top:1px solid var(--line);font-size:11px;line-height:14px}.price-table th{position:sticky;top:0;z-index:1;background:rgba(18,42,59,.96);color:#d8f4ff;text-align:left}.price-table tbody tr.active{background:rgba(37,105,151,.32);box-shadow:inset 3px 0 0 var(--blue)}.price-table tbody tr.active td:first-child{color:#fff;font-weight:900}.price{font-weight:900;color:#e9f7ff}.price.good{color:#2dff95}.price.warn{color:#ffd95c}.price.missing{opacity:.55}
-                     .solcast-days{display:grid;grid-template-columns:repeat(7,minmax(58px,1fr));gap:8px;padding:9px;border-top:1px solid var(--line)}.solcast-day{height:104px;border:1px solid var(--line);border-radius:8px;background:rgba(7,18,28,.72);display:grid;grid-template-rows:auto 1fr auto;gap:4px;padding:6px}.solcast-day-head{display:flex;justify-content:space-between;gap:4px}.solcast-day-head strong{font-size:11px;color:#e8f7ff;white-space:nowrap}.solcast-day-head em{font-style:normal;font-size:10px;color:#88a7bb}.solcast-day-meter{display:flex;align-items:end;justify-content:center;border-radius:6px;background:rgba(255,255,255,.03)}.solcast-day-meter span{width:34px;border-radius:8px 8px 2px 2px;background:linear-gradient(180deg,#ffd166,#39ef8d);min-height:8px}.solcast-day b{text-align:center;font-size:11px}.solcast-day.missing{opacity:.45}
-                     .solcast-panel{width:100%;max-width:100%;min-width:0;overflow:hidden}.solcast-panel [data-live-html="solcast-days"],.solcast-panel [data-live-html="solcast-chart"]{width:100%;max-width:100%;min-width:0;overflow:hidden}.solcast-chart{height:170px;max-width:100%;min-width:0;overflow-x:hidden;border-top:1px solid var(--line);padding:10px 8px 0;box-sizing:border-box;overscroll-behavior:contain}.solcast-bars{height:146px;width:100%;max-width:100%;min-width:0;display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:4px;align-items:end}.solcast-bar{height:146px;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.solcast-columns{height:128px;width:100%;display:flex;align-items:end;justify-content:center;gap:2px}.solcast-columns span{display:block;width:42%;border-radius:4px 4px 0 0;min-height:3px}.solcast-columns .today{background:#2dff95}.solcast-columns .tomorrow{background:#57b9ff}.solcast-bar.now .solcast-columns span{box-shadow:0 0 0 1px #ffd166 inset}.solcast-bar em{font-style:normal;font-size:10px;color:#89a5b5;writing-mode:vertical-rl;transform:rotate(180deg)}.solcast-legend{display:flex;gap:7px;padding:4px 10px 8px;color:#a9c1d0;font-size:12px}.solcast-legend span{width:10px;height:10px;border-radius:999px;display:inline-block}.solcast-legend .today{background:#2dff95}.solcast-legend .tomorrow{background:#57b9ff}.solcast-performance{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:auto;padding:9px;border-top:1px solid var(--line)}.solcast-performance .stat{padding:8px}.solcast-performance .stat strong{font-size:14px}.live-changed{animation:dem-live-pulse .45s ease-out}@keyframes dem-live-pulse{0%{color:#fff;text-shadow:0 0 10px rgba(87,185,255,.9)}100%{color:inherit;text-shadow:none}}
           .defaults-status{margin-top:10px}.defaults-status.saving{color:#ffd166}.defaults-status.saved{color:var(--green)}.defaults-status.error{color:#ff8b98}button[data-default-action]:disabled{opacity:.55;cursor:wait}
            .schedule-shell{width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;padding:10px;background:radial-gradient(circle at 12% 8%,rgba(20,85,130,.22),transparent 30%),linear-gradient(180deg,rgba(5,16,26,.98),rgba(7,21,32,.98))}
           .schedule-tabs{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--line);overflow-x:auto}.schedule-tabs button{border:1px solid var(--line2);border-radius:7px;background:rgba(255,255,255,.03);color:#dfeef6;padding:8px 12px;white-space:nowrap;cursor:pointer}.schedule-tabs button.active{border-color:var(--blue);color:#fff;background:rgba(21,155,255,.22)}.schedule-tab-panel[hidden]{display:none}.manual-save-actions{justify-content:flex-end;margin-top:10px}
           .schedule-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:8px}.schedule-title h2{margin:0;display:flex;align-items:center;gap:8px;font-size:22px;font-weight:850}.schedule-title p{margin:3px 0 0;color:#c1d4df;font-size:13px}.save-indicator{display:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;line-height:1.2}.save-indicator.saving{display:inline-flex;color:#ffd166;background:rgba(246,166,25,.16)}.save-indicator.saved{display:inline-flex;color:var(--green);background:rgba(53,214,111,.14)}.save-indicator.error{display:inline-flex;max-width:360px;color:#ff8b98;background:rgba(255,77,99,.15);white-space:normal}
-          .schedule-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.tool-btn,.gear-btn,.bulk-actions button,.icon-only{border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;min-height:38px;padding:0 13px;display:inline-flex;align-items:center;gap:9px;cursor:pointer}.tool-btn.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.gear-btn{width:48px;justify-content:center;padding:0}.gear-btn:hover,.tool-btn:hover,.icon-only:hover{border-color:var(--blue);box-shadow:0 0 0 1px rgba(21,155,255,.25) inset}.icon-only{width:32px;min-height:28px;padding:0;justify-content:center}
-           .schedule-table-card{width:100%;max-width:100%;min-width:0;box-sizing:border-box;border:1px solid rgba(107,157,182,.28);border-radius:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;background:rgba(6,19,29,.62)}.schedule-table{width:100%;border-collapse:collapse;table-layout:auto}.schedule-table th,.schedule-table td{padding:1px 4px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}.schedule-table th{background:rgba(19,41,56,.86);color:#d9ecf6;font-size:10px;font-weight:800}.schedule-table td{font-size:11px}.schedule-table tr{height:24px}.schedule-table tr.active{background:rgba(37,105,151,.32);animation:schedule-current-row 1.6s ease-in-out infinite}.schedule-table tr.active td{animation:schedule-current-cell 1.6s ease-in-out infinite}.schedule-table tr.active .time-col{color:#fff;font-weight:800;text-shadow:0 0 8px rgba(87,185,255,.9)}@keyframes schedule-current-row{0%,100%{background:rgba(37,105,151,.26)}50%{background:rgba(37,105,151,.58)}}@keyframes schedule-current-cell{0%,100%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.32),inset 0 0 8px rgba(87,185,255,.10)}50%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.95),inset 0 0 16px rgba(87,185,255,.38)}}.schedule-table tr.selected{background:rgba(0,122,255,.14);box-shadow:inset 0 0 0 1px var(--blue)}.time-col{width:56px;min-width:56px;max-width:56px;text-align:left;white-space:nowrap}.schedule-table .metric,.schedule-table .mode-pill{white-space:nowrap}.schedule-table col.col-time{width:58px}.schedule-table col.col-mode{width:118px}.schedule-table col.col-power{width:76px}.schedule-table col.col-grid{width:54px}.schedule-table col.col-soc{width:56px}.schedule-table col.col-active{width:56px}.schedule-table col.col-action{width:42px}.slot-check{display:inline-flex;align-items:center;justify-content:center}.slot-check input{display:none}.slot-check span{width:18px;height:18px;border:1px solid rgba(159,190,207,.55);border-radius:5px;background:rgba(255,255,255,.02)}.slot-check input:checked+span{background:var(--blue);border-color:var(--blue);box-shadow:inset 0 0 0 3px rgba(0,0,0,.18)}.slot-check input:checked+span::after{content:"";display:block;width:8px;height:5px;border-left:2px solid #00131f;border-bottom:2px solid #00131f;transform:rotate(-45deg);margin:5px 0 0 5px}
+          .schedule-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.tool-btn,.icon-only{border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;min-height:38px;padding:0 13px;display:inline-flex;align-items:center;gap:9px;cursor:pointer}.tool-btn.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.tool-btn:hover,.icon-only:hover{border-color:var(--blue);box-shadow:0 0 0 1px rgba(21,155,255,.25) inset}.icon-only{width:32px;min-height:28px;padding:0;justify-content:center}
+           .schedule-table-card{width:100%;max-width:100%;min-width:0;box-sizing:border-box;border:1px solid rgba(107,157,182,.28);border-radius:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;background:rgba(6,19,29,.62)}.schedule-table{width:100%;border-collapse:collapse;table-layout:auto}.schedule-table th,.schedule-table td{padding:1px 4px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}.schedule-table th{background:rgba(19,41,56,.86);color:#d9ecf6;font-size:10px;font-weight:800}.schedule-table td{font-size:11px}.schedule-table tr{height:24px}.schedule-table tr.active{background:rgba(37,105,151,.32);animation:schedule-current-row 1.6s ease-in-out infinite}.schedule-table tr.active td{animation:schedule-current-cell 1.6s ease-in-out infinite}.schedule-table tr.active .time-col{color:#fff;font-weight:800;text-shadow:0 0 8px rgba(87,185,255,.9)}@keyframes schedule-current-row{0%,100%{background:rgba(37,105,151,.26)}50%{background:rgba(37,105,151,.58)}}@keyframes schedule-current-cell{0%,100%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.32),inset 0 0 8px rgba(87,185,255,.10)}50%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.95),inset 0 0 16px rgba(87,185,255,.38)}}.time-col{width:56px;min-width:56px;max-width:56px;text-align:left;white-space:nowrap}.schedule-table .metric,.schedule-table .mode-pill{white-space:nowrap}.schedule-table col.col-time{width:58px}.schedule-table col.col-mode{width:118px}.schedule-table col.col-power{width:76px}.schedule-table col.col-grid{width:54px}.schedule-table col.col-soc{width:56px}.schedule-table col.col-active{width:56px}.schedule-table col.col-action{width:42px}
           .mode-pill{display:inline-flex;align-items:center;border-radius:6px;padding:3px 7px;font-weight:800;background:#223241;color:#d7e7ef;white-space:nowrap}.mode-pill.selling{background:rgba(72,154,38,.24);color:var(--green)}.mode-pill.zero{background:rgba(21,155,255,.18);color:#55baff}.mode-pill.ct{background:rgba(188,99,255,.18);color:#ce8cff}.mode-pill.charge{background:rgba(246,166,25,.18);color:#ffc65a}.mode-pill.disabled{background:rgba(142,160,172,.16);color:#d6e1e8}.mode-pill.normal{background:rgba(77,171,247,.18);color:#4dabf7}
-          .metric{white-space:nowrap}.metric svg{width:16px;height:16px;vertical-align:-3px}.metric.sell{color:#8cef3b}.metric.discharge{color:#ff4848}.metric.charge{color:#20a9ff}.metric.grid,.metric.grid-current{color:#ffc65a}.metric.soc{color:#d279ff}.metric.price-limit{color:#2dff95}
+          .metric{white-space:nowrap}.metric svg{width:16px;height:16px;vertical-align:-3px}.metric.sell{color:#8cef3b}.metric.grid{color:#ffc65a}.metric.soc{color:#d279ff}
           .pill{border:0;border-radius:999px;min-width:42px;padding:3px 9px;font-weight:900;cursor:pointer;background:#233849;color:#d9edf5}.pill.on{background:linear-gradient(90deg,#0a68d7,#159bff);color:#fff}.pill.off{background:#263e51;color:#d9edf5}.pill.missing{opacity:.62}
           .foot-actions{display:flex;gap:9px;flex-wrap:wrap}.foot-actions button{border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;min-height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}.foot-actions .primary{background:linear-gradient(180deg,#0b7eee,#075bc0);border-color:#159bff}
-          .bulk-panel{border:1px solid rgba(107,157,182,.28);border-radius:8px;background:linear-gradient(180deg,rgba(10,29,45,.95),rgba(7,21,33,.96));padding:20px}.bulk-panel h3{margin:0 0 16px;font-size:20px}.range-box{border:1px solid rgba(21,155,255,.35);border-radius:8px;background:rgba(0,81,145,.18);padding:14px;margin-bottom:16px;color:#2ea7ff}.range-box span,.range-box small{display:block;margin-top:5px}.apply-row{display:grid;grid-template-columns:24px 1fr 1.25fr;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.apply-row input[type="checkbox"]{width:20px;height:20px;accent-color:var(--blue)}.preview-box{margin-top:12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);padding:12px;color:#cbdce5}.bulk-actions{display:flex;justify-content:space-between;gap:10px;margin-top:16px}.bulk-actions .primary{background:linear-gradient(180deg,#72d13b,#41a91d);border-color:#75e247;color:#041007}
-          input,select{width:100%;min-width:0;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:8px}option,select option{background:#fff!important;color:#111!important}.field{position:relative;display:block}.field input{padding-right:42px}.field span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-weight:800;color:#d8ecf7}.row{min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-top:1px solid var(--line)}.row strong{text-align:right}.settings-row{min-height:40px;display:grid;grid-template-columns:1fr 260px;gap:12px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}.settings-row>input[type="checkbox"]{justify-self:end;width:20px;height:20px;accent-color:var(--blue)}.settings-row select{max-width:260px;justify-self:end}.tou-reverse-sync{display:grid;gap:5px}.hint{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);color:#c7d9e2;margin-bottom:12px}.wide-action{width:100%;min-height:38px;border:1px solid rgba(100,145,170,.45);border-radius:8px;background:#173a57;color:#fff;font-weight:800;cursor:pointer}.wide-action:disabled{opacity:.45;cursor:not-allowed}.settings-table{width:100%;border-collapse:collapse}.settings-table th,.settings-table td{padding:8px;border-top:1px solid var(--line);text-align:left}.overlay{position:fixed;inset:0;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}.dialog{width:min(760px,100%);max-height:92vh;overflow:auto;border:1px solid rgba(107,157,182,.45);border-radius:12px;background:radial-gradient(circle at 16% 0%,rgba(22,91,139,.2),transparent 36%),linear-gradient(180deg,#071b2a,#061420);box-shadow:0 25px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04)}.settings-dialog{width:min(880px,100%)}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:linear-gradient(180deg,rgba(14,50,70,.9),rgba(10,30,44,.86));border-bottom:1px solid rgba(107,157,182,.28)}.dialog-head strong{font-size:19px}.dialog-head button{border:0;background:transparent;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}.dialog-head button svg{pointer-events:none}.dialog-body{padding:14px}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;padding:0 14px 14px}.dialog-actions button{border:1px solid var(--line2);border-radius:8px;background:#173a57;color:#fff;min-height:38px;padding:0 16px}.dialog-actions button:disabled{opacity:.45;cursor:not-allowed}
-           .settings-dialog{width:min(1180px,96vw)!important;height:min(820px,92vh);max-height:92vh!important;overflow:hidden!important;display:grid;grid-template-rows:auto minmax(0,1fr)}.settings-layout{min-height:0;display:grid;grid-template-columns:220px minmax(0,1fr)}.settings-nav{padding:12px;border-right:1px solid var(--line);background:rgba(4,15,24,.58);display:flex;flex-direction:column;gap:7px;overflow-y:auto}.settings-nav button{width:100%;min-height:42px;border:1px solid var(--line2);border-radius:7px;background:rgba(255,255,255,.025);color:#dfeef6;padding:8px 10px;text-align:left;cursor:pointer}.settings-nav button.active{border-color:var(--blue);color:#fff;background:rgba(21,155,255,.22)}.settings-content{min-width:0;overflow:auto;overscroll-behavior:contain;padding:14px}.diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}.diagnostic-summary>div{border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);padding:11px}.diagnostic-summary span{display:block;color:#9db7c6;font-size:11px}.diagnostic-summary strong{display:block;margin-top:5px;overflow-wrap:anywhere}.diagnostic-section{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px;background:rgba(255,255,255,.025)}.diagnostic-section h3{margin:0;padding:10px 12px;background:rgba(18,42,59,.78);color:#dff4ff}.diagnostic-entities{max-height:260px;overflow:auto}.diag-badge{display:inline-flex;border-radius:999px;padding:3px 9px;font-weight:800}.diag-badge.ok{color:var(--green);background:rgba(53,214,111,.12)}.diag-badge.error{color:#ff8b98;background:rgba(255,77,99,.13)}.diagnostic-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px}.diagnostic-actions button{min-height:38px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 13px;cursor:pointer}.diagnostic-actions button.danger{background:rgba(138,24,42,.28);border-color:rgba(255,77,99,.55);color:#ff9cab}.diagnostic-actions button.resume{background:rgba(38,112,64,.55);border-color:rgba(103,229,100,.65)}.tou-diagnostics{padding:12px;display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}.schedule-attempt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px}.schedule-attempt>div{border:1px solid var(--line);border-radius:7px;padding:9px;overflow-wrap:anywhere}.schedule-attempt .schedule-attempt-message{grid-column:span 3}.schedule-attempt span{display:block;font-size:11px;color:#9db7c6}.schedule-attempt strong{display:block;margin-top:4px}.schedule-attempt ul{margin:6px 0 0;padding:0;list-style:none}.schedule-attempt li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}.schedule-attempt.failed{background:rgba(145,28,48,.08)}
-           .sales-summary{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:10px}.sales-chart{height:130px;display:grid;grid-template-columns:repeat(24,1fr);gap:4px;align-items:end;padding:10px;border-top:1px solid var(--line)}.sales-bar{height:112px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;min-width:0}.sales-bar span{display:block;width:100%;min-height:4px;border-radius:4px 4px 0 0;background:#35d66f}.sales-bar.now span{background:#ffd166}.sales-bar em{font-style:normal;font-size:10px;color:#8aa8b8;writing-mode:vertical-rl;transform:rotate(180deg)}.sales-tables{display:grid;grid-template-columns:1fr .8fr 1fr;gap:10px;padding:0 10px 10px}.section-label{padding:8px 10px;color:#d9f7ff;background:#1b3445;font-size:12px;font-weight:900;text-transform:uppercase}.sales-scroll{max-height:170px;overflow:auto;overscroll-behavior:contain}.mini-table{width:100%;border-collapse:collapse}.mini-table td{padding:5px 8px;border-top:1px solid var(--line);font-size:12px}
-          .sales-panel{background:radial-gradient(circle at 12% 0%,rgba(20,85,130,.22),transparent 30%),linear-gradient(180deg,rgba(5,16,26,.99),rgba(7,21,32,.99));border-color:rgba(107,157,182,.3)}
-          .sales-panel .panel-title{display:flex;align-items:center;gap:9px;padding:13px 15px;background:transparent;border-bottom:1px solid rgba(107,157,182,.25);font-size:21px}.sales-panel .panel-title svg{width:21px;height:21px;color:var(--blue)}
-          .sales-summary .stat{position:relative;display:flex;align-items:center;gap:11px;min-height:58px;padding:10px 12px;border:1px solid rgba(107,157,182,.28);border-radius:8px;background:linear-gradient(180deg,rgba(12,31,45,.84),rgba(6,19,29,.88));box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
-          .stat-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:rgba(21,155,255,.14);color:#55baff}.stat-icon svg{width:19px;height:19px}.stat-copy{min-width:0;flex:1}.sales-summary .stat span{font-size:11px;color:#8eacbd}.sales-summary .stat strong{font-size:16px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-                     .sales-panel{width:100%;box-sizing:border-box}.sales-panel>div{padding:0 2px 2px}.sales-summary{gap:10px;padding:12px}.sales-summary .stat{border-left:3px solid rgba(21,155,255,.72)}.sales-summary .stat:nth-child(1){border-left-color:var(--green)}.sales-summary .stat:nth-child(2){border-left-color:#ffd166}.sales-summary .stat:nth-child(3){border-left-color:var(--blue)}.sales-summary .stat:nth-child(4){border-left-color:var(--purple)}.sales-summary .stat:nth-child(5){border-left-color:var(--gold)}
-          .sales-chart{height:118px;margin:0 12px 12px;padding:10px 8px 7px;border:1px solid rgba(107,157,182,.25);border-radius:8px;background:rgba(4,15,24,.7)}.sales-bar{height:98px}.sales-bar span{background:linear-gradient(180deg,#74ea4b,#28b963);box-shadow:0 0 10px rgba(53,214,111,.12)}.sales-bar.now span{background:linear-gradient(180deg,#ffe08a,#f5b942)}
-          .sales-tables{gap:12px;padding:0 12px 12px}.sales-tables>div{overflow:hidden;border:1px solid rgba(107,157,182,.25);border-radius:8px;background:rgba(4,15,24,.62)}.section-label{padding:9px 11px;background:rgba(18,42,59,.86);color:#d8edf8;font-size:11px;letter-spacing:0;text-transform:uppercase}.mini-table td{padding:6px 9px;border-top:1px solid rgba(118,166,190,.16);font-size:11px}.mini-table tr:hover td{background:rgba(21,155,255,.05)}
-           .dialog-head{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,rgba(14,50,70,.98),rgba(10,30,44,.98))}.dialog-actions{position:sticky;bottom:0;z-index:4;padding:12px 14px;background:rgba(6,20,32,.98);border-top:1px solid var(--line)}
-           @media(max-width:1500px){.info-grid{grid-template-columns:1fr 1fr}.info-grid>.panel:nth-child(3){grid-column:1/-1}.bulk-panel{max-width:none}}
-           @media(max-width:980px){.dem-v073{padding:10px}.info-grid{grid-template-columns:1fr}.sales-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.info-grid>.panel{height:auto;min-height:340px}.schedule-head{display:grid}.schedule-tools{justify-content:stretch}.tool-btn{flex:1}.schedule-table{min-width:1160px}.schedule-table-card{overflow-x:auto}.sales-tables{grid-template-columns:1fr}.sales-chart{overflow-x:auto;grid-template-columns:repeat(24,24px)}.price-scroll{height:260px;overflow:auto;scrollbar-gutter:stable}.solcast-days{grid-template-columns:repeat(2,1fr)}.settings-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.settings-nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line)}.settings-nav button{width:auto;min-width:max-content;text-align:center}.diagnostic-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+          input,select{width:100%;min-width:0;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:8px}option,select option{background:#fff!important;color:#111!important}.settings-row{min-height:40px;display:grid;grid-template-columns:1fr 260px;gap:12px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}.settings-row>input[type="checkbox"]{justify-self:end;width:20px;height:20px;accent-color:var(--blue)}.settings-row select{max-width:260px;justify-self:end}.tou-reverse-sync{display:grid;gap:5px}.hint{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);color:#c7d9e2;margin-bottom:12px}.wide-action{width:100%;min-height:38px;border:1px solid rgba(100,145,170,.45);border-radius:8px;background:#173a57;color:#fff;font-weight:800;cursor:pointer}.wide-action:disabled{opacity:.45;cursor:not-allowed}.settings-table{width:100%;border-collapse:collapse}.settings-table th,.settings-table td{padding:8px;border-top:1px solid var(--line);text-align:left}
+           .diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}.diagnostic-summary>div{border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);padding:11px}.diagnostic-summary span{display:block;color:#9db7c6;font-size:11px}.diagnostic-summary strong{display:block;margin-top:5px;overflow-wrap:anywhere}.diagnostic-section{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px;background:rgba(255,255,255,.025)}.diagnostic-section h3{margin:0;padding:10px 12px;background:rgba(18,42,59,.78);color:#dff4ff}.diagnostic-entities{max-height:260px;overflow:auto}.diag-badge{display:inline-flex;border-radius:999px;padding:3px 9px;font-weight:800}.diag-badge.ok{color:var(--green);background:rgba(53,214,111,.12)}.diag-badge.error{color:#ff8b98;background:rgba(255,77,99,.13)}.diagnostic-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px}.diagnostic-actions button{min-height:38px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 13px;cursor:pointer}.diagnostic-actions button.danger{background:rgba(138,24,42,.28);border-color:rgba(255,77,99,.55);color:#ff9cab}.diagnostic-actions button.resume{background:rgba(38,112,64,.55);border-color:rgba(103,229,100,.65)}.tou-diagnostics{padding:12px;display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}.schedule-attempt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px}.schedule-attempt>div{border:1px solid var(--line);border-radius:7px;padding:9px;overflow-wrap:anywhere}.schedule-attempt .schedule-attempt-message{grid-column:span 3}.schedule-attempt span{display:block;font-size:11px;color:#9db7c6}.schedule-attempt strong{display:block;margin-top:4px}.schedule-attempt ul{margin:6px 0 0;padding:0;list-style:none}.schedule-attempt li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}.schedule-attempt.failed{background:rgba(145,28,48,.08)}
+          .stat-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:rgba(21,155,255,.14);color:#55baff}.stat-icon svg{width:19px;height:19px}.stat-copy{min-width:0;flex:1}
+           @media(max-width:1500px){.info-grid{grid-template-columns:1fr 1fr}}
+           @media(max-width:980px){.dem-v073{padding:10px}.info-grid{grid-template-columns:1fr}.info-grid>.panel{height:auto;min-height:340px}.schedule-head{display:grid}.schedule-tools{justify-content:stretch}.tool-btn{flex:1}.schedule-table{min-width:1160px}.schedule-table-card{overflow-x:auto}.price-scroll{height:260px;overflow:auto;scrollbar-gutter:stable}.diagnostic-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
            @media(max-width:620px){
-             .dem-v073{padding:4px;gap:8px}.panel,.schedule-shell,.table-wrap{border-radius:7px}.panel-title{padding:10px 12px;font-size:18px}
-             .sales-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;padding:7px!important}.sales-summary .stat{min-height:52px;padding:7px 8px;gap:7px}.stat-icon{width:29px;height:29px}.stat-icon svg{width:17px;height:17px}.sales-summary .stat span{font-size:10px}.sales-summary .stat strong{font-size:13px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+             .dem-v073{padding:4px;gap:8px}.panel,.schedule-shell{border-radius:7px}.panel-title{padding:10px 12px;font-size:18px}
              .info-grid{gap:8px}.info-grid>.panel{min-height:0;height:auto}.price-summary{grid-template-columns:1fr}.price-scroll{height:230px}.price-table th,.price-table td{padding:4px 7px;font-size:11px}
-              .solcast-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.solcast-days{display:flex;max-width:100%;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:5px}.solcast-day{min-width:132px;scroll-snap-align:start}.solcast-chart{height:162px;padding-left:5px;padding-right:5px}.solcast-bars{height:138px;min-width:0;width:100%;max-width:100%;grid-template-columns:repeat(24,minmax(0,1fr))}.solcast-performance{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}
-             .schedule-shell{padding:7px}.schedule-head{gap:8px}.schedule-title h2{font-size:19px}.schedule-title p{font-size:11px;line-height:1.35}.schedule-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tool-btn{min-height:36px;padding:0 8px;justify-content:center;font-size:12px}.gear-btn{width:100%;min-height:36px}.schedule-table{min-width:880px}.schedule-table th,.schedule-table td{padding:2px 3px}.schedule-table td{font-size:10px}.foot-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.foot-actions button{justify-content:center;padding:0 7px;font-size:11px}
-             .sales-summary{padding:8px}.sales-chart{min-height:150px}.sales-tables{gap:8px}
-              .overlay{padding:0;align-items:stretch}.dialog,.settings-dialog{width:100%!important;height:100dvh!important;max-height:100dvh!important;border-radius:0}.dialog-head{padding-top:max(14px,env(safe-area-inset-top))}.dialog-actions{padding-bottom:max(12px,env(safe-area-inset-bottom))}.apply-row{grid-template-columns:24px 1fr}.apply-row .field,.apply-row select{grid-column:2}.settings-content{padding:9px}.diagnostic-summary{grid-template-columns:1fr}.diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}
+             .schedule-shell{padding:7px}.schedule-head{gap:8px}.schedule-title h2{font-size:19px}.schedule-title p{font-size:11px;line-height:1.35}.schedule-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tool-btn{min-height:36px;padding:0 8px;justify-content:center;font-size:12px}.schedule-table{min-width:880px}.schedule-table th,.schedule-table td{padding:2px 3px}.schedule-table td{font-size:10px}.foot-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.foot-actions button{justify-content:center;padding:0 7px;font-size:11px}
+              .diagnostic-summary{grid-template-columns:1fr}.diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}
            }
            .manual-schedule-table{min-width:1000px;table-layout:fixed}.manual-schedule-table .time-col{width:auto;min-width:0;max-width:none;white-space:nowrap}.manual-schedule-table col.col-time{width:92px}.manual-schedule-table col.col-mode{width:150px}.manual-schedule-table col.col-power{width:104px}.manual-schedule-table col.col-grid{width:104px}.manual-schedule-table col.col-battery-charge{width:124px}.manual-schedule-table col.col-soc{width:116px}.manual-schedule-table col.col-active{width:68px}.manual-schedule-table col.col-action{width:86px}.manual-schedule-table th,.manual-schedule-table td{padding:4px 6px}.manual-schedule-table tr.editing{height:38px;background:rgba(21,155,255,.09)}.manual-schedule-table tr.disabled{opacity:.72}.manual-schedule-table tr.editing td{border-top-color:rgba(21,155,255,.38)}.manual-schedule-table input,.manual-schedule-table select{width:100%;min-width:0;height:28px;font:inherit;line-height:1.2;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:4px 6px}.manual-schedule-table input[type=checkbox]{width:18px;height:18px;min-width:0;accent-color:var(--blue)}.manual-action-cell{display:flex;gap:6px;align-items:center}.manual-action-cell .drag-handle{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;cursor:grab}.manual-action-cell .drag-handle:active{cursor:grabbing}.manual-action-cell .drag-handle svg{width:16px;height:16px}.manual-schedule-table .icon-only.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.manual-schedule-table .icon-only.remove:hover{border-color:rgba(255,77,99,.7);color:#ff9cab}.manual-schedule-table .icon-only:disabled{opacity:.35;cursor:not-allowed}.manual-row-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.manual-row-actions button{min-height:36px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 12px;cursor:pointer}.manual-row-actions button:disabled{opacity:.45;cursor:not-allowed}.manual-schedule-table tr.time-current td{background:transparent;box-shadow:none;color:#fff8ea}.manual-schedule-table tr.time-current td,.manual-schedule-table tr.time-current td *{text-shadow:0 0 0 rgba(255,166,45,0);animation:manual-time-current-text-glow 2.4s ease-in-out infinite}.manual-schedule-table tr.time-current td svg,.manual-schedule-table tr.time-current td .icon-only{animation:manual-time-current-icon-glow 2.4s ease-in-out infinite}@keyframes manual-time-current-text-glow{0%,100%{text-shadow:0 0 0 rgba(255,166,45,0);color:inherit}50%{text-shadow:0 0 4px rgba(255,244,214,.95),0 0 10px rgba(255,176,58,.95),0 0 18px rgba(255,140,0,.55);color:#fffaf0}}@keyframes manual-time-current-icon-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(255,166,45,0))}50%{filter:drop-shadow(0 0 3px rgba(255,244,214,.95)) drop-shadow(0 0 8px rgba(255,166,45,.85))}}
            </style>
             <div class="dem-v073" style="${demStyle}">
             ${infoGridSection}
             ${scheduleSection}
-            ${salesSection}
           </div>
-          <div class="dialog-host">${this.renderDialog()}</div>
       </ha-card>`;
 
     this.bindControlsV073();
@@ -3614,7 +3160,6 @@ export class DeyeEnergyCard extends HTMLElement {
 
   bindControlsV073() {
     this.bindDashboardControls();
-    this.bindDialogControls();
   }
 
   bindDashboardControls() {
@@ -3649,21 +3194,74 @@ export class DeyeEnergyCard extends HTMLElement {
     root.querySelectorAll("[data-time]").forEach((el) => {
       el.onchange = () => this.setTime(el.dataset.time, el.value);
     });
-    root.querySelectorAll("[data-open-settings]").forEach((el) => el.addEventListener("click", (event) => {
-      event.preventDefault();
-      this.captureScrollPositions();
-      const tab = el.dataset.openSettings;
-      this._settingsTab = tab && tab !== "1" ? tab : "tariff";
-      this._dialog = { type: "settings" };
-      this.render();
-    }));
     root.querySelectorAll("[data-schedule-tab]").forEach((el) => el.addEventListener("click", (event) => {
       event.preventDefault();
       const tab = el.dataset.scheduleTab;
-      this._scheduleTab = ["manual", "tou"].includes(tab) ? tab : "manual";
+      this._scheduleTab = ["manual", "tou", "tariff", "system"].includes(tab) ? tab : "manual";
       if (this._scheduleTab === "tou") this.resetMappingEditor();
+      if (this._scheduleTab === "tariff") this._tariffDraft = null;
       this.render();
       if (this._scheduleTab === "tou") this.refreshMappingFromInverter();
+    }));
+    root.querySelectorAll("[data-tariff-field]").forEach((el) => el.addEventListener("change", () => {
+      const draft = this.collectTariffDraft();
+      if (el.dataset.tariffField === "dso_provider") {
+        const provider = this.tariffData().providers?.find((item) => item.id === draft.dso_provider);
+        if (provider?.tariffs?.length) draft.tariff_plan = provider.tariffs[0].id;
+      }
+      if (["dso_provider", "tariff_plan", "buy_seller_id"].includes(el.dataset.tariffField)) {
+        draft.buy_seller_tariff_id = "";
+      }
+      this._tariffDraft = draft;
+      if (["dso_provider", "tariff_plan", "buy_seller_id", "buy_seller_tariff_id"].includes(el.dataset.tariffField)) this.render();
+    }));
+    root.querySelectorAll("[data-price-contract]").forEach((el) => el.addEventListener("change", () => {
+      this._tariffDraft = this.collectTariffDraft();
+    }));
+    root.querySelectorAll("[data-save-tariff]").forEach((el) => el.addEventListener("click", () => this.saveTariffSettings()));
+    root.querySelectorAll("[data-refresh-tariff]").forEach((el) => el.addEventListener("click", async () => {
+      el.disabled = true;
+      try {
+        await this.callService("deye_energy", "refresh_tariff_catalog", {});
+        this._tariffSaveStatus = "Catalog checked. The latest valid version remains active.";
+      } catch (error) {
+        this._tariffSaveStatus = `Could not check the catalog: ${error?.message || error}`;
+      }
+      this.render();
+    }));
+    root.querySelectorAll("[data-action='apply-defaults']").forEach((el) => el.addEventListener("click", () => this.restoreDefaults()));
+    root.querySelectorAll("[data-resume-manager]").forEach((el) => el.addEventListener("click", () => {
+      if (window.confirm("Enable the Manager and schedule? This will not enable a grid-charge schedule.")) this.resumeManager();
+    }));
+    root.querySelectorAll("[data-system-defaults]").forEach((el) => el.addEventListener("click", () => {
+      if (window.confirm("Stop the Manager and apply the default settings?")) this.restoreDefaults();
+    }));
+    root.querySelectorAll("[data-refresh-entities]").forEach((el) => el.addEventListener("click", () => this.refreshConfiguredEntities()));
+    root.querySelectorAll("[data-export-config]").forEach((el) => el.addEventListener("click", () => this.exportConfiguration()));
+    root.querySelectorAll("[data-create-backup]").forEach((el) => el.addEventListener("click", () => {
+      try { this.createConfigurationBackup(); } catch (error) { window.alert(`Could not create the backup: ${error.message}`); }
+    }));
+    root.querySelectorAll("[data-restore-backup]").forEach((el) => el.addEventListener("click", async () => {
+      if (!window.confirm("Restore the last local backup? The current settings will be replaced.")) return;
+      try { await this.restoreConfigurationBackup(); window.alert("The backup was restored."); } catch (error) { window.alert(error.message); }
+    }));
+    root.querySelectorAll("[data-restore-defaults]").forEach((el) => el.addEventListener("click", () => {
+      if (window.confirm("Restore the default settings and stop the schedule?")) this.restoreDefaults();
+    }));
+    root.querySelectorAll("[data-import-config-open]").forEach((el) => el.addEventListener("click", () => root.querySelector("[data-import-config]")?.click()));
+    root.querySelectorAll("[data-import-config]").forEach((el) => el.addEventListener("change", async () => {
+      const file = el.files?.[0];
+      if (!file) return;
+      try {
+        const snapshot = JSON.parse(await file.text());
+        if (!window.confirm(`Import the configuration from ${file.name}?`)) return;
+        await this.applyConfigurationSnapshot(snapshot);
+        window.alert("The configuration was imported.");
+      } catch (error) {
+        window.alert(`Import error: ${error.message}`);
+      } finally {
+        el.value = "";
+      }
     }));
     root.querySelectorAll("[data-mapping-field]").forEach((el) => {
       const update = () => this.collectMappingDraft();
@@ -3735,113 +3333,6 @@ export class DeyeEnergyCard extends HTMLElement {
     root.querySelectorAll("[data-manual-save]").forEach((el) => el.addEventListener("click", () => this.saveManualSchedule()));
     root.querySelectorAll("[data-manual-activate]").forEach((el) => el.addEventListener("click", () => this.activateManualSchedule()));
     root.querySelectorAll("[data-manual-deactivate]").forEach((el) => el.addEventListener("click", () => this.deactivateManualSchedule()));
-  }
-
-  bindDialogControls() {
-    const root = this.querySelector(".dialog-host") || this;
-    root.querySelectorAll("[data-close-dialog]").forEach((el) => {
-      el.addEventListener("click", (event) => {
-        if (el.classList.contains("overlay") && event.target !== el) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.closeDialog();
-      });
-    });
-    root.querySelectorAll("[data-toggle]").forEach((el) => {
-      el.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.toggle(el.dataset.toggle);
-      });
-    });
-    root.querySelectorAll("[data-number]").forEach((el) => {
-      el.onchange = () => this.setNumber(el.dataset.number, el.value);
-      el.onkeydown = (event) => {
-        if (event.key === "Enter") {
-          this.setNumber(el.dataset.number, el.value);
-          el.blur();
-        }
-      };
-    });
-    root.querySelectorAll("[data-select]").forEach((el) => {
-      el.value = this.state(el.dataset.select);
-      // Charging is a work-mode choice. Grid permission remains separate
-      // explicit consent and must never be inferred from this selection.
-      el.onchange = () => this.setSelect(el.dataset.select, el.value);
-    });
-    root.querySelectorAll("[data-time]").forEach((el) => {
-      el.onchange = () => this.setTime(el.dataset.time, el.value);
-    });
-    root.querySelectorAll("[data-settings-tab]").forEach((el) => el.addEventListener("click", () => {
-      this._settingsTab = el.dataset.settingsTab;
-      this._tariffDraft = null;
-      this.renderDialogOnly();
-    }));
-    root.querySelectorAll("[data-tariff-field='dso_provider'],[data-tariff-field='tariff_plan'],[data-tariff-field='buy_seller_id'],[data-tariff-field='buy_seller_tariff_id']").forEach((el) => el.addEventListener("change", () => {
-      const draft = this.collectTariffDraft();
-      if (el.dataset.tariffField === "dso_provider") {
-        const provider = this.tariffData().providers?.find((item) => item.id === draft.dso_provider);
-        if (provider?.tariffs?.length) draft.tariff_plan = provider.tariffs[0].id;
-      }
-      if (["dso_provider", "tariff_plan", "buy_seller_id"].includes(el.dataset.tariffField)) {
-        draft.buy_seller_tariff_id = "";
-      }
-      this._tariffDraft = draft;
-      this.renderDialogOnly();
-    }));
-    root.querySelectorAll("[data-save-tariff]").forEach((el) => el.addEventListener("click", () => this.saveTariffSettings()));
-    root.querySelectorAll("[data-refresh-tariff]").forEach((el) => el.addEventListener("click", async () => {
-      el.disabled = true;
-      try {
-        await this.callService("deye_energy", "refresh_tariff_catalog", {});
-        this._tariffSaveStatus = "Catalog checked. The latest valid version remains active.";
-      } catch (error) {
-        this._tariffSaveStatus = `Could not check the catalog: ${error?.message || error}`;
-      }
-      this.render();
-    }));
-    root.querySelectorAll("[data-action='apply-defaults']").forEach((el) => el.addEventListener("click", () => this.restoreDefaults()));
-    root.querySelectorAll("[data-resume-manager]").forEach((el) => el.addEventListener("click", () => {
-      if (window.confirm("Enable the Manager and schedule? This will not enable a grid-charge schedule.")) this.resumeManager();
-    }));
-    root.querySelectorAll("[data-system-defaults]").forEach((el) => el.addEventListener("click", () => {
-      if (window.confirm("Stop the Manager and apply the default settings?")) this.restoreDefaults();
-    }));
-    root.querySelectorAll("[data-refresh-entities]").forEach((el) => el.addEventListener("click", () => this.refreshConfiguredEntities()));
-    root.querySelectorAll("[data-export-config]").forEach((el) => el.addEventListener("click", () => this.exportConfiguration()));
-    root.querySelectorAll("[data-create-backup]").forEach((el) => el.addEventListener("click", () => {
-      try { this.createConfigurationBackup(); } catch (error) { window.alert(`Could not create the backup: ${error.message}`); }
-    }));
-    root.querySelectorAll("[data-restore-backup]").forEach((el) => el.addEventListener("click", async () => {
-      if (!window.confirm("Restore the last local backup? The current settings will be replaced.")) return;
-      try { await this.restoreConfigurationBackup(); window.alert("The backup was restored."); } catch (error) { window.alert(error.message); }
-    }));
-    root.querySelectorAll("[data-restore-defaults]").forEach((el) => el.addEventListener("click", () => {
-      if (window.confirm("Restore the default settings and stop the schedule?")) this.restoreDefaults();
-    }));
-    root.querySelectorAll("[data-import-config-open]").forEach((el) => el.addEventListener("click", () => root.querySelector("[data-import-config]")?.click()));
-    root.querySelectorAll("[data-import-config]").forEach((el) => el.addEventListener("change", async () => {
-      const file = el.files?.[0];
-      if (!file) return;
-      try {
-        const snapshot = JSON.parse(await file.text());
-        if (!window.confirm(`Import the configuration from ${file.name}?`)) return;
-        await this.applyConfigurationSnapshot(snapshot);
-        window.alert("The configuration was imported.");
-      } catch (error) {
-        window.alert(`Import error: ${error.message}`);
-      } finally {
-        el.value = "";
-      }
-    }));
-  }
-
-  renderDialogOnly() {
-    const host = this.querySelector(".dialog-host");
-    if (!host) return;
-    this.captureScrollPositions();
-    host.innerHTML = this.renderDialog();
-    this.bindDialogControls();
-    this.restoreScrollPositions();
   }
 
   render() {

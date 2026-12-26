@@ -138,7 +138,6 @@ function makeCard(options = {}) {
   card.querySelector = () => null;
   card.querySelectorAll = () => [];
   card.render = () => {};
-  card.renderDialogOnly = () => {};
   card.updateSaveIndicator = () => {};
   card.beginSave = () => {};
   card.finishSave = () => {};
@@ -320,6 +319,13 @@ function test_overlay_and_mapping_tab_code_is_removed() {
     "touEditorFieldHtml(",
     "_touEditDraft",
     '_dialog.type === "tou"',
+    'dialog-host',
+    'renderDialog',
+    'renderDialogOnly',
+    'bindDialogControls',
+    'closeDialog',
+    'data-close-dialog',
+    'gear:',
   ]) {
     assertTrue(!source.includes(forbidden), `obsolete code must be removed: ${forbidden}`);
   }

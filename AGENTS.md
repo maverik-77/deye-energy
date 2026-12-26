@@ -9,9 +9,9 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.16` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.17` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
-- **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, Solcast/forecast analysis, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
+- **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
 ## 2) Quick repository map
 
@@ -39,7 +39,7 @@ This file is for coding agents working in this repo. Follow it together with the
 
 1. **Config/Options** (`config_flow.py`, `const.py`, `entity_map.py`)
    - User selects provider/device/entities and options.
-   - Entity IDs are resolved through the mapping catalogue (`mqtt_entity_map.json`) / entity map helpers; optional user override file is referenced by const but is a HA-config concern (do not create/edit user HA config files unless explicitly asked).
+   - Entity IDs are resolved through the mapping catalogue (`mqtt_entity_map.json`) / entity map helpers; the optional user override file is handled by `entity_map.py` and is a HA-config concern (do not create/edit user HA config files unless explicitly asked).
 2. **Runtime** (`manager.py`)
    - Owns live state, schedules/TOU logic, safety gates, price/forecast inputs, writes to inverter entities, and cached payloads.
    - Forecast pipeline: collects samples/weather/provider data -> fits/selects model (HDD baseline + optional challenger/backtest) -> builds 7-day payload (`power_forecast`) including yesterday/today detail, confidence/model metadata.

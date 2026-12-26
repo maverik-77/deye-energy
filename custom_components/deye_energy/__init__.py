@@ -25,7 +25,6 @@ from .const import (
     PROVIDER_DEYE_ADDON,
     PROVIDER_LEWA_REKA,
     PROVIDER_SUNSYNK,
-    WORK_MODES,
     WORK_MODE_SERVICE_VALUES,
 )
 from .config_backup import apply_configuration

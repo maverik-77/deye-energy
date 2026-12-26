@@ -153,8 +153,6 @@ class RuntimePerformanceMonitor:
             return "dashboard_state"
         if "diagnostic" in lowered:
             return "diagnostics"
-        if "solcast" in lowered and ("accuracy" in lowered or "history" in lowered):
-            return "historical_solcast_accuracy"
         if "control" in lowered or "action" in lowered:
             return "control_status"
         if "tou" in lowered:
@@ -165,10 +163,6 @@ class RuntimePerformanceMonitor:
 
     def _measure_payload_sizes(self, runtime: Any) -> None:
         started = time.perf_counter()
-        solcast_payload = {
-            "history": getattr(runtime, "solcast_history", []),
-            "tracking": getattr(runtime, "solcast_tracking", {}),
-        }
         energy_payload = {
             "samples": getattr(runtime, "energy_samples", []),
             "daily_archive": getattr(runtime, "daily_archive", []),
@@ -183,7 +177,6 @@ class RuntimePerformanceMonitor:
         payloads = {
             "dashboard_state_payload_bytes": getattr(runtime, "_dashboard_state_snapshot", {}),
             "diagnostics_payload_bytes": diagnostics,
-            "historical_solcast_attrs_bytes": solcast_payload,
             "energy_store_payload_bytes": energy_payload,
         }
         self.set_value("energy_sample_count", len(getattr(runtime, "energy_samples", [])))
@@ -315,7 +308,6 @@ class RuntimePerformanceMonitor:
             "payload_bytes "
             f"state={int(get('dashboard_state_payload_bytes', 0))} "
             f"diagnostics={int(get('diagnostics_payload_bytes', 0))} "
-            f"solcast={int(get('historical_solcast_attrs_bytes', 0))} "
             f"energy_store={int(get('energy_store_payload_bytes', 0))} "
             f"measure_ms={get('payload_size_measure_total_ms', 0):.2f}",
         ]

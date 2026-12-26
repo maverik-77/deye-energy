@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.16
+// Resource revision: v=0.8.3.17
 // Default theme-aware Forecast bar colours for the known Home items, keyed by
 // the forecast slug; editable per row in Power Flow -> Home.
 const POWER_FORECAST_DEVICE_COLORS = {
@@ -136,20 +136,6 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       if (!/return_response|does not support response/i.test(String(error?.message || ""))) throw error;
       return this.callService(domain, service, data);
     }
-  }
-
-  configuredEntity(key, domain, fallbackSuffix) {
-    const sources = [this._config?.entities, this._config?.entity_map, this._config?.mapping];
-    for (const source of sources) {
-      const value = source?.[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-    const candidates = [
-      `${domain}.deye_energy_${fallbackSuffix}`,
-      `${domain}.deye_${fallbackSuffix}`,
-      `${domain}.${fallbackSuffix}`,
-    ];
-    return candidates.find((id) => Boolean(this._hass?.states?.[id])) || candidates[0];
   }
 
   /* ---------- data loading ---------- */
@@ -862,30 +848,6 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     rows.splice(Number(index), 1);
     this._powerFlowDraftDirty = true;
     this._render();
-  }
-
-  renderPowerFlowSensorGroups() {
-    const display = this.powerFlowDisplay();
-    const draft = this.powerFlowDraft();
-    const groups = Array.isArray(display.sensor_groups) ? display.sensor_groups : [];
-    const nodeGroups = new Set(this.powerFlowNodeGroups());
-    return groups.map((group) => {
-      const sensors = Array.isArray(group.sensors) ? group.sensors : [];
-      const rows = sensors.map((sensor) => {
-        const entity = String(draft.entities?.[sensor.key] ?? "");
-        const live = this.powerFlowLive(entity);
-        return `<tr>
-          <td><strong>${this.escapeHtml(String(sensor.label ?? sensor.key))}</strong></td>
-          <td><input type="text" class="pf-entity-input" value="${this.escapeHtml(entity)}" data-pf-entity="${this.escapeHtml(String(sensor.key))}" aria-label="Source entity for ${this.escapeHtml(String(sensor.label ?? sensor.key))}"></td>
-          <td class="ic-mono">${this.escapeHtml(live.text)}</td>
-        </tr>`;
-      }).join("");
-      return `<section class="ic-section pf-group">
-        <h4>${this.escapeHtml(String(group.label ?? group.key))}</h4>
-        <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Sensor</th><th>Entity ID</th><th>Live value</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="ic-muted">No sensors listed.</td></tr>`}</tbody></table></div>
-        ${nodeGroups.has(group.key) ? this.renderPowerFlowDetailRows(group.key) : ""}
-      </section>`;
-    }).join("");
   }
 
   renderPowerFlowSummaryChips() {

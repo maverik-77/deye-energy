@@ -133,7 +133,6 @@ function makeCard(options = {}) {
   card.querySelector = () => null;
   card.querySelectorAll = () => [];
   card.render = () => {};
-  card.renderDialogOnly = () => { card._mappingRenders = (card._mappingRenders || 0) + 1; };
   card.updateSaveIndicator = () => {};
   card.beginSave = () => { card._beganSave = true; };
   card.finishSave = () => { card._finishedSave = true; };

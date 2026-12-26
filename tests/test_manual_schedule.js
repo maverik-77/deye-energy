@@ -118,7 +118,6 @@ function makeCard(options = {}) {
   card.querySelector = () => null;
   card.querySelectorAll = () => [];
   card.render = () => {};
-  card.renderDialogOnly = () => {};
   card.beginSave = () => {};
   card.finishSave = () => {};
   card.failSave = () => {};
@@ -380,14 +379,14 @@ function test_manual_tab_exposes_fixed_last_midnight_boundary() {
   assertTrue(html.includes('data-manual-field="to" data-manual-index="0"'), "middle To must be editable");
 }
 
-function test_manual_tab_shares_settings_and_control_buttons() {
+function test_manual_tab_shares_control_button_without_settings_gear() {
   const { card } = makeCard();
   const html = card.renderManualScheduleTab();
   assertTrue(html.includes('data-control-toggle="1"'), "Deye control button must be available from Manual schedule");
   assertTrue(html.includes("Deye control — "), "Deye control button must keep the same label");
   assertTrue(html.includes('class="tool-btn '), "Deye control button must use tool button styling");
-  assertTrue(html.includes('data-open-settings="1"'), "Settings and diagnostics button must be available from Manual schedule");
-  assertTrue(html.includes('class="gear-btn"'), "Settings button must use the same gear styling");
+  assertTrue(!html.includes("data-open-settings"), "Settings gear must be removed from Manual schedule");
+  assertTrue(!html.includes("gear-btn"), "Gear button styling must be removed from Manual schedule");
 }
 
 function test_manual_tab_uses_schedule_table_styling() {
@@ -479,26 +478,33 @@ function test_manual_remove_asks_for_confirmation() {
   }
 }
 
-function test_schedule_tabs_default_to_manual_and_switch_to_tou() {
+function test_schedule_tabs_default_to_manual_and_switch_between_all_four() {
   const { card } = makeCard();
   const touPanel = "<div>tou panel</div>";
+  const tariffPanel = "<div>tariff panel</div>";
+  const systemPanel = "<div>system panel</div>";
   assertEqual(card._scheduleTab, "manual", "Manual schedule must be the default page tab");
-  const manual = card.renderScheduleTabs("<div>manual panel</div>", touPanel);
-  assertTrue(manual.indexOf('data-schedule-tab="manual"') < manual.indexOf('data-schedule-tab="tou"'), "Manual tab must be first");
-  assertTrue(manual.includes('data-schedule-tab="tou"'), "Deye Time Of Use tab button must be present");
+  const manual = card.renderScheduleTabs("<div>manual panel</div>", touPanel, tariffPanel, systemPanel);
+  const tabOrder = ['data-schedule-tab="manual"', 'data-schedule-tab="tou"', 'data-schedule-tab="tariff"', 'data-schedule-tab="system"'].map((marker) => manual.indexOf(marker));
+  assertTrue(tabOrder.every((position) => position >= 0), "All four Schedule tabs must be present");
+  assertTrue(tabOrder.every((position, index) => index === 0 || tabOrder[index - 1] < position), "Tabs must be ordered Manual, TOU, Tariff, System");
   assertTrue(!manual.includes('data-schedule-tab="work"'), "Work schedule tab must be removed");
   assertTrue(manual.includes('class="active" data-schedule-tab="manual"'), "Manual tab must be active by default");
   assertTrue(manual.includes('data-schedule-panel="manual"'), "Manual panel must be present");
   assertTrue(manual.includes('data-schedule-panel="tou" hidden'), "TOU panel must be hidden by default");
+  assertTrue(manual.includes('data-schedule-panel="tariff" hidden'), "Tariff panel must be hidden by default");
+  assertTrue(manual.includes('data-schedule-panel="system" hidden'), "System panel must be hidden by default");
+  assertTrue(manual.includes("tariff panel") && manual.includes("system panel"), "Tariff and System panels must be rendered");
   assertEqual((manual.match(/class="active"/g) || []).length, 1, "Exactly one tab must be active");
 
-  card._scheduleTab = "tou";
-  const tou = card.renderScheduleTabs("<div>manual panel</div>", touPanel);
-  assertTrue(tou.includes('class="active" data-schedule-tab="tou"'), "TOU tab must become active");
-  assertTrue(tou.includes('data-schedule-panel="tou"') && !tou.includes('data-schedule-panel="tou" hidden'), "TOU panel must be visible when active");
-  assertTrue(tou.includes('data-schedule-panel="manual" hidden'), "Manual panel must be hidden on TOU");
-  assertTrue(!tou.includes('data-schedule-panel="work"'), "Work panel must be removed");
-  assertEqual((tou.match(/class="active"/g) || []).length, 1, "Exactly one tab must stay active on TOU");
+  for (const tab of ["tou", "tariff", "system"]) {
+    card._scheduleTab = tab;
+    const html = card.renderScheduleTabs("<div>manual panel</div>", touPanel, tariffPanel, systemPanel);
+    assertTrue(html.includes(`class="active" data-schedule-tab="${tab}"`), `${tab} tab must become active`);
+    assertTrue(html.includes(`data-schedule-panel="${tab}"`) && !html.includes(`data-schedule-panel="${tab}" hidden`), `${tab} panel must be visible when active`);
+    assertTrue(html.includes('data-schedule-panel="manual" hidden'), `Manual panel must be hidden on ${tab}`);
+    assertEqual((html.match(/class="active"/g) || []).length, 1, `Exactly one tab must stay active on ${tab}`);
+  }
 }
 
 function test_schedule_tabs_show_active_source_banner() {
@@ -523,46 +529,57 @@ function test_manual_tab_uses_the_schedule_page_styling() {
   assertTrue(!html.includes('class="dialog-actions"'), "Manual tab must not use dialog-only styling");
 }
 
-function test_manual_schedule_is_removed_from_the_settings_overlay() {
+function test_schedule_panels_are_removed_from_the_settings_overlay() {
   const source = ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js"].map(f=>fs.readFileSync(path.join(root,"custom_components","deye_energy","www",f),"utf8")).join("\n");
   assertTrue(!source.includes('tabButton("manual"'), "Manual schedule must not be a settings nav item");
   assertTrue(!source.includes('else if (tab === "manual")'), "Manual schedule must not be a settings dialog branch");
-  assertTrue(!source.includes('data-open-settings="manual"'), "Manual schedule must not be opened from the page toolbar");
-  assertTrue(source.includes("renderScheduleTabs(") && source.includes("renderManualScheduleTab(") && source.includes("renderTouSettingsContent("), "Manual and TOU schedules must render as page tabs");
+  for (const removed of [
+    'data-open-settings', 'data-settings-tab', '_settingsTab', 'settings-dialog',
+    'gear-btn', 'gear:', 'dialog-host', 'renderDialog', 'renderDialogOnly',
+    'bindDialogControls', 'closeDialog', '_dialog', 'data-close-dialog',
+  ]) {
+    assertTrue(!source.includes(removed), `Obsolete settings overlay code must be removed: ${removed}`);
+  }
+  assertTrue(source.includes('scheduleTabButton("tariff", "Tariff and distribution")'), "Tariff must render as a Schedule tab");
+  assertTrue(source.includes('scheduleTabButton("system", "System and diagnostics")'), "System must render as a Schedule tab");
+  assertTrue(source.includes("renderScheduleTabs(") && source.includes("renderManualScheduleTab(") && source.includes("renderTouSettingsContent(") && source.includes("renderTariffTab(") && source.includes("renderDiagnostics("), "Manual, TOU, Tariff and System must render as page tabs");
 }
 
 function test_page_schedule_controls_are_bound_in_the_dashboard_binder() {
   const source = ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js"].map(f=>fs.readFileSync(path.join(root,"custom_components","deye_energy","www",f),"utf8")).join("\n");
   const dashboard = methodBody(source, "bindDashboardControls() {") || methodBody(source, "bindDashboardControls(slots) {");
-  const dialog = methodBody(source, "bindDialogControls() {") || methodBody(source, "bindDialogControls(slots) {");
-  assertTrue(dashboard.length > 0 && dialog.length > 0, "both bind methods must be present");
+  assertTrue(dashboard.length > 0, "dashboard bind method must be present");
+  assertTrue(!source.includes("bindDialogControls"), "dialog binder must be removed");
+  assertTrue(!source.includes("renderDialogOnly"), "dialog-only renderer must be removed");
   for (const selector of [
     "[data-schedule-tab]", "[data-manual-field]", "[data-manual-add]",
     "[data-manual-edit-all]", "[data-manual-drag]", "[data-manual-remove]", "[data-manual-save]",
     "[data-manual-activate]", "[data-manual-deactivate]",
     "[data-mapping-field]", "[data-refresh-mapping]", "[data-edit-mapping]",
     "[data-cancel-mapping]", "[data-save-mapping]",
+    "[data-tariff-field]", "[data-save-tariff]", "[data-refresh-tariff]",
+    "[data-resume-manager]", "[data-system-defaults]", "[data-refresh-entities]",
+    "[data-export-config]", "[data-create-backup]", "[data-restore-backup]",
+    "[data-restore-defaults]", "[data-import-config-open]", "[data-import-config]",
   ]) {
     assertTrue(dashboard.includes(selector), `${selector} must be bound on the page`);
-    assertTrue(!dialog.includes(selector), `${selector} must not be bound inside the dialog host`);
   }
+  assertTrue(dashboard.includes('["manual", "tou", "tariff", "system"]'), "schedule tab handler must accept all four Schedule tabs");
   assertTrue(dashboard.includes("[data-control-toggle]") || dashboard.includes("data-control-toggle"), "shared Deye control button must be bound on the page");
   assertTrue(dashboard.includes("toggleControl"), "shared Deye control must keep its handler");
-  assertTrue(dashboard.includes("[data-open-settings]") || dashboard.includes("data-open-settings"), "shared settings button must be bound on the page");
-
-  assertTrue(!dialog.includes("[data-manual-init]"), "manual init binding must not exist in the dialog");
+  assertTrue(!source.includes("data-open-settings"), "settings gear handler must be removed");
+  assertTrue(!source.includes("data-manual-init"), "obsolete manual init binding must not exist");
 }
 
-function test_tou_page_tab_is_bound_on_the_dashboard_not_in_the_dialog() {
+function test_tou_page_tab_is_bound_on_the_dashboard() {
   const source = ["deye-energy-card.js","deye-energy-main-card.js","deye-energy-inverter-config-card.js","deye-energy-trigger-logs-card.js","deye-energy-graphs-card.js","deye-energy-power-flow-card.js"].map(f=>fs.readFileSync(path.join(root,"custom_components","deye_energy","www",f),"utf8")).join("\n");
   const dashboard = methodBody(source, "bindDashboardControls() {") || methodBody(source, "bindDashboardControls(slots) {");
-  const dialog = methodBody(source, "bindDialogControls() {") || methodBody(source, "bindDialogControls(slots) {");
   assertTrue(dashboard.includes("schedule-tab") || dashboard.includes('"tou"'), "schedule tab handler must accept the TOU tab");
   assertTrue(dashboard.includes("refreshMappingFromInverter") || dashboard.includes("renderTouSettingsContent"), "opening TOU must refresh the inverter values");
-  assertTrue(!dialog.includes("refreshMappingFromInverter"), "TOU refresh must not live in the dialog binder");
   assertTrue(!source.includes('data-open-settings="tou"'), "TOU footer shortcut must be removed");
   assertTrue(!source.includes('tabButton("tou"'), "TOU must not be a settings overlay nav item");
   assertTrue(!source.includes('tab === "tou"'), "TOU must not be a settings dialog branch");
+  assertTrue(!source.includes("bindDialogControls"), "dialog binder must be removed");
 }
 
 function test_manual_activation_is_independent_of_deye_control() {
@@ -834,17 +851,17 @@ const tests = [
   test_manual_tab_renders_rows_controls_and_active_status,
   test_manual_tab_drops_stale_slot_mapping_copy,
   test_manual_tab_exposes_fixed_last_midnight_boundary,
-  test_manual_tab_shares_settings_and_control_buttons,
+  test_manual_tab_shares_control_button_without_settings_gear,
   test_manual_tab_uses_schedule_table_styling,
   test_manual_editing_lifecycle_clears_only_on_save,
   test_manual_row_reorder_keeps_each_row_duration,
   test_manual_remove_asks_for_confirmation,
-  test_schedule_tabs_default_to_manual_and_switch_to_tou,
+  test_schedule_tabs_default_to_manual_and_switch_between_all_four,
   test_schedule_tabs_show_active_source_banner,
   test_manual_tab_uses_the_schedule_page_styling,
-  test_manual_schedule_is_removed_from_the_settings_overlay,
+  test_schedule_panels_are_removed_from_the_settings_overlay,
   test_page_schedule_controls_are_bound_in_the_dashboard_binder,
-  test_tou_page_tab_is_bound_on_the_dashboard_not_in_the_dialog,
+  test_tou_page_tab_is_bound_on_the_dashboard,
   test_manual_activation_is_independent_of_deye_control,
   test_deye_control_toggle_is_independent_of_manual_schedule,
   test_work_schedule_ui_is_removed_from_the_card,

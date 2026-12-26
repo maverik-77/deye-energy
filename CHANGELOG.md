@@ -4,6 +4,41 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.17] - 2026-12-26
+
+### Removed
+- **Solcast forecast ingestion removed.** The Solcast mapping step, its
+  current-power/forecast/peak sensors, history snapshots and accuracy
+  tracking are gone; the weather entity remains an auxiliary risk signal.
+- **Sales statistics removed.** The Sales section and its sold-energy/value
+  sensors and stored sales history are gone. The Selling-mode controls
+  (`stop_selling`, work modes) and the `daily_energy_sold` grid-export sensor
+  are kept.
+- **Schedule settings overlay removed.** There is no longer a settings
+  overlay or gear button on the Schedule page; Tariff and distribution and
+  System and diagnostics are tabs on the base page alongside Manual schedule
+  and Deye Time Of Use. The backend `save_charge_profile`,
+  `save_normal_profile` and `save_default_settings` services remain for
+  automations and API calls.
+
+### Changed
+- **Forecast card Today overlay** table is wrapped in a scrollable container
+  so wide tables fit without horizontal scroll of the page.
+- **Codebase audit.** Dead code removed across the backend (`manager.py`,
+  `tariffs.py`, `price_sources.py`, `telemetry.py`, `const.py`, and the
+  unreferenced `async_set_*_if_needed` helpers) and the cards; tariff-catalog
+  refresh is now HTTPS-only, falling back to the bundled default catalog URL
+  for non-HTTPS values. CI syntax/mirror checks cover all cards and actions
+  are pinned to commit SHAs.
+- **Tests and docs:** Solcast consistency tests removed; new telemetry and
+  tariff-catalog tests added. Suite now holds 653 Python tests (33 subtests)
+  and 38 JavaScript tests. Updated `FUNCTIONALITY.md`, `README.md`,
+  `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and
+  `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.17**.
+  Backend and frontend changes — restart Home Assistant and hard-refresh the
+  browser after upgrading.
+
 ## [0.8.3.16] - 2026-12-24
 
 ### Changed

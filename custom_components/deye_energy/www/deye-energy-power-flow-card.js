@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.16
+// Resource revision: v=0.8.3.17
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -86,12 +86,6 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
 
   _esc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   _num(entityId) { const st = this._hass?.states?.[entityId]; if (!st) return null; const v = Number(st.state); return Number.isFinite(v) ? v : null; }
-  _flowTiming() {
-    const cfg = Number(this._config?.flow_animation_speed ?? 6);
-    const speed = Number.isFinite(cfg) ? Math.min(20, Math.max(1, cfg)) : 6;
-    const duration = Number(Math.max(0.5, 18 / speed).toFixed(2));
-    return { speed, duration };
-  }
   _flowDuration(power) {
     const watts = Math.max(0, Math.min(5000, Math.abs(Number(power) || 0)));
     const minDuration = 0.8;
@@ -941,7 +935,6 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
               <div style="font-size:12px;color:#9eb8c8;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(118,166,190,.18);">${this._statsLoading ? 'Loading…' : new Date().toLocaleString()}</div>
             </div>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${summaryChips}</div>
           <div class="pf-diagram" style="width:100%;aspect-ratio:${W} / ${H};margin-top:14px;border-radius:20px;overflow:hidden;border:1px solid rgba(118,166,190,.18);background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));position:relative;">
             <div class="pf-periods" style="position:absolute;top:12px;${layout === 'left_right' ? 'left:50%;transform:translateX(-50%);justify-content:center;' : 'right:12px;justify-content:flex-end;'}z-index:2;display:flex;gap:2px;padding:4px;background:rgba(255,255,255,.04);border:1px solid rgba(118,166,190,.18);border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);">${periodBtns}</div>
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" style="width:100%;height:100%;display:block;">
@@ -970,6 +963,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
             </svg>
           </div>
           ${consumerHtml}
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${summaryChips}</div>
           ${warn}
         </div>
       </ha-card>`;

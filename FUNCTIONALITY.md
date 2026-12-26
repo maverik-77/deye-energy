@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.16**.
+Assistant integration as of version **0.8.3.17**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -29,7 +29,7 @@ Deye Energy combines:
   profile supports it;
 - work-mode, sell-power and battery-control decisions;
 - Octopus-style buy/sell tariff handling;
-- Solcast forecast ingestion and energy-history tracking;
+- energy-history tracking;
 - trigger logs, diagnostics and safety fallbacks;
 - a seven-day appliance power forecast fitted to Recorder history and the
   weather forecast;
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.16
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
       type: module
 ```
 
@@ -123,7 +123,6 @@ The config flow walks through mapping and safety review steps:
 | `tou_1_3` / `tou_4_6` | Map six physical TOU slots |
 | `energy_details` | Optional phase, string, battery and energy sensors |
 | `prices` | Buy/sell price entities |
-| `solcast` | Solcast forecast entities |
 | `weather` | Hourly weather entity |
 | `capabilities` | Read-only capability report |
 | `inverter_power` | Maximum AC power ceiling |
@@ -182,7 +181,7 @@ Behavior:
 ## 6. Services
 
 Service definitions are in `custom_components/deye_energy/services.yaml`.
-There are 24 services.
+There are 25 services.
 
 ### 6.1 Direct control services
 
@@ -245,6 +244,7 @@ alignment is not required.
 | `save_power_flow_display` | `data` | Saves Power Flow display overrides |
 | `get_graphs_display` | — | Returns effective graph groups/charts/series |
 | `save_graphs_display` | `data` | Saves Deye Energy Graphs display overrides |
+| `restore_configuration_wiring` | `data` | Restores exported non-secret config-entry wiring; unknown/invalid keys are skipped and reported |
 
 The display services write only their corresponding entity-map override
 section.
@@ -285,8 +285,7 @@ that Zero Export does not become globally non-executable.
 
 The manager tick:
 
-- updates sold energy;
-- updates Solcast history and energy samples;
+- updates energy samples;
 - updates weather hourly and refits the appliance power forecast whenever the
   cached daily weather forecast changes (a forced refit follows every weather
   refresh);
@@ -441,29 +440,12 @@ Live measurements and derived sensors include:
 - `current_work_mode`
 - `current_sell_power`
 
-Sales statistics include:
-
-- `sold_energy_today`
-- `sold_value_today`
-- `sold_energy_current_hour`
-- `sold_value_current_hour`
-
 Price sensors include:
 
 - `sell_price_today`
 - `sell_price_tomorrow`
 - `buy_price_today`
 - `buy_price_tomorrow`
-
-Solcast sensors include:
-
-- `solcast_current_power`
-- `solcast_forecast_today`
-- `solcast_forecast_tomorrow`
-- `solcast_forecast_day_3` through `solcast_forecast_day_7`
-- `solcast_remaining_today`
-- `solcast_peak_power_today`
-- `solcast_peak_time_today`
 
 Environment and tariff sensors include:
 
@@ -677,15 +659,7 @@ Known tariff limitations:
 
 ---
 
-## 13. Solcast, energy history and telemetry
-
-Solcast functionality includes:
-
-- current power;
-- seven forecast days;
-- remaining today;
-- peak power and peak time today;
-- history snapshots with initial/latest forecast values.
+## 13. Energy history and telemetry
 
 Energy history includes:
 
@@ -765,7 +739,6 @@ The payload can include:
 - weather;
 - tariff;
 - daily and monthly summaries;
-- Solcast history;
 - last 288 energy samples;
 - current-hour partial context;
 - live state values.
@@ -823,17 +796,11 @@ Five custom cards are registered.
 Panels include:
 
 - prices;
-- Solcast;
-- Manual Schedule / physical TOU;
-- sales statistics;
-- settings overlay.
+- Schedule page with **Manual schedule**, **Deye Time Of Use**,
+  **Tariff and distribution** and **System and diagnostics** tabs.
 
-The settings overlay contains:
-
-1. **Tariff and distribution**
-2. **System and diagnostics**
-
-System and diagnostics includes:
+**Tariff and distribution** contains the tariff provider, plan and manual rate
+settings. **System and diagnostics** includes:
 
 - required entity review;
 - control/readback actions;
@@ -943,7 +910,7 @@ Rendering features:
 - glowing active links;
 - arrowheads aligned to the target end of flow lines;
 - evenly spaced moving glow balls whose spacing follows the path length;
-- summary chips;
+- summary chips rendered below the power flow diagram;
 - node detail rows;
 - consumer tiles including optional untracked `rest` load;
 - battery SOC shown as an opaque, code-drawn 10-segment bar (each segment
@@ -1065,7 +1032,7 @@ Features:
 current hour takes its temperature from the weather provider's live current
 temperature (the hourly forecast starts at the next hour) and pulses with a
 glowing ring so it reads as the active cell, styled like its temperature
-neighbours rather than as missing data. Header and Day/Total cells follow the Home Assistant light/dark theme (light `#F1F5F9`/`#0F172A` header and `#F8FAFC`/`#1E293B` Day/Total; dark `#0B1220`/`#F8FAFC` header and `#111827`/`#E2E8F0` Day/Total), and the sticky left header/Day column carries a faint drop shadow. Cell numbers use a 10px semibold tabular font. The heatmap sits inside a bordered surround like the top pills and chart, with fully bordered header cells, and no footnote text between the table and the per-day pills below. The hover tooltip has a compact header row (compact day + hour range) plus kWh and temperature rows. For elapsed hours with both actual and forecast values it shows `Actual/ Forecast` with `1.2kWh/2.2kWh` and `Actual/ Forecast temp` with `8.0°C/8.7°C`; when the forecast is lower than actual (under-predicted) the tooltip uses `#CCFBF1`/`#115E59` in light mode and `#134E4A`/`#99F6E4` in dark mode, and when the forecast is higher than actual (over-predicted) it uses `#EDE9FE`/`#5B21B6` in light mode and `#4C1D95`/`#DDD6FE` in dark mode. Otherwise the tooltip shows the single `Actual` or `Forecast` kWh value, with recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast `Temperature`;
+neighbours rather than as missing data. Header and Day/Total cells follow the Home Assistant light/dark theme (light `#F1F5F9`/`#0F172A` header and `#F8FAFC`/`#1E293B` Day/Total; dark `#0B1220`/`#F8FAFC` header and `#111827`/`#E2E8F0` Day/Total), and the sticky left header/Day column carries a faint drop shadow. Cell numbers use a 10px semibold tabular font. The heatmap sits inside a bordered surround like the top pills and chart, with fully bordered header cells, and no footnote text between the table and the per-day pills below. The hover tooltip has a compact header row (compact day + hour range) plus kWh and temperature rows. For elapsed hours with both actual and forecast values it shows `Actual/ Forecast` with `1.2kWh/2.2kWh` and `Actual/ Forecast temp` with `8.0°C/8.7°C`; when the forecast is lower than actual (under-predicted) the tooltip uses `#134E4A`/`#99F6E4`, and when the forecast is higher than actual (over-predicted) it uses `#4C1D95`/`#DDD6FE` in both light and dark mode. Otherwise the tooltip shows the single `Actual` or `Forecast` kWh value, with recorded actual temperature (labelled `Actual temp`) when available, falling back to forecast `Temperature`;
 - the configured weather entity and history temperature probe in the subtitle;
 - refit/no-weather/error banner and an unavailable state before the first
   publication;
@@ -1082,8 +1049,8 @@ Power Flow display configuration is persisted in the entity-map override under
 the `power_flow` section and exposed through `sensor.deye_energy_dashboard_state`.
 
 The `date_format` field (`DD/MM/YYYY` default, or `DD/MM`) applies
-consistently across the integration: backend date strings (sales rows, the
-inverter datetime readout), forecast chart day labels, the graphs hover readout
+consistently across the integration: backend date strings (the inverter
+datetime readout), forecast chart day labels, the graphs hover readout
 and trigger-log timestamps (the heatmap Day column and per-day pills use compact
 ordinal labels instead). An empty or invalid value falls back to the default.
 
@@ -1107,8 +1074,8 @@ Assistant restart after the backend service saves the override.
 
 The repository contains 80 test files:
 
-- 41 Python tests;
-- 39 JavaScript tests.
+- 42 Python tests;
+- 38 JavaScript tests.
 
 Documented commands:
 
@@ -1135,7 +1102,6 @@ Test areas include:
 - service validation;
 - price contracts and catalog semantics;
 - SOC freshness and health;
-- Solcast consistency;
 - entity map and history migration;
 - provider migration;
 - frontend resource registration;

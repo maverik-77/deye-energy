@@ -1003,16 +1003,3 @@ def build_canonical_direction(
         "diagnostics": diagnostics,
         "source_statuses": source_statuses,
     }
-
-
-def canonical_maps(result: dict[str, Any]) -> list[dict[int, float]]:
-    maps: list[dict[int, float]] = [{}, {}]
-    for row in result.get("rows", []):
-        if not isinstance(row, dict) or row.get("quality") != "ready":
-            continue
-        day = 0 if row.get("day") == "today" else 1 if row.get("day") == "tomorrow" else -1
-        hour = row.get("hour")
-        price = _finite(row.get("final_price_gbp_kwh"))
-        if day in (0, 1) and isinstance(hour, int) and 0 <= hour <= 23 and price is not None:
-            maps[day][hour] = price
-    return maps

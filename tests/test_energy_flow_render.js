@@ -185,7 +185,11 @@ function test_card_full_render_with_manager_status_control_contract() {
   card.setConfig({});
   card.hass = makeHass();
   assert.match(card.innerHTML, /class="dem-v073"/);
-  assert.match(card.innerHTML, /class="dialog-host"/);
+  assert.doesNotMatch(card.innerHTML, /class="dialog-host"/);
+  assert.doesNotMatch(
+    loadDeyeCardSource("deye-energy-main-card.js"),
+    /renderDialog|renderDialogOnly|bindDialogControls|closeDialog|_dialog/,
+  );
   assert.doesNotMatch(card.innerHTML, /class="energy-flow-panel"/);
   assert.match(card.innerHTML, /Deye control/);
   assert.match(card.innerHTML, /Active/);

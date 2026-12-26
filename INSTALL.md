@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.16 — installation and upgrade
+## Deye Energy 0.8.3.17 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.16.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.17.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -33,7 +33,7 @@ and restart Home Assistant.
 2. **Inverter communication type** — choose **Sunsynk** for MQTT.
 3. Select the inverter's Home Assistant device. Automatic mapping then uses only
    entities that belong to this device.
-4. Review each step (inverter, prices, Solcast, weather, TOU ranges). Every field
+4. Review each step (inverter, prices, weather, TOU ranges). Every field
    is optional; a missing entity only limits the related capability.
 5. Read the capability test, set the inverter's maximum AC power and confirm.
 
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.16
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.16`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.17`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,18 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.16`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.17`.
+
+**0.8.3.17 behavior update — Solcast, Sales and settings-overlay removal.**
+Solcast forecast ingestion and its sensors/history are removed, as are the
+Sales statistics section and its sold-energy/value sensors (the
+`daily_energy_sold` grid-export sensor and the Selling-mode controls are
+kept). The Schedule page no longer has a settings overlay or gear button:
+Tariff and distribution and System and diagnostics are tabs on the base
+Schedule page alongside Manual schedule and Deye Time Of Use. The Forecast
+card's Today overlay table is now scrollable. This release also removes dead
+code across the backend and cards and makes tariff-catalog refresh HTTPS-only.
+Restart Home Assistant and hard-refresh the browser after upgrading.
 
 **0.8.3.16 behavior update — white light-mode temperature, taller SOC bar,
 re-encoded solar artwork.** In light mode the forecast chart's temperature
@@ -174,8 +185,8 @@ upgrading so the new card resources load.
 
 **0.8.3.09 behavior update — date format option.** A new **Date format**
 setting under Power Flow → General (`DD/MM/YYYY` default, or `DD/MM`) controls
-how dates are rendered across the integration: backend date strings (sales
-rows, inverter datetime readout), Forecast card day labels, the Graphs card
+how dates are rendered across the integration: backend date strings (the inverter
+datetime readout), Forecast card day labels, the Graphs card
 hover readout and Trigger Logs card timestamps. The setting is stored in the
 Power Flow display override and applied by all five cards; an empty or invalid
 value falls back to the default. Restart Home Assistant and hard-refresh the

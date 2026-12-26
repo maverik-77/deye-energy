@@ -24,7 +24,17 @@ class TariffCatalogManager:
 
     def __init__(self, hass, entry_id: str, url: str | None = None) -> None:
         self.hass = hass
-        self.url = str(url or DEFAULT_TARIFF_CATALOG_URL)
+        # Only HTTPS catalogs may be fetched; anything else falls back to the
+        # bundled default so a stale or mistyped config value cannot downgrade
+        # the refresh to plaintext.
+        candidate = str(url or "").strip()
+        if not candidate.startswith("https://"):
+            if candidate:
+                _LOGGER.warning(
+                    "Tariff catalog URL %r is not HTTPS; using the default catalog URL", candidate
+                )
+            candidate = DEFAULT_TARIFF_CATALOG_URL
+        self.url = candidate
         self.store = Store(hass, 1, f"{DOMAIN}_{entry_id}_tariff_catalog")
         self.catalog: dict[str, Any] = {}
         self.source = "bundled"

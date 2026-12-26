@@ -429,25 +429,6 @@ class DataSourceQualityTests(unittest.TestCase):
             ["06:00", "09:00", "13:00", "16:00", "20:00", "00:00"],
         )
 
-    def test_daily_export_counter_is_authoritative_for_current_day_energy(self):
-        runtime = make_runtime()
-        entity_id = "sensor.solarman_daily_grid_export"
-        runtime.data[const.CONF_DAILY_ENERGY_SOLD_SENSOR] = entity_id
-        runtime.hass.states.values[entity_id] = FakeState(
-            0.60,
-            {"unit_of_measurement": "kWh"},
-            entity_id=entity_id,
-        )
-        runtime.sales_stats = runtime.empty_sales_stats()
-        runtime.sales_stats["hourly"]["12"] = {"kwh": 0.02, "value": 0.01}
-
-        runtime.refresh_sales_totals()
-
-        self.assertEqual(runtime.sold_energy_today, 0.6)
-        self.assertEqual(runtime.sold_value_today, 0.01)
-        self.assertEqual(runtime.data_quality["sales_today"]["energy_source"], "daily_export_counter")
-        self.assertEqual(runtime.data_quality["sales_today"]["difference_kwh"], 0.58)
-
     def test_hourly_price_parser_preserves_zero_and_negative_values(self):
         runtime = make_runtime()
         entity_id = "sensor.test_hourly_prices"
@@ -2169,18 +2150,6 @@ class ChargeProfilePersistenceTests(unittest.TestCase):
 
 
 
-class StatisticsTests(unittest.TestCase):
-    def test_current_day_reports_progress_not_accuracy(self):
-        runtime = make_runtime()
-        runtime.solcast_tracking = {"date": "2026-07-18", "forecast": 50.0, "actual": 10.0}
-        rows = runtime.history_daily_summary()
-        today = next(row for row in rows if row["date"] == "2026-07-18")
-        self.assertIsNone(today["accuracy_percent"])
-        self.assertEqual(today["forecast_progress_percent"], 20.0)
-        self.assertFalse(today["day_complete"])
-
-
-
     def test_flow_signs_are_configurable(self):
         runtime = make_runtime()
         runtime.hass.states.values[const.DEFAULT_GRID_POWER_SENSOR] = FakeState("500")
@@ -3440,6 +3409,32 @@ class ForecastProviderTests(unittest.TestCase):
             {call["data"]["type"] for call in services.calls}, {"hourly", "daily"}
         )
         self.assertTrue(all(call["return_response"] for call in services.calls))
+
+
+class RollbackValueMatchTests(unittest.TestCase):
+    def test_number_matches_within_tolerance_only(self):
+        runtime = make_runtime()
+        self.assertTrue(runtime._rollback_value_matches("number.x", 20.05, "20.0"))
+        self.assertFalse(runtime._rollback_value_matches("number.x", 20.2, "20.0"))
+        self.assertFalse(runtime._rollback_value_matches("number.x", "unavailable", "20.0"))
+
+    def test_time_matches_by_minute(self):
+        runtime = make_runtime()
+        self.assertTrue(runtime._rollback_value_matches("time.x", "06:00:00", "06:00"))
+        self.assertFalse(runtime._rollback_value_matches("time.x", "06:01", "06:00"))
+
+    def test_switch_normalizes_boolean_and_string(self):
+        runtime = make_runtime()
+        self.assertTrue(runtime._rollback_value_matches("switch.x", True, "on"))
+        self.assertTrue(runtime._rollback_value_matches("switch.x", False, "off"))
+        self.assertFalse(runtime._rollback_value_matches("switch.x", "maybe", "on"))
+        self.assertFalse(runtime._rollback_value_matches("switch.x", True, "off"))
+
+    def test_select_and_unknown_domains(self):
+        runtime = make_runtime()
+        self.assertTrue(runtime._rollback_value_matches("select.x", "Charge", "Charge"))
+        self.assertFalse(runtime._rollback_value_matches("select.x", "Charge", "Normal"))
+        self.assertFalse(runtime._rollback_value_matches("sensor.x", "1", "1"))
 
 
 class OffPeakWindowDefaultsTests(unittest.TestCase):
