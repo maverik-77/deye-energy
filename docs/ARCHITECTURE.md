@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.17` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.18` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -32,40 +32,36 @@ repo so you don't have to re-derive the module map.
 | `references/` | Empty (0 entries). |
 | `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`, `CONTRIBUTING.md` | User/developer docs. |
 
-Backend totals 20,149 lines of Python (26 modules).
+## 2. Module map (backend)
 
----
-
-## 2. Module map (backend, descending by size)
-
-| Module | Lines | Role |
-| --- | --- | --- |
-| `manager.py` | 10,637 | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, price/forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
-| `config_flow.py` | 1,015 | Config/options flow and mapping/setup UI logic. |
-| `price_sources.py` | 1,006 | Price contract v1 (`PRICE_CONTRACT_VERSION = 1`): adapter detection, per-day contract rebuild, interval helpers, canonical direction. |
-| `forecast_ai.py` | 843 | Deterministic pure-Python ML helpers: backtest, GBM challenger, features, conformal intervals, provider weighting, regime/outlier helpers. **No HA imports.** |
-| `tariffs.py` | 829 | Tariff engine and 30-minute profile handling. |
-| `forecast.py` | 820 | Deterministic forecast math: HDD regression, sanitisation, walk-forward selection, hourly profile. **No HA imports.** |
-| `entity_map.py` | 804 | Entity mapping/catalogue; source of truth for mapped HA entity IDs/defaults. |
-| `__init__.py` | 752 | Integration setup, config-entry/runtime wiring, config migrations. |
-| `inverter_provider.py` | 599 | Provider-specific behavior. |
-| `frontend.py` | 359 | Static path/resource registration; `CARD_RESOURCE_REVISION = "0.8.3.17"`; `_async_register_static_path` (L55), `_async_reconcile_collection` (L149), `async_setup_frontend` (L348). |
-| `sensor.py` | 320 | Forecast/schedule/status sensors exposing runtime payloads. |
-| `performance.py` | 314 | Performance helpers. |
-| `config_backup.py` | 290 | Config backup/restore validation (no HA imports). |
-| `const.py` | 268 | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
-| `inverter_config.py` | 234 | Inverter config metadata/provider-specific behavior. |
-| `tariff_catalog.py` | 169 | Tariff catalog loader/refresh (data: `tariff_catalog.json`); HTTPS-only remote refresh, 1 MB cap. |
-| `history.py` | 168 | History handling. |
-| `number.py` | 163 | Number platform. |
-| `telemetry.py` | 128 | Pure telemetry quality helpers (no HA imports). |
-| `select.py` | 114 | Select platform. |
-| `switch.py` | 100 | Switch platform. |
-| `schedule_helpers.py` | 67 | Schedule helpers. |
-| `binary_sensor.py` | 41 | Binary sensor platform. |
-| `entity.py` | 39 | Shared entity base. |
-| `entity_migration.py` | 37 | Entity migration helpers. |
-| `button.py` | 33 | Button platform. |
+| Module | Role |
+| --- | --- |
+| `__init__.py` | Integration setup, config-entry/runtime wiring, config migrations. |
+| `binary_sensor.py` | Binary sensor platform. |
+| `button.py` | Button platform. |
+| `config_backup.py` | Config backup/restore validation (no HA imports). |
+| `config_flow.py` | Config/options flow and mapping/setup UI logic. |
+| `const.py` | Constants, config keys, provider/mode defaults, `DEFAULT_*` aliases resolving via `entity_map`. |
+| `entity.py` | Shared entity base. |
+| `entity_map.py` | Entity mapping/catalogue; source of truth for mapped HA entity IDs/defaults. |
+| `entity_migration.py` | Entity migration helpers. |
+| `forecast.py` | Deterministic forecast math: HDD regression, sanitisation, walk-forward selection, hourly profile. **No HA imports.** |
+| `forecast_ai.py` | Deterministic pure-Python ML helpers: backtest, GBM challenger, features, conformal intervals, provider weighting, regime/outlier helpers. **No HA imports.** |
+| `frontend.py` | Static path/resource registration (resource revision defined in `frontend.py`; version source of truth is `manifest.json`). |
+| `history.py` | History handling. |
+| `inverter_config.py` | Inverter config metadata/provider-specific behavior. |
+| `inverter_provider.py` | Provider-specific behavior. |
+| `manager.py` | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, price/forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
+| `number.py` | Number platform. |
+| `performance.py` | Performance helpers. |
+| `price_sources.py` | Price contract v1 (`PRICE_CONTRACT_VERSION = 1`): adapter detection, per-day contract rebuild, interval helpers, canonical direction. |
+| `schedule_helpers.py` | Schedule helpers. |
+| `select.py` | Select platform. |
+| `sensor.py` | Forecast/schedule/status sensors exposing runtime payloads. |
+| `switch.py` | Switch platform. |
+| `tariff_catalog.py` | Tariff catalog loader/refresh (data: `tariff_catalog.json`); HTTPS-only remote refresh, 1 MB cap. |
+| `tariffs.py` | Tariff engine and 30-minute profile handling. |
+| `telemetry.py` | Pure telemetry quality helpers (no HA imports). |
 
 Data/config assets under `custom_components/deye_energy/`:
 `manifest.json`, `mqtt_entity_map.json`, `services.yaml`, `strings.json`, `tariff_catalog.json`.
@@ -78,8 +74,8 @@ Data/config assets under `custom_components/deye_energy/`:
 
 1. **Config/Options** — `config_flow.py` + `const.py` + `entity_map.py` (+ `mqtt_entity_map.json`).
    Users select provider/device/entities; entity IDs resolve through the mapping catalogue.
-2. **Setup** — `__init__.py`: `async_setup` (L142), migrations `_migrate_24_to_25` (L217),
-   `async_migrate_entry` (L243), `async_setup_entry` (L710).
+2. **Setup** — `__init__.py`: `async_setup`, migrations `_migrate_24_to_25`,
+   `async_migrate_entry`, `async_setup_entry`.
 3. **Runtime** — `manager.py` owns live state, schedules/TOU logic, safety gates,
    price/forecast inputs, writes to inverter entities, and cached payloads.
 4. **HA entities/services** — `sensor.py`, `binary_sensor.py`, `switch.py`, `select.py`,
@@ -88,47 +84,41 @@ Data/config assets under `custom_components/deye_energy/`:
 5. **Frontend** — `frontend.py` + `www/*.js`; cards are vanilla custom elements (no build step),
    resource registered revisioned (`/deye_energy/...?v=...`).
 
-### 3.2 Control gate stack (`manager.py`, verified anchors)
+### 3.2 Control gate stack (`manager.py`)
 
 No physical Deye write path may bypass the central guard:
 
-| Method | Line |
-| --- | --- |
-| `_ensure_control_active` | 639 |
-| `_control_operation` (async context manager) | 644 |
-| `_finish_control_operation` | 674 |
-| `_set_control_transaction_snapshot` | 684 |
-| `_control_rollback_scope` | 697 |
-| `_guard_physical_write` | 751 |
-| `_async_physical_service_call` | 782 |
-| `_control_result_is_current` | 825 |
-| `_control_transaction_is_stale` | 837 |
-| `_async_persist_control_enabled` | 843 |
-| `async_disable_control` | 846 |
-| `async_enable_control` | 903 |
+- `_ensure_control_active`
+- `_control_operation` (async context manager)
+- `_finish_control_operation`
+- `_set_control_transaction_snapshot`
+- `_control_rollback_scope`
+- `_guard_physical_write`
+- `_async_physical_service_call`
+- `_control_result_is_current`
+- `_control_transaction_is_stale`
+- `_async_persist_control_enabled`
+- `async_disable_control`
+- `async_enable_control`
 
 ### 3.3 Sell-power / sell gating (`manager.py`)
 
-| Member | Line |
-| --- | --- |
-| `max_sell_power_number` | 941 |
-| `max_sell_power_range` | 971 |
-| `validate_manual_sell_power_w` | 975 |
-| `normalize_automatic_sell_power_w` | 1014 |
-| `async_set_max_sell_power_number` | 1038 |
-| `async_set_max_sell_power_number_if_needed` | 1053 |
-| `_last_sell_block_signature` (state, L574; assigned 10032/10034) | 574 |
+- `max_sell_power_number`
+- `max_sell_power_range`
+- `validate_manual_sell_power_w`
+- `normalize_automatic_sell_power_w`
+- `async_set_max_sell_power_number`
+- `async_set_max_sell_power_number_if_needed`
+- `_last_sell_block_signature` (state)
 
 ### 3.4 Decision engine (manual schedule vs physical TOU)
 
-| Member | Line |
-| --- | --- |
-| `_tou_range_at_minute` | 2540 |
-| `physical_tou_soc_at_minute` (public; `_physical_tou_soc_at_minute` delegates, L7492) | 7480 |
-| `active_decision_at_minute` | 2640 |
-| `active_decision` | 2654 |
-| `soc_diagnostics` (default `stale_after_seconds=900`) | 2809 |
-| `active_decision_control_diagnostics` | 3855 |
+- `_tou_range_at_minute`
+- `physical_tou_soc_at_minute` (public; `_physical_tou_soc_at_minute` delegates)
+- `active_decision_at_minute`
+- `active_decision`
+- `soc_diagnostics` (default `stale_after_seconds=900`)
+- `active_decision_control_diagnostics`
 
 Key rules:
 - **Manual Schedule activation** controls the timed control source (manual rows).
@@ -138,34 +128,27 @@ Key rules:
 
 ### 3.5 Write/apply API (`manager.py`)
 
-| Method | Line |
-| --- | --- |
-| `async_set_work_mode` | 6695 |
-| `async_set_work_mode_if_needed` | 6715 |
-| `async_set_number` | 6733 |
-| `async_set_select` | 6742 |
-| `async_set_switch` | 6752 |
-| `async_set_time` | 6761 |
-| `async_set_boolean_control` | 6793 |
+- `async_set_work_mode`
+- `async_set_work_mode_if_needed`
+- `async_set_number`
+- `async_set_select`
+- `async_set_switch`
+- `async_set_time`
+- `async_set_boolean_control`
 
 ### 3.6 Pending-control lifecycle (`manager.py`)
 
-| Member | Line |
-| --- | --- |
-| `_start_schedule_input_listener` | 7070 |
-| `_spawn_control_task` | 7161 |
-| `_tou_transaction_lock_obj` (creation) | 7510 |
+- `_start_schedule_input_listener`
+- `_spawn_control_task`
+- `_tou_transaction_lock_obj` (creation)
 
 ### 3.7 Forecast entry points (`manager.py`)
 
-| Member | Line |
-| --- | --- |
-| `power_forecast` (dataclass field) | 514 |
-| `power_forecast_items` | 4864 |
-| `power_forecast_temperature_entity` | 4931 |
-| `build_power_forecast` | 5432 |
-| `integration_version` (hard-coded payload) | 3963 |
-
+- `power_forecast` (dataclass field)
+- `power_forecast_items`
+- `power_forecast_temperature_entity`
+- `build_power_forecast`
+- `integration_version` (hard-coded payload)
 ---
 
 ## 4. Safety invariants (DO NOT BREAK)
@@ -194,19 +177,19 @@ Key rules:
 
 ### Staleness constants (`manager.py`)
 
-- `_INVERTER_LINK_STALE_SECONDS = 600` (L25)
-- `_INVERTER_LINK_UNAVAILABLE_TICKS = 2` / `_INVERTER_LINK_AVAILABLE_TICKS = 2` (L26–27)
+- `_INVERTER_LINK_STALE_SECONDS = 600`
+- `_INVERTER_LINK_UNAVAILABLE_TICKS = 2` / `_INVERTER_LINK_AVAILABLE_TICKS = 2`
 - Measurement sources normalize to W/kWh with `stale_after_seconds=900` and **no zero fallback**.
 
 ---
 
 ## 5. Price/tariff layer
 
-- `price_sources.py` — price contract version 1 (`PRICE_CONTRACT_VERSION = 1`, L17),
-  `PriceInterval` (L58), `detect_source_adapter` (L75), `default_price_contract` (L101),
-  `normalize_price_contract` (L175), `rebuild_price_contract` (L332),
-  `migrate_legacy_price_contracts` (L451), `resolve_price_schema` (L509),
-  `aggregate_hourly` (L831).
+- `price_sources.py` — price contract version 1 (`PRICE_CONTRACT_VERSION = 1`),
+  `PriceInterval`, `detect_source_adapter`, `default_price_contract`,
+  `normalize_price_contract`, `rebuild_price_contract`,
+  `migrate_legacy_price_contracts`, `resolve_price_schema`,
+  `aggregate_hourly`.
 - `tariffs.py` + `tariff_catalog.py` + `tariff_catalog.json` — tariff catalog and
   30-minute profile engine.
 
@@ -320,7 +303,7 @@ Notes:
 
 - `custom_components/deye_energy/manifest.json` (`version`)
 - `custom_components/deye_energy/frontend.py` (`CARD_RESOURCE_REVISION` / resource URL version)
-- `custom_components/deye_energy/manager.py` (hard-coded `integration_version` payload, L3963)
+- `custom_components/deye_energy/manager.py` (hard-coded `integration_version` payload)
 - `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`
 - `CHANGELOG.md` (full history) and `RELEASE_NOTES.md` (current release notes)
 - Any card `// Resource revision:` headers/comments as used by this repo

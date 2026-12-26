@@ -4,6 +4,54 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.18] - 2026-12-26
+
+### Removed
+- **Control and read-back section removed.** The Enable Manager and
+  schedule, Stop Manager and apply defaults, and Re-read entities buttons
+  are gone from System and diagnostics. The backend
+  `deye_energy.resume_manager` and `deye_energy.restore_defaults`
+  services remain for automations and API calls.
+- **Distribution cost profile removed.** The Tariff and distribution
+  table could only ever show zeros — every DSO rate in the bundled
+  catalog is `0.0` and `common_variable_fees` is empty — so the section
+  and the card's only consumer of the published `hourly_profile` are
+  removed.
+- **System and diagnostics sections removed.** Physical Deye TOU ranges,
+  Required entities, the Complete schedule data capability row, and the
+  Operations assigned to entities collapsible are removed; the
+  underlying `physical_tou_snapshot()` / provider-capability data is
+  kept.
+- **Tariff and distribution sections removed.** The Price sources
+  summary and the Technical price diagnostics (resolver, schema and
+  coverage) collapsible are removed; `renderPriceContract()` and the
+  canonical-price data behind the price tables are unchanged.
+- **Architecture doc cleanup.** `docs/ARCHITECTURE.md` drops per-module
+  line counts, the backend totals line, size-based sorting, and line
+  anchors.
+
+### Changed
+- **Mobile 7-day forecast transposed.** Below 640 px the heatmap shows
+  hours as rows and days as columns, with touch-safe sizing, scrolling
+  and tooltip handling; the desktop grid is unchanged.
+- **Schedule tables use larger type.** Deye Time Of Use and Manual
+  schedule headers move from 10 px to 12 px and cells from 11 px to
+  13 px (11 px for both on small screens).
+- **Power Flow artwork cache-buster.** Node icon URLs carry
+  `?v=<resource revision>`, so replaced artwork is fetched instead of
+  being served from the browser cache.
+- **CI actions on Node 24.** `actions/checkout` v5,
+  `actions/setup-python` v6 and `actions/setup-node` v5 replace the
+  Node 20 majors, still SHA-pinned.
+- **Tests and docs:** tests asserting the removed sections pruned; suite
+  now holds 651 Python tests (33 subtests) and 38 JavaScript test
+  files. Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`,
+  `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and
+  `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to
+  **0.8.3.18**. Backend and frontend changes — restart Home Assistant
+  and hard-refresh the browser after upgrading.
+
 ## [0.8.3.17] - 2026-12-26
 
 ### Removed

@@ -369,8 +369,8 @@ check(html.includes('position:absolute;left:50%;top:50%;transform:translate(-50%
 
 // Node images (light theme) and active glow
 for (const key of ['solar-pv', 'grid', 'inverter', 'home', 'battery']) {
-  check(html.includes(`src="/deye_energy/pf-${key}.svg"`), `missing ${key} node image`);
-  check(!html.includes(`src="/deye_energy/pf-${key}-dark.svg"`), `${key} dark image should not be used in light theme`);
+  check(html.includes(`src="/deye_energy/pf-${key}.svg?`), `missing ${key} node image`);
+  check(!html.includes(`src="/deye_energy/pf-${key}-dark.svg?`), `${key} dark image should not be used in light theme`);
 }
 check(html.includes('width:64px;height:64px') && !html.includes('clip-path:'), "node images should be enlarged and shown in full");
 check((html.match(/class="pf-soc-seg"/g) || []).length === 10, "SOC bar should be drawn from code as ten 10% segments");
@@ -565,8 +565,8 @@ card2.hass = { themes: { darkMode: true }, states: {
 }};
 const darkHtml = card2.innerHTML;
 for (const key of ['solar-pv', 'grid', 'inverter', 'home', 'battery']) {
-  check(darkHtml.includes(`src="/deye_energy/pf-${key}-dark.svg"`), `missing ${key} dark node image`);
-  check(!darkHtml.includes(`src="/deye_energy/pf-${key}.svg"`), `${key} light image should not be used in dark theme`);
+  check(darkHtml.includes(`src="/deye_energy/pf-${key}-dark.svg?`), `missing ${key} dark node image`);
+  check(!darkHtml.includes(`src="/deye_energy/pf-${key}.svg?`), `${key} light image should not be used in dark theme`);
 }
 
 // Artwork source: theme (default) vs sunrise/sunset
@@ -584,20 +584,20 @@ function artworkCard(display, hass) {
 const sunDisplays = { theme: { artwork_mode: "theme" }, sun: { artwork_mode: "sun" } };
 
 const sunDayHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: { "sun.sun": { state: "above_horizon" } } }).innerHTML;
-check(sunDayHtml.includes('src="/deye_energy/pf-solar-pv.svg"'), "sun mode above horizon should use light artwork");
-check(!sunDayHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode above horizon should not use dark artwork");
+check(sunDayHtml.includes('src="/deye_energy/pf-solar-pv.svg?'), "sun mode above horizon should use light artwork");
+check(!sunDayHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg?'), "sun mode above horizon should not use dark artwork");
 check(sunDayHtml.includes('left:34.4%;top:45.3%;width:10.9%;height:25.9%'), "sun mode above horizon should use the light battery vault window");
 
 const sunNightHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
-check(sunNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode below horizon should use dark artwork");
+check(sunNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg?'), "sun mode below horizon should use dark artwork");
 check(sunNightHtml.includes('left:35.2%;top:45.7%;width:12.1%;height:27%'), "sun mode below horizon should use the dark battery vault window");
 
 const themeNightHtml = artworkCard(sunDisplays.theme, { themes: { darkMode: false }, states: { "sun.sun": { state: "below_horizon" } } }).innerHTML;
-check(themeNightHtml.includes('src="/deye_energy/pf-solar-pv.svg"'), "theme mode should ignore sun state and use light artwork");
-check(!themeNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "theme mode should not switch to dark artwork at night");
+check(themeNightHtml.includes('src="/deye_energy/pf-solar-pv.svg?'), "theme mode should ignore sun state and use light artwork");
+check(!themeNightHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg?'), "theme mode should not switch to dark artwork at night");
 
 const sunFallbackHtml = artworkCard(sunDisplays.sun, { themes: { darkMode: true }, states: {} }).innerHTML;
-check(sunFallbackHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg"'), "sun mode without sun.sun should fall back to the dark theme");
+check(sunFallbackHtml.includes('src="/deye_energy/pf-solar-pv-dark.svg?'), "sun mode without sun.sun should fall back to the dark theme");
 check(sunFallbackHtml.includes('left:35.2%;top:45.7%;width:12.1%;height:27%'), "sun fallback should use the dark battery vault window");
 
 // Battery SOC vault gauge colour thresholds, geometry and unavailable fallback

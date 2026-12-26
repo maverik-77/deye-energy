@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.17-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.18-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.17:** Simplification release — the obsolete Solcast forecast ingestion, the Sales statistics section and its sold-energy/value sensors, and the Schedule settings overlay (gear button) are removed. The Schedule page is now four tabs on the base page (Manual schedule, Deye Time Of Use, Tariff and distribution, System and diagnostics), and the forecast card's Today overlay table is wrapped in a scrollable container. Selling-mode controls and the `daily_energy_sold` grid-export sensor are kept. A full codebase audit removed dead code across the backend and cards and made tariff-catalog refresh HTTPS-only. The resource revision moves to `v=0.8.3.17`, so browsers fetch the updated cards instead of cached modules; restart Home Assistant and hard-refresh the browser after upgrading. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.18:** Diagnostics simplification release. The mobile 7-day forecast heatmap is transposed (hours as rows, days as columns) with touch-safe sizing and scrolling; the Manual schedule and Deye Time Of Use tables use larger type matching the other cards; and the Power Flow artwork URLs carry a `?v=` cache-buster so updated artwork is picked up instead of a cached copy. Several display-only sections are removed: the Control and read-back buttons, the all-zero Distribution cost profile table, Physical Deye TOU ranges / Required entities / the Complete schedule data row / Operations assigned to entities in System and diagnostics, and the Price sources summary plus Technical price diagnostics in Tariff and distribution. The underlying backend data (physical TOU snapshot, canonical prices, provider capabilities) and the `resume_manager` / `restore_defaults` services are kept. CI actions are upgraded to their Node 24 majors. The resource revision moves to `v=0.8.3.18`; restart Home Assistant and hard-refresh the browser after upgrading. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -272,7 +272,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
       type: module
 ```
 

@@ -1723,7 +1723,6 @@ class DeyeEnergyRuntime:
             "battery_positive_is_discharge": bool(self.data.get(CONF_BATTERY_POSITIVE_IS_DISCHARGE, DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE)),
             "providers": providers,
             "tariffs": available_tariffs(catalog, self.dso_provider),
-            "hourly_profile": profile,
         }
         if self._tariff_catalog_manager is not None:
             context.update(self._tariff_catalog_manager.status())
@@ -3698,7 +3697,6 @@ class DeyeEnergyRuntime:
             "full_tou": tuple(
                 f"tou_{idx}_{kind}" for idx in range(1, 7) for kind in ("start", "soc", "grid")
             ),
-            "schedule_data": ("soc", "grid_power", "pv_power", "load_power", "battery_power", "sell_price"),
         }
         result: dict[str, Any] = {}
         for name, keys in groups.items():
@@ -3715,13 +3713,6 @@ class DeyeEnergyRuntime:
             "key": self.inverter_provider,
             "label": item.label,
             "note": item.notes,
-        }
-        result["operations"] = {
-            key: {
-                "entity_id": entity_id or "not_configured",
-                "operation": operation_for_entity(entity_id, key),
-            }
-            for key, entity_id in entities.items()
         }
         result["physical_tou_slots"] = self.tou_slot_capabilities()
         return result
@@ -3960,7 +3951,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.17", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.18", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),

@@ -1,4 +1,5 @@
-// Resource revision: v=0.8.3.17
+// Resource revision: v=0.8.3.18
+const PF_RESOURCE_REVISION = "0.8.3.18";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -570,7 +571,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   }
 
   _nodeIconSrc(key) {
-    return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.svg`;
+    return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.svg?v=${PF_RESOURCE_REVISION}`;
   }
 
   _nodeIcon(key) {

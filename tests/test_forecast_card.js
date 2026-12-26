@@ -759,6 +759,40 @@ check(
   heatHtml.includes('class="fc-heat-cell fc-heat-day" title="Fri 11/12/2026">Fri 11th<'),
   "heatmap Day column shows weekday and ordinal day, keeping the full date in the title",
 );
+
+// --- Mobile (transposed) heatmap ------------------------------------------
+const mobileGridStart = heatHtml.indexOf("fc-heat-grid-mobile");
+check(mobileGridStart > heatHtml.indexOf('<div class="fc-heat-grid">'), "mobile heatmap grid renders after the desktop grid");
+const mobileGridHtml = heatHtml.slice(mobileGridStart);
+check(
+  mobileGridHtml.includes('grid-template-columns: 44px repeat(2, minmax(0, 1fr))'),
+  "mobile heatmap uses one hour column plus one column per day",
+);
+check(
+  mobileGridHtml.includes('<div class="fc-heat-cell fc-heat-corner">Hour</div>')
+    && mobileGridHtml.includes('>Fri 11<span>12.50 kWh</span>')
+    && mobileGridHtml.includes('>Sat 12<span>3.75 kWh</span>'),
+  "mobile heatmap header shows short day labels with daily totals",
+);
+check(
+  Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"))
+    .every((label) => mobileGridHtml.includes(`<div class="fc-heat-cell fc-heat-hour-m">${label}</div>`)),
+  "mobile heatmap shows all 24 hours as rows",
+);
+check(
+  (heatHtml.match(/fc-heat-kwh/g) || []).length === 96,
+  "mobile heatmap reuses the same 24x2 cell set as the desktop grid",
+);
+check(
+  source.includes("@media (max-width: 640px)") && source.includes(".fc-heat-grid-mobile { display: grid; }")
+    && source.includes(".fc-heat-grid { display: none; }") && source.includes(".fc-heat-grid-mobile { display: none; min-width: 0; width: 100%; touch-action: pan-y; }"),
+  "mobile heatmap is shown only at or below 640px, with vertical page scrolling",
+);
+check(
+  source.includes(".fc-heat-cell { min-height: 28px; font-size: 11px; }")
+    && source.includes(".fc-heat-kwh { min-height: 28px; font-size: 11px; }"),
+  "mobile heatmap cells use touch-friendly 28px rows",
+);
 check(
   heatHtml.includes('data-fc-h-day="Fri 11th" data-fc-h-date="2026-12-11" data-fc-h-hour="14" data-fc-h-kwh="0.50" data-fc-h-temp="5.4"'),
   "hour cells must carry the hover data attributes",

@@ -1491,7 +1491,6 @@ class CardBackendModeContract5FTests(unittest.TestCase):
 
         self.assertIn("full_tou", capabilities)
         self.assertNotIn("switch.deye_inverter_time_of_use", capabilities["full_tou"]["missing"])
-        self.assertNotIn("tou_enable_entity", capabilities["operations"])
 
     def test_old_global_tou_key_in_entry_data_is_ignored(self):
         runtime = make_runtime()
@@ -1806,16 +1805,6 @@ class CardBackendModeContract5FTests(unittest.TestCase):
         self.assertFalse(capabilities["charging"]["supported"])
         self.assertFalse(capabilities["full_tou"]["supported"])
         self.assertIn("does not expose", capabilities["provider"]["note"])
-
-    def test_capability_operations_describe_real_home_assistant_services(self):
-        runtime = make_runtime()
-        operations = runtime.provider_capabilities()["operations"]
-
-        self.assertEqual(operations["work_mode"]["operation"], "select.select_option")
-        self.assertEqual(operations["sell_power"]["operation"], "number.set_value")
-        self.assertNotIn("tou_enable", operations)
-        self.assertEqual(operations["tou_1_start"]["operation"], "time.set_value")
-
 
 class ProviderProfileValidationTests(unittest.TestCase):
     """Profile saves validate exact raw options exposed by each provider."""

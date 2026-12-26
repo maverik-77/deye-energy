@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.17
+// Resource revision: v=0.8.3.18
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -46,6 +46,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     this._hass = null;
     this._config = {};
     this._lastSig = "";
+    this._heatInitialScrollDone = false;
   }
 
   static getStubConfig() {
@@ -419,6 +420,14 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const wd = String(weekday || "").trim()
       || new Date(`${match[1]}-${match[2]}-${match[3]}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
     return `${wd} ${day}${suffix}`.trim();
+  }
+
+  _dayShort(iso, weekday) {
+    const match = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return String(weekday || iso || "Day").trim() || "Day";
+    const wd = String(weekday || "").trim()
+      || new Date(`${match[1]}-${match[2]}-${match[3]}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
+    return `${wd} ${Number(match[3])}`.trim();
   }
 
   _todayRows(payload) {
@@ -1076,19 +1085,57 @@ export class DeyeEnergyForecastCard extends HTMLElement {
   _wireHeatmap() {
     const box = this.querySelector ? this.querySelector(".fc-heat") : null;
     const tip = box && box.querySelector ? box.querySelector(".fc-tip") : null;
-    const grid = box && box.querySelector ? box.querySelector(".fc-heat-grid") : null;
-    if (!box || !tip || !grid || typeof grid.addEventListener !== "function") return;
-    const show = (event) => {
-      const target = event && event.target;
-      const cell = target && typeof target.closest === "function" ? target.closest(".fc-heat-kwh") : null;
-      if (cell) this._hoverHeat(event, box, tip, cell);
-      else this._hideChart(tip);
-    };
-    const hide = () => { this._hideChart(tip); };
-    grid.addEventListener("pointermove", show);
-    grid.addEventListener("pointerdown", show);
-    grid.addEventListener("pointerleave", hide);
-    grid.addEventListener("pointercancel", hide);
+    if (!box || !tip) return;
+    let grids = [];
+    if (typeof this.querySelectorAll === "function") {
+      try { grids = Array.from(this.querySelectorAll(".fc-heat-grid")); } catch (_err) { grids = []; }
+    }
+    if (!grids.length && box.querySelector) {
+      const grid = box.querySelector(".fc-heat-grid");
+      if (grid) grids = [grid];
+    }
+    grids.forEach((grid) => {
+      if (!grid || typeof grid.addEventListener !== "function") return;
+      let downX = 0;
+      let downY = 0;
+      let scrolling = false;
+      const show = (event) => {
+        const target = event && event.target;
+        const cell = target && typeof target.closest === "function" ? target.closest(".fc-heat-kwh") : null;
+        if (cell) this._hoverHeat(event, box, tip, cell);
+        else this._hideChart(tip);
+      };
+      const hide = () => { this._hideChart(tip); };
+      grid.addEventListener("pointerdown", (event) => {
+        downX = event && Number.isFinite(event.clientX) ? event.clientX : 0;
+        downY = event && Number.isFinite(event.clientY) ? event.clientY : 0;
+        scrolling = false;
+        show(event);
+      });
+      grid.addEventListener("pointermove", (event) => {
+        if (event && event.pointerType === "touch"
+          && Math.hypot((Number.isFinite(event.clientX) ? event.clientX : 0) - downX,
+                        (Number.isFinite(event.clientY) ? event.clientY : 0) - downY) > 12) {
+          scrolling = true;
+          hide();
+          return;
+        }
+        if (!scrolling) show(event);
+      });
+      grid.addEventListener("pointerup", () => { scrolling = false; });
+      grid.addEventListener("pointerleave", hide);
+      grid.addEventListener("pointercancel", () => { scrolling = false; hide(); });
+    });
+    if (!this._heatInitialScrollDone && typeof this.querySelectorAll === "function") {
+      let mobileGrid = null;
+      try { mobileGrid = Array.from(this.querySelectorAll(".fc-heat-grid-mobile"))[0]; } catch (_err) { mobileGrid = null; }
+      const current = mobileGrid && typeof mobileGrid.querySelector === "function" && mobileGrid.offsetParent !== null
+        ? mobileGrid.querySelector(".fc-heat-current") : null;
+      if (current && typeof current.scrollIntoView === "function") {
+        this._heatInitialScrollDone = true;
+        current.scrollIntoView({ block: "nearest" });
+      }
+    }
   }
 
   _hoverChart(event, box, svg, tip, cursor) {
@@ -1438,6 +1485,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     for (let hour = 0; hour < 24; hour += 1) {
       header += `<div class="fc-heat-cell fc-heat-hour">${String(hour).padStart(2, "0")}</div>`;
     }
+    const dayMeta = [];
+    const cellHtmlByDate = {};
     const body = days.map((row) => {
       const byHour = {};
       row.hourly.forEach((cell) => {
@@ -1449,6 +1498,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       const fullLabel = `${String(row.weekday || "")}${stamp ? ` ${stamp}` : ""}`.trim();
       const dayLabel = this._dayOrdinal(date, row.weekday);
       const dayTotal = this._dayTotal(row);
+      dayMeta.push({ date, fullLabel, dayLabel, shortLabel: this._dayShort(date, row.weekday), dayTotal });
+      const cellHtmlByHour = {};
+      cellHtmlByDate[date] = cellHtmlByHour;
       let cells = `<div class="fc-heat-cell fc-heat-day${date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(fullLabel)}">${this._esc(dayLabel)}</div><div class="fc-heat-cell fc-heat-total" title="${this._esc(fullLabel)} · forecast total ${dayTotal.toFixed(2)} kWh">${dayTotal.toFixed(2)}</div>`;
       for (let hour = 0; hour < 24; hour += 1) {
         const cell = byHour[hour];
@@ -1508,10 +1560,26 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             actualDevicesAttr = ` data-fc-h-actual-devices="${this._esc(JSON.stringify(entries))}"`;
           }
         }
-        cells += `<div class="fc-heat-cell fc-heat-kwh${useActual ? " fc-heat-past" : ""}${isCurrent ? " fc-heat-current" : ""}" style="background:${bg};color:${txtColor}${glow}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}" data-fc-h-temp-kind="${tempKind}" data-fc-h-kind="${kind}" data-fc-h-fc-kwh="${this._esc(fcKwhAttr)}" data-fc-h-fc-temp="${this._esc(fcTempAttr)}"${actualDevicesAttr}>${text}</div>`;
+        const cellHtml = `<div class="fc-heat-cell fc-heat-kwh${useActual ? " fc-heat-past" : ""}${isCurrent ? " fc-heat-current" : ""}" style="background:${bg};color:${txtColor}${glow}" data-fc-h-day="${this._esc(dayLabel)}" data-fc-h-date="${this._esc(date)}" data-fc-h-hour="${hour}" data-fc-h-kwh="${this._esc(kwhAttr)}" data-fc-h-temp="${this._esc(tempAttr)}" data-fc-h-temp-kind="${tempKind}" data-fc-h-kind="${kind}" data-fc-h-fc-kwh="${this._esc(fcKwhAttr)}" data-fc-h-fc-temp="${this._esc(fcTempAttr)}"${actualDevicesAttr}>${text}</div>`;
+        cellHtmlByHour[hour] = cellHtml;
+        cells += cellHtml;
       }
       return cells;
     }).join("");
+    const mobileHeader = `<div class="fc-heat-cell fc-heat-corner">Hour</div>` + dayMeta.map((meta) => {
+      const totalText = Number.isFinite(meta.dayTotal) ? `${meta.dayTotal.toFixed(2)} kWh` : "—";
+      return `<div class="fc-heat-cell fc-heat-day-head${meta.date === todayIso ? " fc-heat-today" : ""}" title="${this._esc(meta.fullLabel)} · forecast total ${totalText}">${this._esc(meta.shortLabel)}<span>${this._esc(totalText)}</span></div>`;
+    }).join("");
+    const mobileBody = Array.from({ length: 24 }, (_, hour) => {
+      const isCurrentRow = hour === currentHour && days.some((row) => String(row.date || "") === todayIso);
+      let rowHtml = `<div class="fc-heat-cell fc-heat-hour-m${isCurrentRow ? " fc-heat-current" : ""}">${String(hour).padStart(2, "0")}</div>`;
+      dayMeta.forEach((meta) => {
+        const cellHtml = cellHtmlByDate[meta.date] && cellHtmlByDate[meta.date][hour];
+        if (cellHtml) rowHtml += cellHtml;
+      });
+      return rowHtml;
+    }).join("");
+    const mobileGrid = `<div class="fc-heat-grid fc-heat-grid-mobile" style="grid-template-columns: 44px repeat(${Math.max(1, dayMeta.length)}, minmax(0, 1fr));">${mobileHeader}${mobileBody}</div>`;
     return `
       <div class="fc-heat ${theme}">
         <div class="fc-heat-surround">
@@ -1519,7 +1587,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             <div class="fc-heat-title">Hourly kWh by day</div>
             <div class="fc-heat-scale"><i style="background:#08519C"></i>-20°C<i style="background:#68A6CF"></i>0°C<i style="background:#D9F0A3"></i>10°C<i style="background:#FED382"></i>20°C<i style="background:#E31A1C"></i>40°C</div>
           </div>
-          <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div></div>
+          <div class="fc-heat-scroll"><div class="fc-heat-grid">${header}${body}</div>${mobileGrid}</div>
         </div>
         <div class="fc-tip" aria-hidden="true" style="display:none"></div>
       </div>`;
@@ -1655,6 +1723,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-heat-scale i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; border: 1px solid rgba(118,166,190,.2); }
           .fc-heat-scroll { overflow-x: auto; margin-top: 8px; padding: 1px 1px 2px 3px; }
           .fc-heat-grid { display: grid; grid-template-columns: 58px 62px repeat(24, minmax(20px, 1fr)); gap: 2px; min-width: 680px; }
+          .fc-heat-grid-mobile { display: none; min-width: 0; width: 100%; touch-action: pan-y; }
+          .fc-heat-day-head { flex-direction: column; gap: 1px; padding: 4px 2px; line-height: 1.2; text-align: center; }
+          .fc-heat-day-head span { font-size: 9px; font-weight: 600; opacity: .75; }
+          .fc-heat-hour-m { font-weight: 700; }
           .fc-heat-cell { min-height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: #eef7ff; }
           .fc-heat-corner, .fc-heat-hour, .fc-heat-total-head { font-size: 10px; font-weight: 700; border: 1.5px solid #CBD5E1; background: #F1F5F9; color: #0F172A; }
           .fc-heat-dark .fc-heat-corner, .fc-heat-dark .fc-heat-hour, .fc-heat-dark .fc-heat-total-head { background: #0B1220; color: #F8FAFC; border-color: #334155; }
@@ -1757,6 +1829,15 @@ export class DeyeEnergyForecastCard extends HTMLElement {
             .fc-table td { padding: 6px 4px; }
             .fc-table-item { gap: 5px; }
             .fc-badge { padding: 2px 6px; }
+          }
+          @media (max-width: 640px) {
+            .fc-heat-scroll { overflow-x: visible; }
+            .fc-heat-grid { display: none; }
+            .fc-heat-grid-mobile { display: grid; }
+            .fc-heat-cell { min-height: 28px; font-size: 11px; }
+            .fc-heat-kwh { min-height: 28px; font-size: 11px; }
+            .fc-heat-day-head { font-size: 11px; min-height: 34px; }
+            .fc-heat-hour-m { font-size: 11px; }
           }
         </style>
         <div class="fc-root" data-status="${this._esc(payload.status)}" style="padding:16px;">

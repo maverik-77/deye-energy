@@ -558,7 +558,6 @@ function test_page_schedule_controls_are_bound_in_the_dashboard_binder() {
     "[data-mapping-field]", "[data-refresh-mapping]", "[data-edit-mapping]",
     "[data-cancel-mapping]", "[data-save-mapping]",
     "[data-tariff-field]", "[data-save-tariff]", "[data-refresh-tariff]",
-    "[data-resume-manager]", "[data-system-defaults]", "[data-refresh-entities]",
     "[data-export-config]", "[data-create-backup]", "[data-restore-backup]",
     "[data-restore-defaults]", "[data-import-config-open]", "[data-import-config]",
   ]) {

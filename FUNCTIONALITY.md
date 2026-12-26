@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.17**.
+Assistant integration as of version **0.8.3.18**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
       type: module
 ```
 
@@ -802,15 +802,9 @@ Panels include:
 **Tariff and distribution** contains the tariff provider, plan and manual rate
 settings. **System and diagnostics** includes:
 
-- required entity review;
-- control/readback actions;
-- enable Manager and schedule;
-- stop Manager and apply defaults;
 - export/import configuration (editable settings, tariff, physical TOU, manual schedule rows/active state, Power Flow display, Graphs display, and non-secret configuration-entry wiring such as entity mappings/provider/mode/work-mode labels);
 - create/restore local browser backup (same payload as export/import);
 - restore defaults;
-- price resolver/schema diagnostics;
-- distribution cost profile;
 - physical TOU read-back;
 - capability matrix.
 

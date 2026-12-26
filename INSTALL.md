@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.17 — installation and upgrade
+## Deye Energy 0.8.3.18 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.17.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.18.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.17
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.17`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.18`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,20 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.17`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.18`.
+
+**0.8.3.18 behavior update — diagnostics simplification, mobile forecast
+transpose, larger schedule tables.** On narrow screens the 7-day forecast
+heatmap now shows hours as rows and days as columns. The Manual schedule and
+Deye Time Of Use tables use larger type. Power Flow artwork URLs carry a
+`?v=` cache-buster so updated artwork replaces cached copies. Display-only
+sections are removed: Control and read-back, the Distribution cost profile,
+Physical Deye TOU ranges, Required entities, the Complete schedule data row
+and Operations assigned to entities (System and diagnostics), and Price
+sources plus Technical price diagnostics (Tariff and distribution). Backend
+services `resume_manager` and `restore_defaults` remain available to
+automations and API calls. Restart Home Assistant and hard-refresh the
+browser after upgrading.
 
 **0.8.3.17 behavior update — Solcast, Sales and settings-overlay removal.**
 Solcast forecast ingestion and its sensors/history are removed, as are the

@@ -134,15 +134,13 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         method = extract_method(self.sources[0], "async restoreDefaults()")
         self.assertIn("return this.applyDefaultValues()", method)
         self.assertNotIn("callService", method)
-        self.assertIn('data-default-label="Stop Manager and apply defaults"', self.sources[0])
-
-
-    def test_resume_manager_uses_dedicated_backend_service(self):
-        method = extract_method(self.sources[0], "async resumeManager()")
-        self.assertEqual(method.count("this.callService("), 1)
-        self.assertIn('this.callService("deye_energy", "resume_manager", {})', method)
-        self.assertIn("data-resume-manager", self.sources[0])
-        self.assertIn("SCHEDULE APPLY ERROR", self.sources[0])
+        self.assertIn('data-default-label="Restore default settings"', self.sources[0])
+        self.assertNotIn("Control and read-back", self.sources[0])
+        self.assertNotIn("data-resume-manager", self.sources[0])
+        self.assertNotIn("data-system-defaults", self.sources[0])
+        self.assertNotIn("data-refresh-entities", self.sources[0])
+        self.assertNotIn("resumeManager(", self.sources[0])
+        self.assertNotIn("refreshConfiguredEntities", self.sources[0])
 
     def test_ai_overlay_is_removed_from_the_card(self):
         source = self.sources[0]
@@ -383,7 +381,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         method = extract_method(self.sources[0], "renderDiagnostics()")
         for required in (
             "active_decision_control",
-            "physical_tou",
             "minimum_sell_soc",
             "tou_soc",
             "charge_profile_target_soc",

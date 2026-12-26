@@ -48,21 +48,6 @@ const empty = {
   adapter_summary: "unmapped", resolved_adapter_today: "unmapped", resolved_adapter_tomorrow: "unmapped",
   today_entity: "", tomorrow_entity: "",
 };
-const staleSnapshot = {
-  buy: {
-    contract: known("octopus_energy"),
-    rows: [{ day: "tomorrow", hour: 23, quality: "ready", final_price_gbp_kwh: 1.16 }],
-    diagnostics: { resolver: {
-      today: { mapped_entity: "sensor.old_octopus_energy_today", resolved_entity: "sensor.old_octopus_energy_today" },
-      tomorrow: { mapped_entity: "sensor.old_octopus_energy_tomorrow", resolved_entity: "sensor.old_octopus_energy_tomorrow" },
-    } },
-  },
-};
-const diagnostics = card.renderPriceDiagnostics({
-  price_contracts: { buy: empty, sell: empty }, price_diagnostics: staleSnapshot,
-});
-check(!diagnostics.includes("sensor.old_octopus_energy"), "empty diagnostics must not render stale entity names");
-check(diagnostics.includes("not configured"), "empty diagnostics must show unconfigured status");
 
 card.tariffData = () => ({
   mode: "automatic", provider: "octopus", plan: "intelligent_go", providers: [], tariffs: [], hourly_profile: [],
@@ -97,6 +82,6 @@ function loadDeyeCardClass(className) {
 }
 
 check(!tariff.includes('data-tariff-field="price_source"'), "legacy source must not be an active dropdown");
-check(tariff.includes("Detected source: octopus_energy"), "derived source must be rendered as read-only text");
+check(!tariff.includes("Detected source:"), "Price sources summary must be removed");
 check(/^\/\/ Resource revision: v=\d+\.\d+\.\d+(\.\d+)?\n/.test(source), "resource revision header missing/invalid");
 console.log("stage5g4k3b2 real HA cleanup card OK");

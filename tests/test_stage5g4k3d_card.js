@@ -60,16 +60,10 @@ check(standardBlock.includes('data-tariff-field="dso_provider"'), "standard tari
 check(standardBlock.includes('data-tariff-field="tariff_plan"'), "standard tariff block must edit tariff");
 check(!standard.includes('data-tariff-field="tariff_mode"'), "legacy tariff mode selector must be hidden");
 check(!standard.includes("manual-dso-profile"), "manual DSO fields must not render for catalog tariff");
+check(!standard.includes("price-mapping-summary") && !standard.includes("Technical price diagnostics"), "Price sources and technical price diagnostics must be removed");
 check(!standard.includes("data-price-contract"), "known adapters must expose no contract override");
-check(count(standard, "price-mapping-summary-row") === 4, "standard view must summarize exactly four central mappings");
-check(standard.includes("BUY/SELL price entities are configured in the integration settings."), "mapping authority note missing");
-check(standard.includes("Detected source: octopus_energy / octopus_energy"), "detected adapters must be informational");
-check(standard.includes("DSO included"), "Octopus Energy BUY must say DSO is included");
 check(standard.includes('<details class="diagnostic-section tariff-advanced">'), "polarity must be in collapsed Advanced");
 check(!standard.includes('<details class="diagnostic-section tariff-advanced" open'), "Advanced must be collapsed by default");
-check(standard.includes('<details class="diagnostic-section tariff-price-diagnostics">'), "technical diagnostics must remain available");
-check(!standard.includes('<details class="diagnostic-section tariff-price-diagnostics" open'), "technical diagnostics must be collapsed by default");
-check(standard.includes("resolver, schema and coverage"), "collapsed diagnostics must retain resolver/schema/coverage");
 
 card.tariffData = () => tariffData("other", "custom");
 const manual = card.renderTariffTab();

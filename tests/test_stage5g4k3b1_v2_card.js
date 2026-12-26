@@ -70,6 +70,6 @@ function loadDeyeCardClass(className) {
 }
 
 check(!tariffHtml.includes('data-tariff-field="price_source"'), "legacy price source selector must not be runtime authority");
-check(tariffHtml.includes("Detected source:"), "UI must present a derived source instead of a selector");
+check(!tariffHtml.includes("Detected source:"), "Price sources summary must be removed");
 check(/^\/\/ Resource revision: v=\d+\.\d+\.\d+(\.\d+)?\n/.test(source), "resource revision header missing/invalid");
 console.log("stage5g4k3b1 v2 source authority card OK");

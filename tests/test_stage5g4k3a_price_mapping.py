@@ -206,6 +206,5 @@ def test_config_and_frontend_contracts_expose_validation_and_backend_only_diagno
     assert "unsupported_price_schema" in config
     assert "mapped_entity_missing" in config
     assert 'field("start_field"' in card and 'field("end_field"' in card
-    assert "Resolver for mapped entities" in card
     assert "canonical_prices" in card
-    assert "The frontend does not read or guess the schema" in card
+    assert "Resolver for mapped entities" not in card
