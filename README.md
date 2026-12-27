@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.19-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.20-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.19:** Feature release. The Forecast chart now draws recorded hourly probe temperatures for yesterday and today's elapsed and in-progress hours as a cyan curve ahead of the forecast temperatures, with matching hover labels, cyan actual points and an **Actual** legend entry. The Power Flow card adds a dedicated portrait mobile diagram below 640 px (PV/Grid on top, Inverter centred, Battery/Home below, compact node cards and the same flows, arrows and glow effects), and the Manual Schedule and Deye Time Of Use tables stack into touch-friendly labelled cards below 620 px; Manual Schedule editing shows Up/Down reorder buttons on mobile. Desktop layouts are unchanged. The resource revision moves to `v=0.8.3.19`; restart Home Assistant and hard-refresh the browser after upgrading because backend and frontend changed. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.20:** Power Flow refinement release. In the portrait mobile diagram below 640 px, PV and Battery now sit on top with Grid and Home below, matching the desktop `left_right` arrangement. Mobile arrows start at the centre of each entity edge facing the Inverter and follow cubic curves into wider side joins on the Inverter ring, while preserving direction-aware arrows, moving glow balls and reverse-flow paths. Desktop `left_right` links now leave and enter each entity horizontally through its side edge and meet the Inverter ring radially at the wider side joins, with separate direction-aware curves for forward and reverse flows; the desktop `cross` layout is unchanged. The resource revision moves to `v=0.8.3.20`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -150,16 +150,21 @@ adaptation to work correctly.
   left inset. The Inverter ring is 121 px radius with a 9 px stroke, smaller than
   the original 151/11, and node halos and link endpoints follow the surrounds.
   Layout can be switched in Inverter Configuration > Power Flow > "Power flow
-  layout" (`cross` or `left_right`). Left-right links use curved paths that
-  leave and meet each entity at 75° instead of the earlier shallow 30–40°
-  approach; start/end points, arrowheads and glow-ball logic are unchanged, and
-  ball spacing follows the updated path length. At widths of 640 px or less the
-  card switches to a dedicated portrait mobile diagram (PV/Grid on top,
-  Inverter centred, Battery/Home below) in a 460-wide viewBox with compact
+  layout" (`cross` or `left_right`). Left-right links keep their existing
+  start/end points and use direction-aware cubic curves: they leave and enter
+  each entity horizontally through its side edge and meet the Inverter ring
+  radially at the wider side joins instead of the earlier fixed 75° tangent.
+  Forward and reverse flows keep their own curves, arrowheads and glow-ball
+  logic, and ball spacing follows the updated path length. At widths of 640 px
+  or less the card switches to a dedicated portrait mobile diagram (PV/Battery
+  on top, Inverter centred, Grid/Home below, matching the desktop `left_right`
+  positions) in a 460-wide viewBox with compact
   node cards, tight frame padding and thicker mobile link strokes, instead of
-  shrinking the 1200-wide desktop layout; the flow paths, arrowheads, moving
-  glow balls and glow filters are preserved, and desktop layouts are unchanged.
-  The card listens for the 640 px breakpoint and re-renders when crossing it.
+  shrinking the 1200-wide desktop layout; mobile links start at the centre of
+  each entity's facing halo edge, curve into wider side joins on the Inverter
+  ring, and preserve arrowheads, moving glow balls and glow filters, while the
+  desktop `cross` layout is unchanged. The card listens for the 640 px breakpoint and
+  re-renders when crossing it.
   Artwork can be set in the same Power Flow settings with `artwork_mode`
   (`theme` default, or `sun`). In `sun`
   mode the card uses the light node images while `sun.sun` is above the horizon
@@ -285,7 +290,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
       type: module
 ```
 

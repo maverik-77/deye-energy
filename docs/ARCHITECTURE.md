@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.19` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.20` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -281,10 +281,19 @@ hourly buckets and `today_detail` refresh at each hour boundary.
   in-page refreshes. The forecast card rerenders on signature changes (not on every
   hover state change), including the live probe state for the in-progress hour.
 - Power Flow mobile layout: at `<=640px` the card uses a `window.matchMedia`
-  breakpoint listener to render the dedicated portrait viewBox (PV/Grid top,
-  Inverter centre, Battery/Home bottom) with compact nodes and the same flow
-  renderer. The listener is removed on disconnect; desktop `cross`/`left_right`
-  layouts above 640px stay unchanged.
+  breakpoint listener to render the dedicated portrait viewBox (PV/Battery top,
+  Inverter centre, Grid/Home bottom, matching the desktop `left_right`
+  positions) with compact nodes and the same flow renderer. Mobile links start
+  at the centre of each entity's facing halo edge (PV/Battery bottom-centre,
+  Grid/Home top-centre) and use cubic curves into wider side joins on the
+  Inverter ring, preserving sampled cubic geometry, arrowheads, glow-ball
+  spacing and reverse-flow paths. The listener is removed on disconnect.
+- Power Flow desktop `left_right` curves: links leave and enter each entity
+  horizontally through its side edge and meet the Inverter ring radially at the
+  wider side joins. Forward and reverse Grid/Battery flows use direction-aware
+  cubic curves while keeping sampled geometry, arrowheads and glow-ball
+  spacing. Desktop `cross` links remain straight and radial; all desktop
+  coordinates above 640px are unchanged.
 - Schedule mobile layout: at `<=620px` the Manual Schedule and Deye Time Of Use
   tables stack as labelled two-column cards with full-width 44px/16px touch
   controls. Manual Schedule edit mode uses Up/Down buttons on mobile and keeps

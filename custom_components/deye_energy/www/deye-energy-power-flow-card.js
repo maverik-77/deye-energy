@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.19
-const PF_RESOURCE_REVISION = "0.8.3.19";
+// Resource revision: v=0.8.3.20
+const PF_RESOURCE_REVISION = "0.8.3.20";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -789,18 +789,18 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     if (mobile) {
       const rowGap = 14;
       const leftX = PF_MARGIN + haloHalfOuter('pv');
-      const rightX = W - PF_MARGIN - haloHalfOuter('grid');
-      const topHalf = Math.max(haloHalfOuterH('pv'), haloHalfOuterH('grid'));
+      const rightX = W - PF_MARGIN - haloHalfOuter('batt');
+      const topHalf = Math.max(haloHalfOuterH('pv'), haloHalfOuterH('batt'));
       const topY = PF_MARGIN + topHalf;
       const invY = topY + topHalf + rowGap + ringR;
-      const bottomHalf = Math.max(haloHalfOuterH('batt'), haloHalfOuterH('home'));
+      const bottomHalf = Math.max(haloHalfOuterH('grid'), haloHalfOuterH('home'));
       const bottomY = invY + ringR + rowGap + bottomHalf;
-      N = { pv:[leftX, topY], grid:[rightX, topY], inv:[W/2, invY], home:[rightX, bottomY], batt:[leftX, bottomY] };
+      N = { pv:[leftX, topY], batt:[rightX, topY], inv:[W/2, invY], home:[rightX, bottomY], grid:[leftX, bottomY] };
       PF_BOUNDS = null;
       PF_SCALE = 1;
       PF_TX = 0;
       PF_TY = 0;
-      H = Math.ceil(Math.max(bottomY + haloHalfOuterH('batt'), bottomY + haloHalfOuterH('home'), invY + ringR) + PF_MARGIN);
+      H = Math.ceil(Math.max(bottomY + haloHalfOuterH('grid'), bottomY + haloHalfOuterH('home'), invY + ringR) + PF_MARGIN);
     } else {
       N = layout === 'left_right'
         ? { pv:[220,230], grid:[220,590], inv:[600,400], home:[980,590], batt:[980,230] }
@@ -855,19 +855,14 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       return `<rect x="${c[0]-hw}" y="${c[1]-hh}" width="${SURROUND_W}" height="${hh*2}" rx="36" fill="none" stroke="${color}" stroke-width="${HALO_SW}"/>`;
     };
     const straight = (x1, y1, x2, y2) => `M ${x1} ${y1} L ${x2} ${y2}`;
-    const curve = (x1, y1, x2, y2, bend = 0.3) => {
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const len = Math.sqrt(dx * dx + dy * dy) || 1;
-      const angle = 75 * Math.PI / 180;
-      const handle = len * bend;
-      const tx = (dx < 0 ? -1 : 1) * Math.cos(angle) * handle;
-      const ty = (dy < 0 ? -1 : 1) * Math.sin(angle) * handle;
-      const cx1 = x1 + tx;
-      const cy1 = y1 + ty;
-      const cx2 = x2 - tx;
-      const cy2 = y2 - ty;
-      return `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+    const directedCurve = (x1, y1, x2, y2, sx, sy, ex, ey, bend = 0.38) => {
+      const dist = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const handle = dist * bend;
+      const cx1 = x1 + sx * handle;
+      const cy1 = y1 + sy * handle;
+      const cx2 = x2 - ex * handle;
+      const cy2 = y2 - ey * handle;
+      return `M ${coord(x1)} ${coord(y1)} C ${coord(cx1)} ${coord(cy1)}, ${coord(cx2)} ${coord(cy2)}, ${coord(x2)} ${coord(y2)}`;
     };
     const angled = (x1, y1, x2, y2, tilt = 18) => {
       const dx = x2 - x1;
@@ -892,56 +887,57 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const [invRB_x, invRB_y] = invAttach(1, 1);
     let pvToInv, gridToInv, invToGrid, invToHome, battToInv, invToBatt;
     if (mobile) {
-      const rectEdgeToward = (key, target) => {
-        const c = N[key];
-        const hw = haloHalfOuter(key);
-        const hh = haloHalfOuterH(key);
-        const dx = target[0] - c[0], dy = target[1] - c[1];
-        const tx = dx ? hw / Math.abs(dx) : Infinity;
-        const ty = dy ? hh / Math.abs(dy) : Infinity;
-        const t = Math.min(tx, ty);
-        return [coord(c[0] + dx * t), coord(c[1] + dy * t)];
+      const anchor = (key, side) => {
+        const c = N[key], hh = haloHalfOuterH(key);
+        return [coord(c[0]), coord(side === 'top' ? c[1] - hh : c[1] + hh)];
       };
-      const ringEdgeToward = (source) => {
-        const c = N.inv;
-        const dx = source[0] - c[0], dy = source[1] - c[1];
+      const ringOut = (pt) => {
+        const dx = pt[0] - N.inv[0], dy = pt[1] - N.inv[1];
         const len = Math.hypot(dx, dy) || 1;
-        return [coord(c[0] + dx / len * ringR), coord(c[1] + dy / len * ringR)];
+        return [dx / len, dy / len];
       };
-      const entityToInv = (key) => {
-        const a = rectEdgeToward(key, N.inv);
-        const b = ringEdgeToward(N[key]);
-        return straight(a[0], a[1], b[0], b[1]);
+      const mobileCurve = (start, end, startDir, endDir) => {
+        const dist = Math.hypot(end[0] - start[0], end[1] - start[1]) || 1;
+        const handle = dist * 0.38;
+        const c1 = [start[0] + startDir[0] * handle, start[1] + startDir[1] * handle];
+        const c2 = [end[0] - endDir[0] * handle, end[1] - endDir[1] * handle];
+        return `M ${coord(start[0])} ${coord(start[1])} C ${coord(c1[0])} ${coord(c1[1])}, ${coord(c2[0])} ${coord(c2[1])}, ${coord(end[0])} ${coord(end[1])}`;
       };
-      const invToEntity = (key) => {
-        const a = ringEdgeToward(N[key]);
-        const b = rectEdgeToward(key, N.inv);
-        return straight(a[0], a[1], b[0], b[1]);
-      };
-      pvToInv = entityToInv('pv');
-      gridToInv = entityToInv('grid');
-      invToGrid = invToEntity('grid');
-      invToHome = invToEntity('home');
-      battToInv = entityToInv('batt');
-      invToBatt = invToEntity('batt');
+      const down = [0, 1], up = [0, -1];
+      const invLT = [invLT_x, invLT_y], invLB = [invLB_x, invLB_y];
+      const invRT = [invRT_x, invRT_y], invRB = [invRB_x, invRB_y];
+      const outLT = ringOut(invLT), outLB = ringOut(invLB), outRT = ringOut(invRT), outRB = ringOut(invRB);
+      const inLT = [-outLT[0], -outLT[1]], inLB = [-outLB[0], -outLB[1]];
+      const inRT = [-outRT[0], -outRT[1]];
+      const pvTail = anchor('pv', 'bottom'), battTail = anchor('batt', 'bottom');
+      const gridTop = anchor('grid', 'top'), homeTop = anchor('home', 'top');
+      pvToInv = mobileCurve(pvTail, invLT, down, inLT);
+      gridToInv = mobileCurve(gridTop, invLB, up, inLB);
+      invToGrid = mobileCurve(invLB, gridTop, outLB, down);
+      invToHome = mobileCurve(invRB, homeTop, outRB, down);
+      battToInv = mobileCurve(battTail, invRT, down, inRT);
+      invToBatt = mobileCurve(invRT, battTail, outRT, up);
     } else {
+      const ringOutAt = (x, y) => [(x - N.inv[0]) / ringR, (y - N.inv[1]) / ringR];
+      const invLTDir = ringOutAt(invLT_x, invLT_y), invLBDir = ringOutAt(invLB_x, invLB_y);
+      const invRTDir = ringOutAt(invRT_x, invRT_y), invRBDir = ringOutAt(invRB_x, invRB_y);
       pvToInv = layout === 'left_right'
-        ? curve(edge.pv.r, N.pv[1], invLT_x, invLT_y)
+        ? directedCurve(edge.pv.r, N.pv[1], invLT_x, invLT_y, 1, 0, -invLTDir[0], -invLTDir[1])
         : straight(N.pv[0], edge.pv.b, N.inv[0], edge.inv.t);
       gridToInv = layout === 'left_right'
-        ? curve(edge.grid.r, N.grid[1], invLB_x, invLB_y)
+        ? directedCurve(edge.grid.r, N.grid[1], invLB_x, invLB_y, 1, 0, -invLBDir[0], -invLBDir[1])
         : straight(edge.grid.r, N.grid[1], edge.inv.l, N.inv[1]);
       invToGrid = layout === 'left_right'
-        ? curve(invLB_x, invLB_y, edge.grid.r, N.grid[1])
+        ? directedCurve(invLB_x, invLB_y, edge.grid.r, N.grid[1], invLBDir[0], invLBDir[1], -1, 0)
         : straight(edge.inv.l, N.inv[1], edge.grid.r, N.grid[1]);
       invToHome = layout === 'left_right'
-        ? curve(invRB_x, invRB_y, edge.home.l, N.home[1])
+        ? directedCurve(invRB_x, invRB_y, edge.home.l, N.home[1], invRBDir[0], invRBDir[1], 1, 0)
         : straight(edge.inv.r, N.inv[1], edge.home.l, N.home[1]);
       battToInv = layout === 'left_right'
-        ? curve(edge.batt.l, N.batt[1], invRT_x, invRT_y)
+        ? directedCurve(edge.batt.l, N.batt[1], invRT_x, invRT_y, -1, 0, -invRTDir[0], -invRTDir[1])
         : straight(N.batt[0], edge.batt.t, N.inv[0], edge.inv.b);
       invToBatt = layout === 'left_right'
-        ? curve(invRT_x, invRT_y, edge.batt.l, N.batt[1])
+        ? directedCurve(invRT_x, invRT_y, edge.batt.l, N.batt[1], invRTDir[0], invRTDir[1], 1, 0)
         : straight(N.inv[0], edge.inv.b, N.batt[0], edge.batt.t);
     }
 

@@ -4,6 +4,37 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.20] - 2026-12-27
+
+### Changed
+- **Mobile Power Flow layout and curved links.** At widths of 640 px or less
+  the portrait diagram now matches the desktop `left_right` arrangement:
+  PV and Battery sit side by side on top, the Inverter ring is centred, and
+  Grid and Home sit side by side below. Each mobile arrow starts at the centre
+  of the entity halo edge facing the Inverter (PV/Battery bottom-centre,
+  Grid/Home top-centre), follows a cubic curve, and joins wider side positions
+  on the Inverter ring instead of the ring's top and bottom. Grid import/export
+  and Battery charge/discharge keep separate direction-aware curves, with
+  arrowheads, moving glow balls, glow filters and reverse-flow transitions
+  preserved. Desktop layouts are unaffected by the mobile switch.
+- **Desktop `left_right` curve alignment.** Left-right links keep their
+  existing start/end points but now leave and enter each entity horizontally
+  through its side edge, and meet the Inverter ring radially at the wider
+  ±0.45R side joins. Forward and reverse Grid/Battery flows use their own
+  direction-aware cubic curves instead of a fixed 75° tangent, keeping sampled
+  cubic geometry, arrowheads and glow-ball spacing. Desktop `cross` links
+  remain straight and radial.
+- **Tests and docs:** updated `tests/test_power_flow_card.js` for the mobile
+  entity-edge anchors, wider ring joins, curved geometry, glow-ball spacing,
+  reverse directions and desktop `left_right` horizontal/radial tangents. Suite
+  remains 655 Python tests (33 subtests) and 38 JavaScript test files. Updated
+  `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.20**.
+  Front-end behavior change — restart Home Assistant after updating the
+  integration as required by your installation method, then hard-refresh the
+  browser so the new card resources load.
+
 ## [0.8.3.19] - 2026-12-27
 
 ### Added

@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.19**.
+Assistant integration as of version **0.8.3.20**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
       type: module
 ```
 
@@ -916,7 +916,10 @@ Layouts:
 Rendering features:
 
 - straight links in cross layout;
-- curved links in left-right layout that leave and meet each entity at 75°;
+- curved links in left-right layout that leave and enter each entity
+  horizontally through its side edge and meet the Inverter ring radially at the
+  wider side joins; forward and reverse flows use their own direction-aware
+  curves;
 - glowing active links;
 - arrowheads aligned to the target end of flow lines;
 - evenly spaced moving glow balls whose spacing follows the path length;
@@ -951,13 +954,17 @@ the same mobile rule.
 
 At widths of 640 px or less the card renders a dedicated portrait diagram in a
 460-wide viewBox rather than scaling down the 1200-wide desktop canvas: PV and
-Grid sit side by side on top, the Inverter ring is centred, and Battery and Home
-sit side by side underneath. Node cards use compact padding and icons with a
+Battery sit side by side on top, the Inverter ring is centred, and Grid and Home
+sit side by side underneath, matching the desktop `left_right` positions. Node
+cards use compact padding and icons with a
 22 px value size, the mobile frame has no forced 1100 px minimum height, and
-links run straight between each node halo and the Inverter ring using the same
-flow paths, arrowheads, moving glow balls and filters. Mobile line strokes are
-slightly thicker, the line-glow filter covers the portrait viewBox, and the
-desktop `cross` and `left_right` coordinates are unchanged above 640 px.
+links start at the centre of each entity halo edge facing the Inverter
+(PV/Battery bottom-centre, Grid/Home top-centre) and curve into the wider side
+joins on the Inverter ring using sampled cubic flow geometry, arrowheads,
+moving glow balls and filters. Grid export and battery charging reverse the
+curve direction while keeping the same endpoints. Mobile line strokes are slightly thicker, the line-glow filter covers the portrait
+viewBox, and the desktop `cross` and `left_right` coordinates are unchanged
+above 640 px.
 While connected the card listens to `matchMedia('(max-width: 640px)')`,
 re-renders when crossing the breakpoint, and removes the listener on
 disconnect.
@@ -1150,11 +1157,12 @@ Test areas include:
   five-minute history window, second-precision ticks on short spans, and the
   amber metric-group tab accent;
 - Power Flow rendering, including artwork mode, vault-gauge geometry,
-  left/right link endpoints, angles and glow-ball spacing, the mobile
-  portrait viewBox/node positions/compact type and links, preserved
-  arrows, glow balls and filters, breakpoint re-render/listener cleanup,
-  and the mobile period row (transform/inset reset, inner padding, both
-  layouts);
+  left/right link endpoints, horizontal entity tangents, radial ring tangents,
+  forward/reverse flow paths and glow-ball spacing, the mobile portrait
+  viewBox/node positions/compact type and curved links with wider ring joins,
+  preserved arrows, glow balls and filters, breakpoint re-render/listener
+  cleanup, and the mobile period row (transform/inset reset, inner padding,
+  both layouts);
 - Power Flow `date_format` rendering, including the `DD/MM/YYYY` default, the
   `DD/MM` short form, fallback on invalid or empty values and zero-padding,
   across the main card, the Graphs hover readout and Trigger Logs timestamps,

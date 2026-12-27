@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.19 — installation and upgrade
+## Deye Energy 0.8.3.20 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.19.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.20.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.19`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.20`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,19 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.19`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.20`.
+
+**0.8.3.20 behavior update — refined mobile Power Flow and desktop left-right
+curves.** The portrait mobile Power Flow diagram now places PV and Battery on
+top with Grid and Home below, matching desktop `left_right`. Its arrows start
+at the centre of each entity edge facing the Inverter and follow cubic curves
+into wider side joins on the Inverter ring, preserving direction-aware arrows,
+glow-ball movement and reverse-flow paths. Desktop `left_right` links now leave
+and enter each entity horizontally through its side edge and meet the Inverter
+ring radially at the wider side joins, using direction-aware forward and
+reverse cubic curves; desktop `cross` is unchanged. This is a front-end
+behavior change: restart Home Assistant after updating the integration, then
+hard-refresh the browser so the new card resources load.
 
 **0.8.3.19 behavior update — recorded forecast temperatures, portrait mobile
 Power Flow, stacked mobile schedule cards.** The Forecast chart now uses

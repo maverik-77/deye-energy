@@ -9,7 +9,7 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.19` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.20` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
@@ -60,7 +60,8 @@ This file is for coding agents working in this repo. Follow it together with the
 - **These mirrored JS files must remain byte-identical.** After changing a card, copy/sync both and verify with `cmp -s`.
 - Keep resource revision/version references consistent when doing a release bump (`frontend.py`, `manifest.json`, docs/dashboard/examples as needed). Do not bump versions unless asked.
 - Prefer minimal, targeted rerenders; avoid timers/subscriptions that cause unwanted in-page refreshes. Forecast card currently rerenders on signature changes (not on every hover state change), including the live probe temperature for the in-progress hour.
-- **Power Flow mobile layout:** at `<=640px` the card switches via `window.matchMedia` to the dedicated portrait viewBox (PV/Grid top, Inverter centre, Battery/Home bottom) with compact nodes and the same flow renderer. Keep the breakpoint listener cleaned up in `disconnectedCallback`, and keep desktop `cross`/`left_right` layouts unchanged above 640px.
+- **Power Flow mobile layout:** at `<=640px` the card switches via `window.matchMedia` to the dedicated portrait viewBox (PV/Battery top, Inverter centre, Grid/Home bottom, matching the desktop `left_right` positions) with compact nodes and the same flow renderer. Mobile links start at the centre of each entity's facing halo edge (PV/Battery bottom-centre, Grid/Home top-centre) and use cubic curves into wider side joins on the Inverter ring; preserve the sampled cubic geometry, arrowheads, glow-ball spacing and reverse-flow paths. Keep the breakpoint listener cleaned up in `disconnectedCallback`, and keep the desktop `cross` layout unchanged above 640px.
+- **Power Flow desktop `left_right` curves:** links leave and enter each entity horizontally through its side edge and meet the Inverter ring radially at the wider side joins. Forward and reverse Grid/Battery flows use direction-aware cubic curves; preserve sampled cubic geometry, arrowheads and glow-ball spacing. Desktop `cross` links remain straight and radial.
 - **Schedule mobile layout:** at `<=620px` the Manual Schedule and Deye Time Of Use tables stack into labelled two-column cards with full-width 44px/16px touch controls. Desktop drag handles stay for desktop; mobile edit mode uses Up/Down `data-manual-move` buttons calling the duration-preserving reorder logic. Keep existing desktop CSS rules and fixed column strings intact.
 - **Forecast actual temperature curve:** the cyan actual hourly temperatures are presentation-only. Never overwrite forecast `daily[].hourly_temps_c` or feed actual probe temperatures into model inputs. The backend cache signature includes the local hour so hourly buckets and `today_detail` refresh at each hour boundary.
 - JS tests in `tests/test_*.js` are plain Node scripts (`node tests/test_forecast_card.js`).
