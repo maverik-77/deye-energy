@@ -338,6 +338,35 @@ function test_overlay_and_mapping_tab_code_is_removed() {
   assertTrue(!mainCard.includes("Apply to Inverter"), "obsolete work mode button must not return to the main card");
 }
 
+function test_tou_table_labels_every_cell_and_control_for_mobile_cards() {
+  const { card } = makeCard();
+  const view = tableHtml(card);
+  for (const label of ["Slot", "From", "To", "Mode", "Charge", "Sell", "Power", "Voltage", "SOC"]) {
+    assertTrue(view.includes(`data-label="${label}"`), `TOU cells must carry data-label="${label}" for stacked mobile cards`);
+  }
+  const labelledRows = [...view.matchAll(/<tr><td data-label="Slot">/g)];
+  assertEqual(labelledRows.length, 6, "all six TOU rows must expose labelled cells");
+
+  card.startMappingEdit();
+  const html = tableHtml(card);
+  for (const label of ["Slot 2 From", "Slot 2 Mode", "Slot 2 Charge", "Slot 2 Sell", "Slot 2 Power", "Slot 2 Voltage", "Slot 2 SOC"]) {
+    assertTrue(html.includes(`aria-label="${label}"`), `TOU edit controls must be labelled "${label}"`);
+  }
+  assertTrue(html.includes('aria-label="Slot 1 To"') && html.includes('aria-label="Slot 6 From"'), "linked TOU boundary controls must stay labelled");
+
+  const source = ["deye-energy-main-card.js"].map((f) => fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", f), "utf8")).join("\n");
+  for (const marker of [
+    ".schedule-table.mapping-table td::before",
+    'td[data-label="Slot"]',
+    ".schedule-table.mapping-table td[data-label=\"Mode\"]",
+    ".schedule-table.mapping-table input,.schedule-table.mapping-table select",
+    "min-height:44px",
+    "font-size:16px",
+  ]) {
+    assertTrue(source.includes(marker), `TOU mobile card styling must include ${marker}`);
+  }
+}
+
 function test_both_card_copies_remain_identical() {
   assertEqual(fs.readFileSync(componentCard), fs.readFileSync(rootCard), "both card copies must remain identical");
 }
@@ -381,6 +410,7 @@ const tests = [
   test_tou_pending_save_disables_both_bottom_actions,
   test_tou_is_a_schedule_page_tab_not_a_settings_overlay,
   test_overlay_and_mapping_tab_code_is_removed,
+  test_tou_table_labels_every_cell_and_control_for_mobile_cards,
   test_both_card_copies_remain_identical,
 ];
 

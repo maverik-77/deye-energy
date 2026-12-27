@@ -3951,7 +3951,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.18", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.19", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -5332,11 +5332,20 @@ class DeyeEnergyRuntime:
                 today_temp_mean = parsed["mean"]
 
         today_hourly_actual_temp: dict[int, float] = {}
+        yesterday_hourly_actual_temp: dict[int, float] = {}
+        today_date = end.date()
+        yesterday_date = today_date - timedelta(days=1)
         for row in (hourly_temp_stats or {}).get(temperature_id, []) or []:
             if not isinstance(row, dict):
                 continue
             day, hour = self._statistic_period_day_hour(row.get("start"))
-            if day != ha_now().date() or hour is None or not 0 <= hour <= 23:
+            if hour is None or not 0 <= hour <= 23:
+                continue
+            if day == today_date:
+                target = today_hourly_actual_temp
+            elif day == yesterday_date:
+                target = yesterday_hourly_actual_temp
+            else:
                 continue
             raw = row.get("mean")
             if raw is None:
@@ -5346,7 +5355,19 @@ class DeyeEnergyRuntime:
             except (TypeError, ValueError):
                 continue
             if math.isfinite(number):
-                today_hourly_actual_temp[hour] = round(number, 3)
+                target[hour] = round(number, 3)
+
+        # The in-progress hour has no completed statistics row yet, so use the
+        # probe's live state for that hour when it is available.
+        if temperature_id:
+            states_obj = getattr(self.hass, "states", None)
+            live_state = states_obj.get(temperature_id) if states_obj is not None else None
+            live_value = self.safe_float(
+                getattr(live_state, "state", None) if live_state is not None else None,
+                float("nan"),
+            )
+            if math.isfinite(live_value):
+                today_hourly_actual_temp[int(end.hour)] = round(float(live_value), 3)
 
         samples: dict[str, list[DailySample]] = {}
         today_actual_devices: dict[str, float | None] = {}
@@ -5418,6 +5439,7 @@ class DeyeEnergyRuntime:
             "hourly_profiles": hourly_profiles,
             "today_hourly_actual": today_hourly_actual,
             "today_hourly_actual_temp": today_hourly_actual_temp,
+            "yesterday_hourly_actual_temp": yesterday_hourly_actual_temp,
         }
 
     def build_power_forecast(
@@ -5431,6 +5453,7 @@ class DeyeEnergyRuntime:
         hourly_profiles: dict[str, dict[str, list[float] | None]] | None = None,
         today_hourly_actual: dict[int, dict[str, float]] | None = None,
         today_hourly_actual_temp: dict[int, float] | None = None,
+        yesterday_hourly_actual_temp: dict[int, float] | None = None,
     ) -> dict[str, Any]:
         """Fit each Home item and assemble the cached seven-day payload.
 
@@ -5442,6 +5465,7 @@ class DeyeEnergyRuntime:
         now = ha_now()
         today = now.date()
         today_actual_devices = today_actual_devices or {}
+        yesterday_hourly_actual_temp = yesterday_hourly_actual_temp or {}
         yesterday_day = today - timedelta(days=1)
         # weather_days may be dict rows (new) or legacy (date, mean_temp, condition) tuples.
         norm_days: list[dict[str, Any]] = []
@@ -5829,6 +5853,16 @@ class DeyeEnergyRuntime:
             forecast_temp = self.power_forecast_temperatures.get(
                 yesterday_day.isoformat()
             )
+            yesterday_hourly_temps: list[float | None] = []
+            if yesterday_hourly_actual_temp:
+                for hour in range(24):
+                    raw_hour = yesterday_hourly_actual_temp.get(
+                        hour, yesterday_hourly_actual_temp.get(str(hour))
+                    )
+                    if isinstance(raw_hour, (int, float)) and math.isfinite(float(raw_hour)):
+                        yesterday_hourly_temps.append(round(float(raw_hour), 2))
+                    else:
+                        yesterday_hourly_temps.append(None)
             yesterday = {
                 "date": yesterday_day.isoformat(),
                 "devices": yesterday_devices,
@@ -5838,6 +5872,8 @@ class DeyeEnergyRuntime:
                 "temperature": (
                     None if yesterday_temp is None else round(float(yesterday_temp), 1)
                 ),
+                # Measured hourly probe means for the recorded day.
+                "hourly_temps_c": yesterday_hourly_temps,
                 "forecast": {
                     "devices": {
                         key: hindsight.get(key) for key in yesterday_devices
@@ -6251,6 +6287,11 @@ class DeyeEnergyRuntime:
                 )
                 weather_parts.append(f"{day_key}:{mean_key}:{hourly_key}")
             weather_signature = "|".join(weather_parts)
+            now = ha_now()
+            # Completed hourly probe/energy buckets and today_detail's
+            # elapsed/current-hour view advance with the clock, so refresh
+            # once per local hour even when the forecast text is unchanged.
+            clock_signature = f"{now.date().isoformat()}T{now.hour:02d}"
             signature = (
                 self.power_forecast_provider_entity()
                 + "||"
@@ -6259,6 +6300,8 @@ class DeyeEnergyRuntime:
                 + table_signature
                 + "||"
                 + weather_signature
+                + "||"
+                + clock_signature
             )
             if (
                 not force
@@ -6276,6 +6319,7 @@ class DeyeEnergyRuntime:
                 hourly_profiles = collected.get("hourly_profiles")
                 today_hourly_actual = collected.get("today_hourly_actual")
                 today_hourly_actual_temp = collected.get("today_hourly_actual_temp")
+                yesterday_hourly_actual_temp = collected.get("yesterday_hourly_actual_temp")
             else:
                 # Backward compat for tests/mocks returning the old samples mapping.
                 samples = collected
@@ -6284,6 +6328,7 @@ class DeyeEnergyRuntime:
                 hourly_profiles = None
                 today_hourly_actual = None
                 today_hourly_actual_temp = None
+                yesterday_hourly_actual_temp = None
             self.power_forecast = self.build_power_forecast(
                 items,
                 samples,
@@ -6293,6 +6338,7 @@ class DeyeEnergyRuntime:
                 hourly_profiles=hourly_profiles,
                 today_hourly_actual=today_hourly_actual,
                 today_hourly_actual_temp=today_hourly_actual_temp,
+                yesterday_hourly_actual_temp=yesterday_hourly_actual_temp,
             )
             self._power_forecast_signature = signature
             self.power_forecast_last_error = ""

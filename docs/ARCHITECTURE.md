@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.18` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.19` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -210,6 +210,14 @@ Key rules:
 Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
 (backtest + GBM challenger, conformal intervals, provider weighting, regime/outlier helpers).
 
+Recorded hourly probe temperatures are presentation data only: `manager.py`
+collects yesterday's hourly means and today's completed hourly means from
+Recorder statistics plus the probe's live state for the in-progress hour, and
+publishes `yesterday.hourly_temps_c` and `today_detail.hourly_actual_temp`.
+These never replace forecast `daily[].hourly_temps_c` or model inputs. The
+forecast cache signature includes the local year-month-day/hour so completed
+hourly buckets and `today_detail` refresh at each hour boundary.
+
 ### 6.1 `forecast.py` symbols
 
 | Symbol | Line |
@@ -247,6 +255,9 @@ Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
 - `point` = full daily total with no hourly distribution (switch-on/switch-off
   appliances); `24h` keeps the whole-day model with hourly distribution. The
   daily total combines both: hourly sum plus point items' daily totals.
+- Recorded hourly temperature curves (yesterday and today's elapsed/current
+  hours) are cyan `#8fd0ff`; forecast portions keep the temperature colour,
+  missing hours split the line, and hover/legend identify actual points.
 
 ---
 
@@ -268,7 +279,16 @@ Weather-compensated 7-day forecast, optional AI/champion-challenger helpers
   `frontend.py` (`CARD_RESOURCE_REVISION`), `manifest.json`.
 - Prefer minimal, targeted rerenders; avoid timers/subscriptions that cause unwanted
   in-page refreshes. The forecast card rerenders on signature changes (not on every
-  hover state change).
+  hover state change), including the live probe state for the in-progress hour.
+- Power Flow mobile layout: at `<=640px` the card uses a `window.matchMedia`
+  breakpoint listener to render the dedicated portrait viewBox (PV/Grid top,
+  Inverter centre, Battery/Home bottom) with compact nodes and the same flow
+  renderer. The listener is removed on disconnect; desktop `cross`/`left_right`
+  layouts above 640px stay unchanged.
+- Schedule mobile layout: at `<=620px` the Manual Schedule and Deye Time Of Use
+  tables stack as labelled two-column cards with full-width 44px/16px touch
+  controls. Manual Schedule edit mode uses Up/Down buttons on mobile and keeps
+  desktop drag-and-drop and fixed-column CSS unchanged.
 
 ---
 
@@ -304,10 +324,11 @@ Notes:
 - `custom_components/deye_energy/manifest.json` (`version`)
 - `custom_components/deye_energy/frontend.py` (`CARD_RESOURCE_REVISION` / resource URL version)
 - `custom_components/deye_energy/manager.py` (hard-coded `integration_version` payload)
-- `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`
+- `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`
 - `CHANGELOG.md` (full history) and `RELEASE_NOTES.md` (current release notes)
-- Any card `// Resource revision:` headers/comments as used by this repo
-  (incl. `www/deye-energy-main-card.js` version footer)
+- All 7 card `// Resource revision:` headers in both `custom_components/deye_energy/www/` and `www/`,
+  `deye-energy-card.js` imports/description, `PF_RESOURCE_REVISION` in the Power Flow card, and the
+  main-card version fallback/footer
 
 ---
 

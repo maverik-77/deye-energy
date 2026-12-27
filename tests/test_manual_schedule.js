@@ -718,6 +718,74 @@ function test_manual_schedule_edit_layout_uses_fixed_columns() {
   assertTrue(!/\.manual-schedule-table input,\.manual-schedule-table select\{[^}]*min-width:90px/.test(source), "stale overflowing control width must remain removed");
 }
 
+function test_manual_mobile_table_uses_stacked_cards_and_touch_controls() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-main-card.js"), "utf8");
+  for (const marker of [
+    ".schedule-table.manual-schedule-table,.schedule-table.mapping-table{display:block;width:100%;min-width:0;table-layout:auto}",
+    "content:attr(data-label)",
+    "grid-template-columns:repeat(2,minmax(0,1fr))",
+    ".schedule-table.manual-schedule-table input,.schedule-table.manual-schedule-table select,.schedule-table.mapping-table input,.schedule-table.mapping-table select{display:block;width:100%;min-width:0;min-height:44px;height:auto;font:inherit;font-size:16px",
+    ".manual-action-cell .mobile-reorder{display:none}",
+    ".manual-action-cell .drag-handle{display:none}",
+    ".manual-action-cell .mobile-reorder{display:inline-flex;width:44px;min-height:44px;padding:0}",
+    '.schedule-table.manual-schedule-table tr:not(.editing) td[data-label="Action"]{display:none}',
+  ]) {
+    assertTrue(source.includes(marker), `mobile schedule CSS must include ${marker}`);
+  }
+
+  const { card } = makeCard();
+  const inactive = card.renderManualScheduleTab();
+  assertTrue(!inactive.includes("data-manual-move="), "mobile move buttons must stay hidden while read-only");
+  card.setManualScheduleEditing(true);
+  const html = card.renderManualScheduleTab();
+  assertTrue(html.includes('aria-label="Row 1 From"') || html.includes('aria-label="Row 1 Mode"'), "manual controls must carry row labels for accessibility");
+  assertTrue(html.includes('aria-label="Row 1 Mode"') && html.includes('aria-label="Row 2 Active"'), "manual selects and checkbox must be labelled by row and field");
+  const rows = [...html.matchAll(/<tr class="([^"]*)" data-manual-row="(\d+)">([\s\S]*?)<\/tr>/g)];
+  assertEqual(rows.length, 2, "both manual rows must render");
+  const moveTag = (rowHtml, direction) => (rowHtml.match(new RegExp(`<button[^>]*data-manual-move="${direction}"[^>]*>`)) || [""])[0];
+  const firstUp = moveTag(rows[0][3], "up");
+  const firstDown = moveTag(rows[0][3], "down");
+  const lastUp = moveTag(rows[1][3], "up");
+  const lastDown = moveTag(rows[1][3], "down");
+  assertTrue(firstUp.includes('data-manual-index="0"') && firstUp.includes("disabled"), "first row move-up must be present and disabled");
+  assertTrue(firstDown.includes('aria-label="Move row 1 down"') && !firstDown.includes("disabled"), "first row move-down must be enabled");
+  assertTrue(lastUp.includes('aria-label="Move row 2 up"') && !lastUp.includes("disabled"), "last row move-up must be enabled");
+  assertTrue(lastDown.includes('data-manual-index="1"') && lastDown.includes("disabled"), "last row move-down must be present and disabled");
+}
+
+function test_manual_mobile_move_buttons_reorder_and_render() {
+  const { card } = makeCard();
+  card.applyManualScheduleState({
+    active: false,
+    rows: [
+      manualRow({ to: "06:00", mode: "Normal Operation" }),
+      manualRow({ from: "06:00", to: "09:00", mode: "Selling", sell_power: 4000 }),
+      manualRow({ from: "09:00", mode: "Charging" }),
+    ],
+  });
+  card.setManualScheduleEditing(true);
+  let moveHandler = null;
+  card.querySelectorAll = (selector) => {
+    if (selector === "[data-manual-move]") {
+      return [{
+        dataset: { manualMove: "down", manualIndex: "0" },
+        addEventListener: (type, fn) => { if (type === "click") moveHandler = fn; },
+      }];
+    }
+    return [];
+  };
+  let renders = 0;
+  card.render = () => { renders += 1; };
+  card.bindDashboardControls();
+  assertTrue(typeof moveHandler === "function", "mobile move control must be bound");
+  moveHandler();
+  const rows = card.ensureManualScheduleDraft();
+  assertEqual(rows.map((row) => row.mode), ["Selling", "Normal Operation", "Charging"], "moving a row down must reorder it while keeping settings");
+  assertEqual(rows.map((row) => row.from), ["00:00", "03:00", "09:00"], "mobile reorder must preserve durations and contiguous starts");
+  assertEqual(rows.map((row) => row.to), ["03:00", "09:00", "00:00"], "mobile reorder must keep the day contiguous to midnight");
+  assertEqual(renders, 1, "mobile reorder must re-render the schedule");
+}
+
 function test_both_card_copies_remain_identical() {
   assertTrue(fs.readFileSync(componentCard).equals(fs.readFileSync(rootCard)), "both card copies must remain identical");
 }
@@ -869,6 +937,8 @@ const tests = [
   test_manual_tab_glows_only_the_row_covering_now,
   test_manual_glow_follows_time_on_live_updates,
   test_manual_schedule_edit_layout_uses_fixed_columns,
+  test_manual_mobile_table_uses_stacked_cards_and_touch_controls,
+  test_manual_mobile_move_buttons_reorder_and_render,
   test_manual_schedule_copy_does_not_reference_tou,
   test_manual_save_messages_do_not_reference_tou,
   test_manual_save_without_service_response_keeps_the_saved_rows,

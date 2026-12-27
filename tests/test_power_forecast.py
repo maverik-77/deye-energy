@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import copy
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import importlib.util
 import math
 from pathlib import Path
 import sys
+import types
 from unittest import mock
 
 import pytest
@@ -426,6 +427,7 @@ def test_build_power_forecast_payload_shape():
     # for this synthetic day, so the forecast mean stays unknown.
     assert yesterday["temperature"] == pytest.approx(6.0)
     assert hindsight["temperature"] is None
+    assert yesterday["hourly_temps_c"] == []
     assert set(payload["totals"]) == {item["key"] for item in items}
     assert payload["week_total"] == pytest.approx(
         sum(payload["totals"].values()), abs=0.01
@@ -438,6 +440,111 @@ def test_build_power_forecast_payload_shape():
         assert device["days_used"] == 60
         assert device["label"]
     assert payload["temperature_entity"] == runtime.power_forecast_temperature_entity()
+
+
+def test_build_power_forecast_publishes_yesterday_actual_hourly_temps():
+    runtime = _runtime_with_weather()
+    fake_today = date(2026, 7, 18)
+    items = _items(("left_ac", "Left AC", True))
+    samples = {item["key"]: _daily_samples() for item in items}
+    weather = [
+        {
+            "date": fake_today,
+            "mean_temp": 10.0,
+            "condition": "sunny",
+            "hourly_temps_c": [10.0] * 24,
+        }
+    ]
+    payload = runtime.build_power_forecast(
+        items,
+        samples,
+        weather,
+        yesterday_hourly_actual_temp={0: 3.25, 12: 7.5, 23: 2.0},
+    )
+    hourly = payload["yesterday"]["hourly_temps_c"]
+    assert len(hourly) == 24
+    assert hourly[0] == pytest.approx(3.25)
+    assert hourly[1] is None
+    assert hourly[12] == pytest.approx(7.5)
+    assert hourly[23] == pytest.approx(2.0)
+    # Actual hourly observations must not replace the forecast hourly profile
+    # used by the model for the forecast day.
+    assert payload["daily"][0]["hourly_temps_c"] == [10.0] * 24
+
+
+def test_collect_power_forecast_samples_reads_live_current_hour_and_yesterday_hourly():
+    from datetime import datetime as dt, timezone
+
+    fake_now = dt(2026, 7, 18, 12, 30, tzinfo=timezone.utc)
+    runtime = _runtime_with_weather()
+    temperature_id = "sensor.probe"
+    runtime.hass.states.values[temperature_id] = types.SimpleNamespace(
+        state="7.81", attributes={"unit_of_measurement": "°C"}
+    )
+    calls = []
+
+    def statistics_during_period(hass, start, end, ids, period, unit, types_req):
+        calls.append((set(ids), period, set(types_req)))
+        if period == "day":
+            if temperature_id in ids:
+                return {
+                    temperature_id: [
+                        {"start": "2026-07-17T00:00:00+00:00", "mean": 8.0, "min": 2.0, "max": 12.0},
+                        {"start": "2026-07-18T00:00:00+00:00", "mean": 5.0, "min": 3.0, "max": 7.0},
+                    ]
+                }
+            return {
+                "sensor.left_ac": [
+                    {"start": "2026-07-17T00:00:00+00:00", "mean": 1000.0},
+                ]
+            }
+        if period == "hour":
+            if temperature_id in ids:
+                return {
+                    temperature_id: [
+                        {"start": "2026-07-17T05:00:00+00:00", "mean": 4.25},
+                        {"start": "2026-07-17T23:00:00+00:00", "mean": 2.5},
+                        {"start": "2026-07-18T09:00:00+00:00", "mean": 5.5},
+                        {"start": "2026-07-18T11:00:00+00:00", "mean": 6.25},
+                    ]
+                }
+            return {"sensor.left_ac": []}
+        return {}
+
+    class _Recorder:
+        async def async_add_executor_job(self, func, *args):
+            return func(*args)
+
+    recorder_module = types.ModuleType("homeassistant.components.recorder")
+    recorder_module.get_instance = lambda hass: _Recorder()
+    statistics_module = types.ModuleType("homeassistant.components.recorder.statistics")
+    statistics_module.statistics_during_period = statistics_during_period
+    with mock.patch.dict(
+        sys.modules,
+        {
+            "homeassistant.components.recorder": recorder_module,
+            "homeassistant.components.recorder.statistics": statistics_module,
+        },
+    ), mock.patch.object(manager_module, "ha_now", return_value=fake_now):
+        collected = asyncio.run(
+            runtime.async_collect_power_forecast_samples(
+                [
+                    {
+                        "key": "left_ac",
+                        "label": "Left AC",
+                        "entity_id": "sensor.left_ac",
+                        "weather_dependent": False,
+                    }
+                ],
+                temperature_id,
+            )
+        )
+    assert len(calls) == 4
+    assert collected["today_hourly_actual_temp"][9] == pytest.approx(5.5)
+    assert collected["today_hourly_actual_temp"][11] == pytest.approx(6.25)
+    # The in-progress hour comes from the probe's live state.
+    assert collected["today_hourly_actual_temp"][12] == pytest.approx(7.81)
+    assert collected["yesterday_hourly_actual_temp"] == {5: 4.25, 23: 2.5}
 
 
 def test_build_power_forecast_point_mode_forecasts_daily_total_without_hourly_profile():
@@ -972,6 +1079,39 @@ def test_async_update_power_forecast_caches_until_config_or_force():
         )
         asyncio.run(runtime.async_update_power_forecast())
         assert collect.await_count == 3
+
+
+def test_async_update_power_forecast_refits_when_local_hour_changes():
+    runtime = _runtime_with_weather()
+    items = [
+        {"key": "fridge", "label": "Fridge", "entity_id": "sensor.fridge", "weather_dependent": False}
+    ]
+    runtime.power_forecast = {"status": "ok", "week_total": 1.0}
+    runtime.weather_daily_forecast = [
+        {"datetime": "2026-07-18T00:00:00+00:00", "temperature": 20.0, "templow": 10.0}
+    ]
+    collect = mock.AsyncMock(return_value={})
+    build = mock.Mock(return_value={"status": "ok", "week_total": 1.0})
+    now = {"value": datetime(2026, 7, 18, 12, 0, tzinfo=timezone.utc)}
+    with mock.patch.object(runtime, "power_forecast_items", return_value=items), mock.patch.object(
+        runtime, "power_forecast_temperature_entity", return_value="sensor.temp"
+    ), mock.patch.object(
+        runtime, "async_collect_power_forecast_samples", collect
+    ), mock.patch.object(
+        runtime, "build_power_forecast", build
+    ), mock.patch.object(
+        runtime, "_notify_update_for", mock.Mock()
+    ), mock.patch.object(
+        manager_module, "ha_now", side_effect=lambda: now["value"]
+    ):
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 1
+        # A new local hour refreshes today_detail's elapsed/current-hour data.
+        now["value"] = datetime(2026, 7, 18, 13, 0, tzinfo=timezone.utc)
+        asyncio.run(runtime.async_update_power_forecast())
+        assert collect.await_count == 2
 
 
 def test_async_update_power_forecast_refits_on_slope_table_change():

@@ -463,6 +463,82 @@ check(
   "temperature line is one continuous polyline across day boundaries",
 );
 
+// --- Recorded hourly temperatures: yesterday and elapsed/current today -----
+delete card._hass.states["sensor.apollo_probe"];
+const yesterdayHourlyPayload = {
+  ...payload,
+  daily: [payload.daily[0]],
+  yesterday: {
+    ...payload.yesterday,
+    hourly_temps_c: Array.from({ length: 24 }, (_, hour) => (hour === 0 ? 2.0 : hour === 12 ? 8.0 : 5.0)),
+  },
+  today_detail: null,
+};
+const yesterdayHourlySvg = card._chart(yesterdayHourlyPayload);
+const yesterdayHourlyModel = card._chartModel.rows[0];
+check(
+  yesterdayHourlyModel.hourlyTemps.length === 24
+    && yesterdayHourlyModel.hourlyActual.every(Boolean)
+    && yesterdayHourlyModel.hourlyTemps[0] === 2.0
+    && yesterdayHourlyModel.hourlyTemps[12] === 8.0,
+  "yesterday exposes recorded hourly temperatures marked as actual",
+);
+check(
+  yesterdayHourlySvg.includes('stroke="#8fd0ff" stroke-width="1.3"'),
+  "recorded actual hourly temperature line is cyan",
+);
+check(
+  yesterdayHourlySvg.includes("fc-leg-line-actual") && yesterdayHourlySvg.includes(">Actual</span>"),
+  "inline legend explains the cyan actual temperature line",
+);
+
+const liveHour = new Date().getHours();
+const todayTempIso = card._todayIso();
+card._hass.states["sensor.apollo_probe"] = {
+  entity_id: "sensor.apollo_probe",
+  state: "7.8",
+  attributes: { unit_of_measurement: "°C" },
+};
+const todayTempPayload = {
+  ...payload,
+  daily: [
+    { ...payload.daily[0], date: todayTempIso, hourly_temps_c: Array(24).fill(6.0) },
+    ...payload.daily.slice(1),
+  ],
+  yesterday: null,
+  today_detail: {
+    date: todayTempIso,
+    current_hour: liveHour,
+    hourly_actual_temp: { "0": 2.5, "1": 3.0 },
+  },
+};
+check(card._liveTemperature() === 7.8, "live temperature reads the configured probe state");
+const todayTempSvg = card._chart(todayTempPayload);
+const todayTempModel = card._chartModel.rows[0];
+check(
+  todayTempModel.hourlyTemps[0] === 2.5
+    && todayTempModel.hourlyActual[0] === true
+    && todayTempModel.hourlyTemps[1] === 3.0
+    && todayTempModel.hourlyActual[1] === true,
+  "today merges elapsed recorded hourly temperatures as actual",
+);
+check(
+  todayTempModel.hourlyTemps[liveHour] === 7.8 && todayTempModel.hourlyActual[liveHour] === true,
+  "the in-progress hour uses the probe's live state",
+);
+const forecastHour = todayTempModel.hourlyActual.findIndex((flag) => !flag);
+check(
+  forecastHour >= 0 && todayTempModel.hourlyTemps[forecastHour] === 6.0,
+  "today's future hours remain forecast temperatures",
+);
+check(
+  todayTempSvg.includes('stroke="#8fd0ff" stroke-width="1.3"')
+    && todayTempSvg.includes('stroke="#FFFFFF" stroke-width="1.3"'),
+  "today draws actual and forecast temperature polylines in distinct colours",
+);
+delete card._hass.states["sensor.apollo_probe"];
+check(card._liveTemperature() === null, "missing probe state falls back to payload temperatures");
+
 // --- Hover -------------------------------------------------------------------
 // The day-profile panel is gone; hovering the chart only moves the crosshair and
 // fills the tooltip, so there is no per-day rebuild to guard against any more.
@@ -517,6 +593,18 @@ card._hoverChart({ clientX: hourX(1.25), clientY: 100 }, hoverBox, hoverSvg, smo
 check(
   Math.abs(Number(smoothNodes[".fc-cursor-line"].attrs.x1) - hourX(1.25)) < 0.01,
   "crosshair line tracks the pointer instead of snapping to the day centre",
+);
+card._chart(yesterdayHourlyPayload);
+const yesterdayHoverModel = card._chartModel;
+const actualHourX = (hour) => yesterdayHoverModel.padL + (yesterdayHoverModel.slot / 24) * (hour + 0.5);
+card._hoverChart({ clientX: actualHourX(0), clientY: 100 }, hoverBox, hoverSvg, smoothTip, smoothCursor);
+check(
+  smoothNodes[".fc-cursor-temp"].textContent.includes("00:00 actual 2.0 °C"),
+  "hover readout labels recorded hourly temperatures as actual",
+);
+check(
+  smoothNodes[".fc-cursor-dot"].style.fill === "#8fd0ff",
+  "hover dot uses the cyan actual temperature colour on recorded points",
 );
 
 // Tooltip steers clear of the on-chart temperature readout.

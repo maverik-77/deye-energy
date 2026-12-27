@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.18**.
+Assistant integration as of version **0.8.3.19**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
       type: module
 ```
 
@@ -288,7 +288,8 @@ The manager tick:
 - updates energy samples;
 - updates weather hourly and refits the appliance power forecast whenever the
   cached daily weather forecast changes (a forced refit follows every weather
-  refresh);
+  refresh, and the local hour is part of the cache key so completed hourly
+  probe/energy buckets and `today_detail` refresh at each hour boundary);
 - reconciles TOU state;
 - refreshes tariffs;
 - syncs inverter datetime when required;
@@ -340,6 +341,13 @@ One footer **Edit rows** / **Done editing** control toggles every row, while
 delete and drag handles appear only during editing. Dragging a row keeps that
 row's duration and recomputes contiguous boundaries from `00:00`. Edit mode uses
 fixed-width columns and 28 px controls so fields stay aligned and do not overlap.
+At widths of 620 px or less, both the Manual Schedule and Deye Time Of Use
+tables stack each row as a two-column labelled card instead of scrolling
+horizontally. Mobile fields use full-width 44 px touch controls with 16 px input
+text; the desktop drag handle is hidden and replaced by Up/Down row buttons
+that use the same duration-preserving reorder logic. Read-only Action cells are
+hidden on mobile, while Add row, Edit rows, Save, remove and validation remain
+available.
 
 Manual Schedule page messages, including the active banner and the Save,
 Save and re-apply, Enable and Disable status text, describe rows as applying to
@@ -367,6 +375,10 @@ Behavior:
 - save is disabled for read-only providers;
 - save is disabled while control is not Active;
 - save is disabled during local save or a pending backend TOU write.
+
+At widths of 620 px or less the six rows render as stacked labelled cards with
+fixed boundary values, full-width touch controls and the same Edit, Cancel,
+Save and Refresh actions; no horizontal scrolling is required.
 
 Physical TOU remains independent from Manual Schedule.
 
@@ -521,7 +533,11 @@ sensors carry their payload as unrecorded attributes:
   list, `totals`, `week_total`, `yesterday` (the previous day's recorded date,
   total and per-item actuals, plus a `forecast` block with the per-item
   hindcast, its comparable total, a `complete` flag and the day's mean
-  temperature), `devices` and `errors`.
+  temperature), `devices` and `errors`. `yesterday` also carries
+  `hourly_temps_c` with the probe's recorded hourly means for that day when
+  available, and `today_detail.hourly_actual_temp` carries today's completed
+  hourly means plus the probe's live state for the in-progress hour; these are
+  presentation data and do not alter the forecast model inputs.
 
 `status` is one of `ok`, `no_weather` (no daily forecast, or one without
 temperatures), `insufficient_history` (no usable statistics) or `error`. Each
@@ -933,6 +949,19 @@ left-to-right centring transform are reset in that layout, and the row is
 margined off the frame edge. Both the `cross` and `left_right` layouts use
 the same mobile rule.
 
+At widths of 640 px or less the card renders a dedicated portrait diagram in a
+460-wide viewBox rather than scaling down the 1200-wide desktop canvas: PV and
+Grid sit side by side on top, the Inverter ring is centred, and Battery and Home
+sit side by side underneath. Node cards use compact padding and icons with a
+22 px value size, the mobile frame has no forced 1100 px minimum height, and
+links run straight between each node halo and the Inverter ring using the same
+flow paths, arrowheads, moving glow balls and filters. Mobile line strokes are
+slightly thicker, the line-glow filter covers the portrait viewBox, and the
+desktop `cross` and `left_right` coordinates are unchanged above 640 px.
+While connected the card listens to `matchMedia('(max-width: 640px)')`,
+re-renders when crossing the breakpoint, and removes the listener on
+disconnect.
+
 Summary chips include:
 
 - Overall grid
@@ -986,10 +1015,18 @@ Features:
   mirrors it with tick marks and a `kWh` header. The chart is 240px tall
   with bars at 54% of each day slot; the hourly temperature line spreads
   over the full slot width as one continuous polyline joined across days
-  (today's elapsed hours still break it), with tiny actual/forecast mean
-  dots. A compact inline legend centred below the chart names the stacked
-  device colours and the temperature line; the crosshair and tooltip update
-  in place. The crosshair and temperature dot follow the pointer
+  (missing hours break it rather than inventing a value), with tiny
+  actual/forecast mean dots. Yesterday's recorded hourly probe temperatures
+  draw the actual curve across its column, and today's elapsed hours use the
+  recorded hourly temperatures from the probe with the in-progress hour taking
+  the probe's live state; recorded portions are cyan `#8fd0ff` while forecast
+  portions keep the temperature colour, and gaps still split the line. Hover
+  readouts label points `actual` or `forecast`, the hover dot switches to
+  cyan on actual points, and the Today summary reports Actual and
+  Forecast temperature ranges separately when both exist. A compact
+  inline legend centred below the chart names the stacked device colours,
+  the temperature line and the cyan **Actual** line; the crosshair and
+  tooltip update in place. The crosshair and temperature dot follow the pointer
   continuously (temperature interpolated between hourly points) and the
   tooltip is steered clear of the on-chart temperature readout; the legend
   strip sits inside the chart's bordered surround;
@@ -1102,8 +1139,10 @@ Test areas include:
 - release identity;
 - direct-current ownership;
 - main card behavior;
-- Manual Schedule and TOU editing, including fixed-column edit spacing, TOU-free
-  Manual Schedule messaging, and refresh after save/re-apply/enable/disable;
+- Manual Schedule and TOU editing, including fixed-column desktop edit spacing,
+  stacked mobile cards with labelled controls and touch targets, mobile Up/Down
+  row reordering, TOU-free Manual Schedule messaging, and refresh after
+  save/re-apply/enable/disable;
 - Inverter Configuration, including the blue/amber tab palette and the absence
   of implicit read-only/no-mapping notices;
 - Trigger Logs, including height-derived page sizing with a 20-row minimum;
@@ -1111,8 +1150,11 @@ Test areas include:
   five-minute history window, second-precision ticks on short spans, and the
   amber metric-group tab accent;
 - Power Flow rendering, including artwork mode, vault-gauge geometry,
-  left/right link endpoints, angles and glow-ball spacing, and the mobile
-  period row (transform/inset reset, inner padding, both layouts);
+  left/right link endpoints, angles and glow-ball spacing, the mobile
+  portrait viewBox/node positions/compact type and links, preserved
+  arrows, glow balls and filters, breakpoint re-render/listener cleanup,
+  and the mobile period row (transform/inset reset, inner padding, both
+  layouts);
 - Power Flow `date_format` rendering, including the `DD/MM/YYYY` default, the
   `DD/MM` short form, fallback on invalid or empty values and zero-padding,
   across the main card, the Graphs hover readout and Trigger Logs timestamps,
@@ -1141,16 +1183,19 @@ Test areas include:
 - the chart's actual-usage column (dimmed item colours), its separate total,
   today's pulse class, the rounded bar clip, reduced line width and axis font
   sizes, the hover crosshair and tooltip model (per-item values, day total,
-  actual-vs-forecast temperature), the reduced-motion rule, and that pointer
-  moves within a day do not rebuild the 24-hour day profile;
+  actual-vs-forecast temperature), recorded hourly temperature curves for
+  yesterday and today's elapsed/current hours in cyan, the live probe state
+  for the in-progress hour, the legend entry for actual temperatures, the
+  reduced-motion rule, and that pointer moves within a day do not rebuild the
+  24-hour day profile;
 - the stored forecast mean temperature (persistence, pruning, rounding) and the
   `yesterday.temperature` / `yesterday.forecast.temperature` split;
 - the learned hourly time-of-use profile, the model-relative outlier pass,
   the walk-forward validation/bias and model-selection helpers;
 - the forecast cache signature, including no refit for an unchanged
   config/weather/slope-table signature, a refit on `force`, a refit after the
-  item list, slope table or hourly forecast values change, and error capture
-  that leaves the control tick running;
+  item list, slope table, hourly forecast values or local hour change, and
+  error capture that leaves the control tick running;
 - the forecast sensors' unrecorded attributes and the card's stacked bars,
   temperature overlay, pills, weather-dependency fit labels and
   error/unavailable states;
@@ -1182,10 +1227,11 @@ Test areas include:
   saved with the desired checkboxes. This is the current live-override state; it
   is not a default that the integration can infer.
 - The forecast skips a refit while the configuration items, temperature probe,
-  weather slope table and daily *and hourly* weather signature are unchanged
-  and the last status is `ok` or `no_weather`. A Recorder backfill for an
-  already-listed item is therefore only picked up on the next weather change or
-  a forced refresh, not on every tick.
+  weather slope table, daily *and hourly* weather signature and local
+  year-month-day/hour are unchanged and the last status is `ok` or
+  `no_weather`. A Recorder backfill for an already-listed item is therefore
+  only picked up on the next weather change, hour boundary or a forced
+  refresh, not on every tick.
 - Forecast accuracy depends on the fitted history. Loads that show no real
   temperature response should be left unticked, and the residual correction is
   capped, so large one-off appliance days are smoothed rather than predicted.
@@ -1198,9 +1244,8 @@ Test areas include:
 - Auto-refresh for Graphs is a 60-second timer over the same window; a `5min`
   range therefore always shows the most recent five minutes rather than a
   frozen snapshot.
-- The mobile Power Flow layout is verified by code and unit tests. No screenshot
-  tool is available in this installation, so layout changes are not visually
-  captured during release validation.
+- The mobile Power Flow layout is verified by code and unit tests. It should
+  also be checked in a mobile browser when a live preview is available.
 - `sensor.deye_energy_dashboard_state` is the neutral dashboard/display snapshot
   entity.
 - Manager sensors mark attributes unrecorded to avoid Recorder duplication.

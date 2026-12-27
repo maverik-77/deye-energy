@@ -811,5 +811,69 @@ for (const [x, y, w, h, label] of [
 check(/viewBox="0 0 1200 \d+"/.test(shrunkHtml), "empty detail layouts should shrink the SVG viewBox");
 check((shrunkHtml.match(/<foreignObject[^>]* width="248" height="220"/g) || []).length === 1, "inverter card should still keep its fixed height");
 
+// Dedicated portrait mobile diagram at <=640px keeps the same node cards and flow renderer.
+const mobileState = { matches: true, listeners: [] };
+const previousMatchMedia = sandbox.matchMedia;
+sandbox.matchMedia = (q) => ({
+  media: q,
+  get matches() { return mobileState.matches; },
+  addEventListener(type, fn) { if (type === "change") mobileState.listeners.push(fn); },
+  removeEventListener(type, fn) { const i = mobileState.listeners.indexOf(fn); if (i >= 0) mobileState.listeners.splice(i, 1); },
+});
+const mobileCard = new sandbox.PowerFlowCard();
+check(mobileState.listeners.length === 1, "mobile breakpoint listener should be registered");
+mobileCard.setConfig({
+  title: "Mobile Flow",
+  entities: { pv: "sensor.my_pv", grid: "sensor.my_grid", battery: "sensor.my_batt", battery_soc: "sensor.my_soc", load: "sensor.my_load", inverter: "sensor.my_inv" },
+});
+const mobileStates = {
+  "sensor.my_pv": { state: "2500" },
+  "sensor.my_grid": { state: "-400" },
+  "sensor.my_batt": { state: "300" },
+  "sensor.my_soc": { state: "89.6" },
+  "sensor.my_load": { state: "1800" },
+  "sensor.my_inv": { state: "2100" },
+};
+mobileCard.hass = { states: mobileStates };
+const mobileHtml = mobileCard.innerHTML;
+check(/viewBox="0 0 460 673"/.test(mobileHtml), "mobile diagram should use a narrow portrait viewBox");
+check(!mobileHtml.includes('viewBox="0 0 1200'), "mobile diagram should not use the desktop viewBox");
+check(mobileHtml.includes('aspect-ratio:460 / 673'), "mobile frame aspect ratio should follow the portrait viewBox");
+check(mobileHtml.includes('.pf-diagram svg{height:auto!important;aspect-ratio:460 / 673}'), "mobile SVG should scale against the portrait viewBox");
+check(mobileHtml.includes('min-height:0;') && !mobileHtml.includes('min-height:1100px;'), "mobile card should drop the desktop minimum height");
+check(mobileHtml.includes('padding:12px;box-sizing:border-box;') && mobileHtml.includes('font-size:24px;font-weight:800;'), "mobile card should trim padding and title size");
+check(mobileHtml.includes('class="pf-periods"') && mobileHtml.indexOf('class="pf-periods"') < mobileHtml.indexOf('<svg viewBox="0 0 460 '), "mobile period pills should precede the portrait SVG");
+check(mobileHtml.includes('rx="24" fill="none" stroke="rgba(246,201,69,.10)" stroke-width="5"'), "mobile halos should be sized for the portrait layout");
+check(mobileHtml.includes('<foreignObject x="20.5" y="40.5" width="194" height="116"'), "mobile PV card should sit top-left");
+check(mobileHtml.includes('<foreignObject x="245.5" y="20.5" width="194" height="156"'), "mobile Grid card should sit top-right");
+check(mobileHtml.includes('<foreignObject x="120" y="212.5" width="220" height="188"'), "mobile Inverter card should sit centrally between rows");
+check(mobileHtml.includes('<foreignObject x="245.5" y="476.5" width="194" height="136"'), "mobile Home card should sit bottom-right");
+check(mobileHtml.includes('<foreignObject x="20.5" y="436.5" width="194" height="216"'), "mobile Battery card should sit bottom-left");
+check(mobileHtml.includes('width:44px;height:44px;border-radius:13px;') && mobileHtml.includes('font-size:20px;'), "mobile node icons should be compact and legible");
+check(mobileHtml.includes('font-size:22px;font-weight:800;color:#f4fbff;'), "mobile node values should use the compact type scale");
+check(mobileHtml.includes('padding:10px 10px 9px;border-radius:18px;') && mobileHtml.includes('margin-top:8px;padding-top:8px;'), "mobile node cards and detail blocks should use tight padding");
+check(mobileHtml.includes('d="M 154.55 167 L 179.81 213.7"'), "mobile PV link should run diagonally to the inverter ring");
+check(mobileHtml.includes('d="M 280.19 213.7 L 294.63 187"'), "mobile grid export link should run from the inverter ring to Grid");
+check(mobileHtml.includes('d="M 275.09 401.88 L 305.39 466"'), "mobile inverter-to-Home link should reach the Home halo");
+check(mobileHtml.includes('d="M 173.51 426 L 184.91 401.88"'), "mobile battery-discharge link should reach the inverter ring");
+check((mobileHtml.match(/class="pf-flow-line-bg"/g) || []).length === 4, "mobile diagram should keep all four flow backgrounds");
+check(mobileHtml.includes('data-flow-balls="pf-pv-inv"') && mobileHtml.includes('data-flow-balls="pf-grid-inv"') && mobileHtml.includes('data-flow-balls="pf-batt-inv"'), "mobile diagram should keep moving glow balls on active links");
+check(mobileHtml.includes('r="7.2"') && mobileHtml.includes('r="4.2"') && mobileHtml.includes('filter="url(#pf-glow)"'), "mobile diagram should keep glow ball filters");
+check(mobileHtml.includes('filter id="pf-line-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="460" height="673"'), "mobile line glow filter should cover the portrait viewBox");
+check(mobileHtml.includes('.pf-flow-active{stroke-width:2.4!important}') && mobileHtml.includes('.pf-flow-line-bg{stroke-width:3!important;opacity:.38}'), "mobile lines should thicken slightly for the smaller viewBox");
+check(mobileCard._flowMotion.get('pf-pv-inv').geometry && mobileCard._flowMotion.get('pf-pv-inv').geometry.type === 'line', "mobile links should use the same flow geometry source");
+
+// Crossing the mobile breakpoint re-renders into the matching layout.
+mobileState.matches = false;
+mobileState.listeners.slice().forEach(fn => fn());
+check(/viewBox="0 0 1200 \d+"/.test(mobileCard.innerHTML) && !mobileCard.innerHTML.includes('viewBox="0 0 460 '), "crossing above 640px should restore the desktop diagram");
+mobileState.matches = true;
+mobileState.listeners.slice().forEach(fn => fn());
+check(/viewBox="0 0 460 673"/.test(mobileCard.innerHTML), "crossing back to <=640px should restore the portrait diagram");
+mobileCard.disconnectedCallback();
+check(mobileState.listeners.length === 0, "disconnecting the card should remove the mobile breakpoint listener");
+sandbox.matchMedia = previousMatchMedia;
+delete sandbox.matchMedia;
+
 check(/^\/\/ Resource revision: v=\d+\.\d+\.\d+(\.\d+)?\n/.test(source), "resource revision header missing/invalid");
 console.log("Power flow card tests passed");

@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.18
+// Resource revision: v=0.8.3.19
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -720,30 +720,100 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
 
+  _liveTemperature() {
+    const states = this._hass && this._hass.states ? this._hass.states : null;
+    if (!states) return null;
+    const week = states[this._entities().week];
+    const entityId = week && week.attributes ? String(week.attributes.temperature_entity || "") : "";
+    if (!entityId) return null;
+    const state = states[entityId];
+    if (!state) return null;
+    const raw = String(state.state);
+    if (raw === "" || raw === "unknown" || raw === "unavailable") return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+
   _chartRows(payload) {
-    const rows = (payload.daily || []).map((row) => ({
-      date: String(row && row.date ? row.date : ""),
-      weekday: String(row && row.weekday ? row.weekday : ""),
-      total: Number(row && row.total) || 0,
-      tempForecast:
-        row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null,
-      tempActual: null,
-      devices: (row && row.devices) || {},
-      hourly: Array.isArray(row && row.hourly) ? row.hourly : [],
-      hourlyTemps: Array.isArray(row && row.hourly_temps_c)
-        ? row.hourly_temps_c.map((value) => {
-            const number = Number(value);
-            return value === null || value === undefined || value === "" || !Number.isFinite(number)
-              ? null
-              : number;
-          })
-        : [],
-      calcMode: String(row && row.calc_mode ? row.calc_mode : ""),
-      actual: false,
-    }));
+    const todayIso = this._todayIso();
+    const liveTemp = this._liveTemperature();
+    const detail =
+      payload.today_detail && typeof payload.today_detail === "object"
+        ? payload.today_detail
+        : null;
+    const parseTemps = (raw) => {
+      if (!Array.isArray(raw)) return [];
+      return raw.map((value) => {
+        const number = Number(value);
+        return value === null || value === undefined || value === "" || !Number.isFinite(number)
+          ? null
+          : number;
+      });
+    };
+    const rows = (payload.daily || []).map((row) => {
+      const date = String(row && row.date ? row.date : "");
+      const hourlyTemps = parseTemps(row && row.hourly_temps_c);
+      const hourlyActual = hourlyTemps.map(() => false);
+      if (date === todayIso) {
+        const actualTemps =
+          detail &&
+          String(detail.date || "") === date &&
+          detail.hourly_actual_temp &&
+          typeof detail.hourly_actual_temp === "object"
+            ? detail.hourly_actual_temp
+            : {};
+        Object.entries(actualTemps).forEach(([key, value]) => {
+          const hour = Number(key);
+          const temp = Number(value);
+          if (
+            !Number.isInteger(hour) ||
+            hour < 0 ||
+            hour > 23 ||
+            value === null ||
+            value === undefined ||
+            value === "" ||
+            !Number.isFinite(temp)
+          ) {
+            return;
+          }
+          while (hourlyTemps.length <= hour) {
+            hourlyTemps.push(null);
+            hourlyActual.push(false);
+          }
+          hourlyTemps[hour] = temp;
+          hourlyActual[hour] = true;
+        });
+        // Use the probe's live state for the in-progress hour so the curve
+        // follows it while the hourly statistics bucket is still open.
+        if (liveTemp !== null) {
+          const liveHour = new Date().getHours();
+          while (hourlyTemps.length <= liveHour) {
+            hourlyTemps.push(null);
+            hourlyActual.push(false);
+          }
+          hourlyTemps[liveHour] = liveTemp;
+          hourlyActual[liveHour] = true;
+        }
+      }
+      return {
+        date,
+        weekday: String(row && row.weekday ? row.weekday : ""),
+        total: Number(row && row.total) || 0,
+        tempForecast:
+          row && Number.isFinite(Number(row.mean_temp)) ? Number(row.mean_temp) : null,
+        tempActual: null,
+        devices: (row && row.devices) || {},
+        hourly: Array.isArray(row && row.hourly) ? row.hourly : [],
+        hourlyTemps,
+        hourlyActual,
+        calcMode: String(row && row.calc_mode ? row.calc_mode : ""),
+        actual: false,
+      };
+    });
     const actual = payload.yesterday && payload.yesterday.date ? payload.yesterday : null;
     if (actual) {
       const block = actual.forecast && typeof actual.forecast === "object" ? actual.forecast : {};
+      const actualHourlyTemps = parseTemps(actual.hourly_temps_c);
       rows.unshift({
         date: String(actual.date || ""),
         weekday: "Yest",
@@ -754,7 +824,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           Number.isFinite(Number(actual.temperature)) ? Number(actual.temperature) : null,
         devices: actual.devices && typeof actual.devices === "object" ? actual.devices : {},
         hourly: [],
-        hourlyTemps: [],
+        hourlyTemps: actualHourlyTemps,
+        hourlyActual: actualHourlyTemps.map(() => true),
         calcMode: "actual",
         actual: true,
       });
@@ -792,7 +863,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     }
     grid += `<text x="${padL - 8}" y="${padT - 10}" text-anchor="end" fill="#9eb8c8" fill-opacity="0.7" font-size="7">kWh</text>`;
 
-    const hasHourlyTemps = rows.some((row) => !row.actual && row.hourlyTemps.length > 0);
+    const hasHourlyTemps = rows.some((row) => row.hourlyTemps.some((value) => value !== null));
+    const hasActualTemps = rows.some((row) =>
+      row.hourlyTemps.some((value, hour) => value !== null && row.hourlyActual[hour])
+    );
     const temps = rows
       .flatMap((row) => [row.tempForecast, row.tempActual, ...row.hourlyTemps])
       .filter((value) => value !== null);
@@ -853,29 +927,49 @@ export class DeyeEnergyForecastCard extends HTMLElement {
 
     let tempMarkup = "";
     if (temps.length) {
-      // Hourly forecast temperatures: a single continuous polyline spread
-      // over each day's full slot width, joined across day boundaries so
-      // there is no gap between days. Gaps such as today's already-elapsed
-      // hours still split the line instead of inventing a value. Older
+      // Hourly temperatures: a continuous polyline spread over each day's
+      // full slot width, joined across day boundaries so there is no gap
+      // between days. Recorded actual hours (yesterday and elapsed/current
+      // hours of today) are cyan; forecast hours keep the temperature colour.
+      // Missing hours split the line instead of inventing a value. Older
       // payloads keep the daily-mean line.
       if (hasHourlyTemps) {
+        const actualTempColor = "#8fd0ff";
         let points = [];
+        let segmentKind = null;
+        let previous = null;
         const flushHourly = () => {
           if (points.length > 1) {
-            tempMarkup += `<polyline points="${points.join(" ")}" fill="none" stroke="${tempColor}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>`;
+            const stroke = segmentKind === "actual" ? actualTempColor : tempColor;
+            tempMarkup += `<polyline points="${points.join(" ")}" fill="none" stroke="${stroke}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>`;
           }
           points = [];
+          segmentKind = null;
         };
         rows.forEach((row, index) => {
-          if (row.actual || !row.hourlyTemps.length) return;
+          if (!row.hourlyTemps.length) return;
           row.hourlyTemps.forEach((value, hour) => {
             if (value === null || hour > 23) {
               flushHourly();
+              previous = null;
               return;
             }
+            const kind = row.hourlyActual[hour] ? "actual" : "forecast";
             const cx = padL + slot * index + slot * (hour + 0.5) / 24;
             const cy = yTemp(value);
-            points.push(`${cx.toFixed(2)},${cy.toFixed(2)}`);
+            const point = `${cx.toFixed(2)},${cy.toFixed(2)}`;
+            if (segmentKind === null) {
+              segmentKind = kind;
+              points.push(point);
+            } else if (kind === segmentKind) {
+              points.push(point);
+            } else {
+              flushHourly();
+              segmentKind = kind;
+              if (previous) points.push(previous);
+              points.push(point);
+            }
+            previous = point;
           });
         });
         flushHourly();
@@ -958,6 +1052,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         tempForecast: row.tempForecast,
         tempActual: row.tempActual,
         hourlyTemps: row.hourlyTemps,
+        hourlyActual: row.hourlyActual,
         actual: row.actual,
         values: devices.map((device) => {
           const key = String(device && device.key ? device.key : "");
@@ -980,6 +1075,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         const color = this._esc(colors[key] || "#5bc0ff");
         return `<span class="fc-leg-item"><i style="background:${color}"></i>${this._esc(label)}</span>`;
       }),
+      ...(hasActualTemps
+        ? [`<span class="fc-leg-item"><i class="fc-leg-line fc-leg-line-actual"></i>Actual</span>`]
+        : []),
       `<span class="fc-leg-item"><i class="fc-leg-line"></i>Temperature</span>`,
     ].join("");
 
@@ -1167,7 +1265,13 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const dot = cursor.querySelector(".fc-cursor-dot");
     const tempText = cursor.querySelector(".fc-cursor-temp");
     const hourlyTemps = row.hourlyTemps || [];
-    const hourlyValues = hourlyTemps.filter((value) => value !== null);
+    const hourlyActual = row.hourlyActual || [];
+    const actualHourlyValues = hourlyTemps.filter(
+      (value, hour) => value !== null && hourlyActual[hour]
+    );
+    const forecastHourlyValues = hourlyTemps.filter(
+      (value, hour) => value !== null && !hourlyActual[hour]
+    );
     const fracHour = Math.max(
       0,
       Math.min(23, (cursorX - model.padL - model.slot * index) / (model.slot / 24) - 0.5)
@@ -1176,16 +1280,26 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const loHour = Math.floor(fracHour);
     const hiHour = Math.ceil(fracHour);
     let hourlyValue = null;
+    let hourlyIsActual = false;
     if (loHour === hiHour) {
       hourlyValue = hourlyTemps[loHour] ?? null;
+      hourlyIsActual = hourlyValue !== null && !!hourlyActual[loHour];
     } else if (hourlyTemps[loHour] != null && hourlyTemps[hiHour] != null) {
       hourlyValue = hourlyTemps[loHour] + (hourlyTemps[hiHour] - hourlyTemps[loHour]) * (fracHour - loHour);
+      hourlyIsActual = !!hourlyActual[loHour] && !!hourlyActual[hiHour];
     } else {
       for (let offset = 0; offset < 24 && hourlyValue === null; offset += 1) {
-        const forward = hourlyTemps[hoverHour + offset];
-        const backward = offset === 0 ? undefined : hourlyTemps[hoverHour - offset];
-        if (forward !== undefined && forward !== null) hourlyValue = forward;
-        else if (backward !== undefined && backward !== null) hourlyValue = backward;
+        const forwardIndex = hoverHour + offset;
+        const backwardIndex = hoverHour - offset;
+        const forward = hourlyTemps[forwardIndex];
+        const backward = offset === 0 ? undefined : hourlyTemps[backwardIndex];
+        if (forward !== undefined && forward !== null) {
+          hourlyValue = forward;
+          hourlyIsActual = !!hourlyActual[forwardIndex];
+        } else if (backward !== undefined && backward !== null) {
+          hourlyValue = backward;
+          hourlyIsActual = !!hourlyActual[backwardIndex];
+        }
       }
     }
     const tempValue = hourlyValue !== null
@@ -1201,6 +1315,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       if (dot) {
         dot.setAttribute("cx", cursorX.toFixed(2));
         dot.setAttribute("cy", cy.toFixed(2));
+        dot.style.fill = hourlyIsActual ? "#8fd0ff" : "";
         dot.style.display = "";
       }
       if (tempText) {
@@ -1210,7 +1325,9 @@ export class DeyeEnergyForecastCard extends HTMLElement {
         tempText.setAttribute("y", tempTextY.toFixed(2));
         const parts = [];
         if (hourlyValue !== null) {
-          parts.push(`${String(hoverHour).padStart(2, "0")}:00 ${hourlyValue.toFixed(1)} °C`);
+          parts.push(
+            `${String(hoverHour).padStart(2, "0")}:00 ${hourlyIsActual ? "actual" : "forecast"} ${hourlyValue.toFixed(1)} °C`
+          );
         }
         if (row.tempActual !== null) parts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
         if (row.tempForecast !== null) {
@@ -1234,9 +1351,20 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       })
       .join("");
     const tempParts = [];
-    if (hourlyValues.length) {
+    if (actualHourlyValues.length && forecastHourlyValues.length) {
       tempParts.push(
-        `Hourly ${Math.min(...hourlyValues).toFixed(1)}–${Math.max(...hourlyValues).toFixed(1)} °C`
+        `Actual ${Math.min(...actualHourlyValues).toFixed(1)}–${Math.max(...actualHourlyValues).toFixed(1)} °C`
+      );
+      tempParts.push(
+        `Forecast ${Math.min(...forecastHourlyValues).toFixed(1)}–${Math.max(...forecastHourlyValues).toFixed(1)} °C`
+      );
+    } else if (actualHourlyValues.length) {
+      tempParts.push(
+        `Actual hourly ${Math.min(...actualHourlyValues).toFixed(1)}–${Math.max(...actualHourlyValues).toFixed(1)} °C`
+      );
+    } else if (forecastHourlyValues.length) {
+      tempParts.push(
+        `Hourly ${Math.min(...forecastHourlyValues).toFixed(1)}–${Math.max(...forecastHourlyValues).toFixed(1)} °C`
       );
     }
     if (row.tempActual !== null) tempParts.push(`Actual ${row.tempActual.toFixed(1)} °C`);
@@ -1636,6 +1764,11 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       hourly: payload ? payload.daily.map((row) => `${row.date}:${(row.hourly_temps_c || []).join(",")}:${(row.hourly || []).map((cell) => cell && cell.kwh).join(",")}`).join("|") : "",
       yesterday:
         payload && payload.yesterday ? JSON.stringify(payload.yesterday) : "",
+      todayActual:
+        payload && payload.today_detail && payload.today_detail.hourly_actual_temp
+          ? JSON.stringify(payload.today_detail.hourly_actual_temp)
+          : "",
+      liveTemperature: this._liveTemperature(),
       today: this._todayIso(),
       dark: this._isDarkMode(),
       confidence: payload ? `${payload.week_p10_kwh}|${payload.week_p90_kwh}|${payload.confidence || ""}` : "",
@@ -1709,6 +1842,7 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-leg-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
           .fc-leg-item i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,.35); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); flex: 0 0 auto; }
           .fc-leg-line { width: 18px; height: 3px; border-radius: 0; border: none; box-shadow: none; background: var(--fc-temp, #FEF3C7); }
+          .fc-leg-line-actual { background: #8fd0ff; }
           .fc-chartbox { position: relative; }
           .fc-surround { background: linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01)); border-radius: 12px; border: 1px solid rgba(118,166,190,.16); padding: 8px 8px 6px; }
           .fc-svg { width: 100%; height: auto; display: block; touch-action: pan-y; pointer-events: auto; }

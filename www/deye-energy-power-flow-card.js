@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.18
-const PF_RESOURCE_REVISION = "0.8.3.18";
+// Resource revision: v=0.8.3.19
+const PF_RESOURCE_REVISION = "0.8.3.19";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -19,6 +19,15 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   }
 
   connectedCallback() {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !this._mobileMedia) {
+      const mq = window.matchMedia('(max-width: 640px)');
+      if (mq) {
+        this._mobileMedia = mq;
+        this._mobileMediaHandler = () => { if (this.isConnected !== false) this._render(); };
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', this._mobileMediaHandler);
+        else if (typeof mq.addListener === 'function') mq.addListener(this._mobileMediaHandler);
+      }
+    }
     if (this._clickHandler) return;
     if (typeof this.addEventListener === 'function') {
       this._clickHandler = (e) => {
@@ -32,6 +41,12 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this._mobileMedia && this._mobileMediaHandler) {
+      if (typeof this._mobileMedia.removeEventListener === 'function') this._mobileMedia.removeEventListener('change', this._mobileMediaHandler);
+      else if (typeof this._mobileMedia.removeListener === 'function') this._mobileMedia.removeListener(this._mobileMediaHandler);
+    }
+    this._mobileMedia = null;
+    this._mobileMediaHandler = null;
     if (this._clickHandler) {
       this.removeEventListener('click', this._clickHandler);
       this._clickHandler = null;
@@ -227,6 +242,14 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       pound: `<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="${color}" stroke="none">£</text>`,
     }[kind] || '';
     return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto;filter:drop-shadow(0 0 5px ${color}66);">${glyph}</svg>`;
+  }
+  _isMobileLayout() {
+    try {
+      return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        && window.matchMedia('(max-width: 640px)').matches;
+    } catch (e) {
+      return false;
+    }
   }
   _powerFlowDisplay() {
     const states = this._hass?.states || {};
@@ -574,11 +597,11 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     return `/deye_energy/pf-${key}${this._artworkDark() ? '-dark' : ''}.svg?v=${PF_RESOURCE_REVISION}`;
   }
 
-  _nodeIcon(key) {
-    return `<img src="${this._nodeIconSrc(key)}" alt="" style="width:64px;height:64px;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">`;
+  _nodeIcon(key, size = 64) {
+    return `<img src="${this._nodeIconSrc(key)}" alt="" style="width:${size}px;height:${size}px;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">`;
   }
 
-  _batteryNodeIcon(soc) {
+  _batteryNodeIcon(soc, size = 64) {
     const pct = Number.isFinite(soc) ? Math.max(0, Math.min(100, soc)) : null;
     const dark = this._artworkDark();
     // Vault gauge window measured from the 256x256 pf-battery*.svg artwork.
@@ -596,37 +619,53 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       const glow = filled && i === topFilled ? `box-shadow:0 0 4px ${bg};` : '';
       segments += `<span class="pf-soc-seg" data-soc-seg="${i}" data-filled="${filled ? 1 : 0}" style="flex:1 1 0;min-height:0;border-radius:1px;background:${bg};${glow}"></span>`;
     }
-    return `<span style="position:relative;display:block;width:64px;height:64px;max-width:100%;box-sizing:border-box;">
+    return `<span style="position:relative;display:block;width:${size}px;height:${size}px;max-width:100%;box-sizing:border-box;">
         <img src="${this._nodeIconSrc('battery')}" alt="" style="width:100%;height:100%;max-width:100%;box-sizing:border-box;object-fit:contain;display:block;border-radius:8px;">
         <span style="position:absolute;left:${g.left}%;top:${g.top}%;width:${g.width}%;height:${g.height}%;box-sizing:border-box;overflow:hidden;border-radius:2px;background:#0a1420;display:flex;flex-direction:column-reverse;gap:1px;padding:0;">${segments}</span>
       </span>`;
   }
 
   _node(x, y, icon, title, value, sub, color, active, entityId, details=[], opts={}) {
+    const compact = !!opts.compact;
     const click = entityId ? `class="pf-node-click" data-entity="${this._esc(entityId)}" style="cursor:pointer"` : '';
     const border = active ? color : 'rgba(148,173,189,.28)';
-    const det = details.length ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(118,166,190,.16);display:flex;flex-direction:column;gap:2px;${opts.centerDetails ? 'align-items:center;' : ''}">${details.join('')}</div>` : '';
+    const detStyle = compact
+      ? 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(118,166,190,.16);display:flex;flex-direction:column;gap:2px;'
+      : 'margin-top:10px;padding-top:10px;border-top:1px solid rgba(118,166,190,.16);display:flex;flex-direction:column;gap:2px;';
+    const det = details.length ? `<div style="${detStyle}${opts.centerDetails ? 'align-items:center;' : ''}">${details.join('')}</div>` : '';
     const nodeW = opts.nodeW ?? 248, nodeH = opts.nodeH ?? (details.length ? 220 : 112);
     const nx = Number.isFinite(opts.nodeX) ? opts.nodeX : x - nodeW/2, ny = y - nodeH/2;
-    const iconTile = `<div style="width:64px;height:64px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:28px;background:${color}18;border:1px solid ${color}55;box-shadow:${active ? `0 0 8px ${color}33` : 'none'};position:relative;flex:0 0 64px;">
+    const tileSize = compact ? 44 : 64;
+    const tileRadius = compact ? 13 : 18;
+    const tileFont = compact ? 20 : 28;
+    const iconTile = `<div style="width:${tileSize}px;height:${tileSize}px;border-radius:${tileRadius}px;display:flex;align-items:center;justify-content:center;font-size:${tileFont}px;background:${color}18;border:1px solid ${color}55;box-shadow:${active ? `0 0 8px ${color}33` : 'none'};position:relative;flex:0 0 ${tileSize}px;">
               <span style="filter:${active ? `drop-shadow(0 0 2px ${color}) drop-shadow(0 0 5px ${color}99)` : 'none'}">${icon}</span>
             </div>`;
     const subLink = opts.subLink ? this._entityValue(opts.subLink.text, opts.subLink.entity) : '';
     const subHtml = [this._esc(sub || ''), subLink].filter(Boolean).join(' · ');
+    const titleSize = compact ? 11 : 12;
+    const valueSize = compact ? 22 : 26;
+    const subSize = compact ? 11 : 12;
     const labels = `<div style="min-width:0;">
-              <div style="font-size:12px;color:#93adbc;letter-spacing:.5px;text-transform:uppercase;">${this._esc(title)}</div>
-              <div style="font-size:26px;font-weight:800;color:#f4fbff;line-height:1.15;margin-top:2px;white-space:nowrap;">${this._entityValue(value, entityId)}</div>
-              <div style="font-size:12px;color:${this._esc(color)};font-weight:700;margin-top:2px;">${subHtml}</div>
+              <div style="font-size:${titleSize}px;color:#93adbc;letter-spacing:.5px;text-transform:uppercase;">${this._esc(title)}</div>
+              <div style="font-size:${valueSize}px;font-weight:800;color:#f4fbff;line-height:1.15;margin-top:2px;white-space:nowrap;">${this._entityValue(value, entityId)}</div>
+              <div style="font-size:${subSize}px;color:${this._esc(color)};font-weight:700;margin-top:2px;">${subHtml}</div>
             </div>`;
+    const headerGap = compact ? 9 : 12;
+    const inset = compact ? 10 : 14;
+    const topInset = compact ? 8 : 10;
+    const bottomInset = compact ? 8 : 10;
     const body = opts.centerIcon ? `
           <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);">${iconTile}</div>
-          <div style="position:absolute;left:14px;right:14px;top:10px;text-align:center;">${labels}</div>
-          <div style="position:absolute;left:14px;right:14px;bottom:10px;">${det}</div>` : `
-          <div style="display:flex;align-items:center;gap:12px;">${iconTile}${labels}</div>
+          <div style="position:absolute;left:${inset}px;right:${inset}px;top:${topInset}px;text-align:center;">${labels}</div>
+          <div style="position:absolute;left:${inset}px;right:${inset}px;bottom:${bottomInset}px;">${det}</div>` : `
+          <div style="display:flex;align-items:center;gap:${headerGap}px;">${iconTile}${labels}</div>
           ${det}`;
+    const cardPad = compact ? '10px 10px 9px' : '14px 14px 12px';
+    const cardRadius = compact ? 18 : 22;
     return `
       <foreignObject x="${nx}" y="${ny}" width="${nodeW}" height="${nodeH}" overflow="visible">
-        <div xmlns="http://www.w3.org/1999/xhtml" ${click} style="box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:${nodeW}px;min-height:${nodeH}px;${opts.centerIcon ? 'position:relative;' : ''}padding:14px 14px 12px;border-radius:22px;background:linear-gradient(180deg,rgba(11,24,40,.90),rgba(7,16,28,.82));border:1px solid ${border};box-shadow:${active ? `0 0 0 1px ${color}22,0 0 28px ${color}22,0 18px 40px rgba(0,0,0,.35)` : '0 12px 30px rgba(0,0,0,.28)'};backdrop-filter:blur(6px);font-family:Roboto,Arial,sans-serif;color:#eef7ff;">
+        <div xmlns="http://www.w3.org/1999/xhtml" ${click} style="box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:${nodeW}px;min-height:${nodeH}px;${opts.centerIcon ? 'position:relative;' : ''}padding:${cardPad};border-radius:${cardRadius}px;background:linear-gradient(180deg,rgba(11,24,40,.90),rgba(7,16,28,.82));border:1px solid ${border};box-shadow:${active ? `0 0 0 1px ${color}22,0 0 28px ${color}22,0 18px 40px rgba(0,0,0,.35)` : '0 12px 30px rgba(0,0,0,.28)'};backdrop-filter:blur(6px);font-family:Roboto,Arial,sans-serif;color:#eef7ff;">
           ${body}
         </div>
       </foreignObject>`;
@@ -697,8 +736,9 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const showRest = !!restDef;
     const displayConsumers = namedConsumers.concat(showRest ? [{...restDef, name: restDef.name || 'Rest', icon: restDef.icon || 'mdi:cloud-question', power: restPower, abs: restPower, active: restPower >= (restDef.min_w||0) && restPower > 1, entity: ''}] : []);
 
-    const W = 1200, PF_MARGIN = 44;
-    const HALO_PAD = 16, HALO_SW = 8, RING_R = 121, RING_SW = 9;
+    const mobile = this._isMobileLayout();
+    const W = mobile ? 460 : 1200, PF_MARGIN = mobile ? 10 : 44;
+    const HALO_PAD = mobile ? 8 : 16, HALO_SW = mobile ? 5 : 8, RING_R = mobile ? 102 : 121, RING_SW = mobile ? 7 : 9;
     const DETAIL_ROW_H = 20;
     const DEFAULT_DETAIL_ROWS = { pv: 1, grid: 3, home: 2, batt: 6 };
     const statMap = this._statEntityMap();
@@ -725,45 +765,93 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     }, ['batt_soc', 'batt_voltage', 'batt_current', 'batt_temperature', 'batt_charged', 'batt_discharged']);
 
     const dynamicNodeH = (key, base, rows) => Math.max(96, base + (rows.length - DEFAULT_DETAIL_ROWS[key]) * DETAIL_ROW_H);
-    const SZ = {
-      pv:   { w:174, h:dynamicNodeH('pv',132,pvDetails) },
-      grid: { w:174, h:dynamicNodeH('grid',154,gridDetails) },
-      inv:  { w:248, h:220 },
-      home: { w:174, h:dynamicNodeH('home',165,homeDetails) },
-      batt: { w:223, h:dynamicNodeH('batt',220,battDetails) },
-    };
-    const N = layout === 'left_right'
-      ? { pv:[220,230], grid:[220,590], inv:[600,400], home:[980,590], batt:[980,230] }
-      : { pv:[600,188.5], grid:[254.5,470], inv:[600,470], home:[945.5,470], batt:[600,825.5] };
-    const PF_BOUNDS = {
-      left: Math.min(N.pv[0]-SZ.pv.w/2-HALO_PAD, N.grid[0]-SZ.grid.w/2-HALO_PAD, N.inv[0]-RING_R-RING_SW/2, N.batt[0]-SZ.batt.w/2-HALO_PAD),
-      right: Math.max(N.home[0]+SZ.home.w/2+HALO_PAD, N.batt[0]+SZ.batt.w/2+HALO_PAD, N.inv[0]+RING_R+RING_SW/2, N.pv[0]+SZ.pv.w/2+HALO_PAD, N.grid[0]+SZ.grid.w/2+HALO_PAD),
-      top: Math.min(N.pv[1]-SZ.pv.h/2-HALO_PAD, N.batt[1]-SZ.batt.h/2-HALO_PAD, N.inv[1]-RING_R-RING_SW/2, N.home[1]-SZ.home.h/2-HALO_PAD, N.grid[1]-SZ.grid.h/2-HALO_PAD),
-      bottom: Math.max(N.grid[1]+SZ.grid.h/2+HALO_PAD, N.home[1]+SZ.home.h/2+HALO_PAD, N.inv[1]+RING_R+RING_SW/2, N.batt[1]+SZ.batt.h/2+HALO_PAD, N.pv[1]+SZ.pv.h/2+HALO_PAD),
-    };
-    const PF_SCALE = (W - PF_MARGIN * 2) / (PF_BOUNDS.right - PF_BOUNDS.left);
-    const PF_TX = PF_MARGIN - PF_BOUNDS.left * PF_SCALE;
-    const PF_TY = PF_MARGIN - PF_BOUNDS.top * PF_SCALE;
-    const H = Math.round(PF_MARGIN * 2 + (PF_BOUNDS.bottom - PF_BOUNDS.top) * PF_SCALE);
+    const mobileNodeH = (key, base, rows) => Math.max(96, base + (rows.length - DEFAULT_DETAIL_ROWS[key]) * DETAIL_ROW_H);
+    const SZ = mobile
+      ? {
+          pv:   { w:194, h:mobileNodeH('pv',116,pvDetails) },
+          grid: { w:194, h:mobileNodeH('grid',156,gridDetails) },
+          inv:  { w:220, h:188 },
+          home: { w:194, h:mobileNodeH('home',136,homeDetails) },
+          batt: { w:194, h:mobileNodeH('batt',216,battDetails) },
+        }
+      : {
+          pv:   { w:174, h:dynamicNodeH('pv',132,pvDetails) },
+          grid: { w:174, h:dynamicNodeH('grid',154,gridDetails) },
+          inv:  { w:248, h:220 },
+          home: { w:174, h:dynamicNodeH('home',165,homeDetails) },
+          batt: { w:223, h:dynamicNodeH('batt',220,battDetails) },
+        };
+    const coord = (v) => Number(Number(v).toFixed(2));
+    const haloHalfOuter = (key) => SZ[key].w / 2 + HALO_PAD + HALO_SW / 2;
+    const haloHalfOuterH = (key) => SZ[key].h / 2 + HALO_PAD + HALO_SW / 2;
+    const ringR = RING_R + RING_SW / 2;
+    let N, PF_BOUNDS, PF_SCALE, PF_TX, PF_TY, H;
+    if (mobile) {
+      const rowGap = 14;
+      const leftX = PF_MARGIN + haloHalfOuter('pv');
+      const rightX = W - PF_MARGIN - haloHalfOuter('grid');
+      const topHalf = Math.max(haloHalfOuterH('pv'), haloHalfOuterH('grid'));
+      const topY = PF_MARGIN + topHalf;
+      const invY = topY + topHalf + rowGap + ringR;
+      const bottomHalf = Math.max(haloHalfOuterH('batt'), haloHalfOuterH('home'));
+      const bottomY = invY + ringR + rowGap + bottomHalf;
+      N = { pv:[leftX, topY], grid:[rightX, topY], inv:[W/2, invY], home:[rightX, bottomY], batt:[leftX, bottomY] };
+      PF_BOUNDS = null;
+      PF_SCALE = 1;
+      PF_TX = 0;
+      PF_TY = 0;
+      H = Math.ceil(Math.max(bottomY + haloHalfOuterH('batt'), bottomY + haloHalfOuterH('home'), invY + ringR) + PF_MARGIN);
+    } else {
+      N = layout === 'left_right'
+        ? { pv:[220,230], grid:[220,590], inv:[600,400], home:[980,590], batt:[980,230] }
+        : { pv:[600,188.5], grid:[254.5,470], inv:[600,470], home:[945.5,470], batt:[600,825.5] };
+      PF_BOUNDS = {
+        left: Math.min(N.pv[0]-SZ.pv.w/2-HALO_PAD, N.grid[0]-SZ.grid.w/2-HALO_PAD, N.inv[0]-RING_R-RING_SW/2, N.batt[0]-SZ.batt.w/2-HALO_PAD),
+        right: Math.max(N.home[0]+SZ.home.w/2+HALO_PAD, N.batt[0]+SZ.batt.w/2+HALO_PAD, N.inv[0]+RING_R+RING_SW/2, N.pv[0]+SZ.pv.w/2+HALO_PAD, N.grid[0]+SZ.grid.w/2+HALO_PAD),
+        top: Math.min(N.pv[1]-SZ.pv.h/2-HALO_PAD, N.batt[1]-SZ.batt.h/2-HALO_PAD, N.inv[1]-RING_R-RING_SW/2, N.home[1]-SZ.home.h/2-HALO_PAD, N.grid[1]-SZ.grid.h/2-HALO_PAD),
+        bottom: Math.max(N.grid[1]+SZ.grid.h/2+HALO_PAD, N.home[1]+SZ.home.h/2+HALO_PAD, N.inv[1]+RING_R+RING_SW/2, N.batt[1]+SZ.batt.h/2+HALO_PAD, N.pv[1]+SZ.pv.h/2+HALO_PAD),
+      };
+      PF_SCALE = (W - PF_MARGIN * 2) / (PF_BOUNDS.right - PF_BOUNDS.left);
+      PF_TX = PF_MARGIN - PF_BOUNDS.left * PF_SCALE;
+      PF_TY = PF_MARGIN - PF_BOUNDS.top * PF_SCALE;
+      H = Math.round(PF_MARGIN * 2 + (PF_BOUNDS.bottom - PF_BOUNDS.top) * PF_SCALE);
+    }
     const pos = N;
     // Links meet the outer edge of each halo. Entity surrounds share Battery's width.
     const SURROUND_W = SZ.batt.w + HALO_PAD * 2;
     // Entity cards start at Battery's inset from the left edge of the surround.
     const entityNodeX = (key) => N[key][0] - SURROUND_W / 2 + HALO_PAD;
-    const ringR = RING_R + RING_SW / 2;
     const boxEdge = (key) => {
       const c = N[key], hw = SURROUND_W/2 + HALO_SW/2, hh = SZ[key].h/2 + HALO_PAD + HALO_SW/2;
       return { b: c[1] + hh, t: c[1] - hh, l: c[0] - hw, r: c[0] + hw };
     };
-    const edge = {
-      pv:   boxEdge('pv'),
-      grid: boxEdge('grid'),
-      inv:  { b: N.inv[1] + ringR, t: N.inv[1] - ringR, l: N.inv[0] - ringR, r: N.inv[0] + ringR },
-      home: boxEdge('home'),
-      batt: boxEdge('batt'),
+    const mobileBoxEdge = (key) => {
+      const c = N[key], hw = haloHalfOuter(key), hh = haloHalfOuterH(key);
+      return { b: c[1] + hh, t: c[1] - hh, l: c[0] - hw, r: c[0] + hw };
     };
+    const edge = mobile
+      ? {
+          pv: mobileBoxEdge('pv'),
+          grid: mobileBoxEdge('grid'),
+          inv: { b: N.inv[1] + ringR, t: N.inv[1] - ringR, l: N.inv[0] - ringR, r: N.inv[0] + ringR },
+          home: mobileBoxEdge('home'),
+          batt: mobileBoxEdge('batt'),
+        }
+      : {
+          pv:   boxEdge('pv'),
+          grid: boxEdge('grid'),
+          inv:  { b: N.inv[1] + ringR, t: N.inv[1] - ringR, l: N.inv[0] - ringR, r: N.inv[0] + ringR },
+          home: boxEdge('home'),
+          batt: boxEdge('batt'),
+        };
     const haloRect = (key, color) => {
-      const c = N[key], hw = SURROUND_W/2, hh = SZ[key].h/2 + HALO_PAD;
+      const c = N[key];
+      if (mobile) {
+        const hw = SZ[key].w / 2 + HALO_PAD;
+        const hh = SZ[key].h / 2 + HALO_PAD;
+        return `<rect x="${coord(c[0]-hw)}" y="${coord(c[1]-hh)}" width="${coord(hw*2)}" height="${coord(hh*2)}" rx="24" fill="none" stroke="${color}" stroke-width="${HALO_SW}"/>`;
+      }
+      const hw = SURROUND_W/2, hh = SZ[key].h/2 + HALO_PAD;
       return `<rect x="${c[0]-hw}" y="${c[1]-hh}" width="${SURROUND_W}" height="${hh*2}" rx="36" fill="none" stroke="${color}" stroke-width="${HALO_SW}"/>`;
     };
     const straight = (x1, y1, x2, y2) => `M ${x1} ${y1} L ${x2} ${y2}`;
@@ -802,24 +890,60 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const [invLB_x, invLB_y] = invAttach(-1, 1);
     const [invRT_x, invRT_y] = invAttach(1, -1);
     const [invRB_x, invRB_y] = invAttach(1, 1);
-    const pvToInv = layout === 'left_right'
-      ? curve(edge.pv.r, N.pv[1], invLT_x, invLT_y)
-      : straight(N.pv[0], edge.pv.b, N.inv[0], edge.inv.t);
-    const gridToInv = layout === 'left_right'
-      ? curve(edge.grid.r, N.grid[1], invLB_x, invLB_y)
-      : straight(edge.grid.r, N.grid[1], edge.inv.l, N.inv[1]);
-    const invToGrid = layout === 'left_right'
-      ? curve(invLB_x, invLB_y, edge.grid.r, N.grid[1])
-      : straight(edge.inv.l, N.inv[1], edge.grid.r, N.grid[1]);
-    const invToHome = layout === 'left_right'
-      ? curve(invRB_x, invRB_y, edge.home.l, N.home[1])
-      : straight(edge.inv.r, N.inv[1], edge.home.l, N.home[1]);
-    const battToInv = layout === 'left_right'
-      ? curve(edge.batt.l, N.batt[1], invRT_x, invRT_y)
-      : straight(N.batt[0], edge.batt.t, N.inv[0], edge.inv.b);
-    const invToBatt = layout === 'left_right'
-      ? curve(invRT_x, invRT_y, edge.batt.l, N.batt[1])
-      : straight(N.inv[0], edge.inv.b, N.batt[0], edge.batt.t);
+    let pvToInv, gridToInv, invToGrid, invToHome, battToInv, invToBatt;
+    if (mobile) {
+      const rectEdgeToward = (key, target) => {
+        const c = N[key];
+        const hw = haloHalfOuter(key);
+        const hh = haloHalfOuterH(key);
+        const dx = target[0] - c[0], dy = target[1] - c[1];
+        const tx = dx ? hw / Math.abs(dx) : Infinity;
+        const ty = dy ? hh / Math.abs(dy) : Infinity;
+        const t = Math.min(tx, ty);
+        return [coord(c[0] + dx * t), coord(c[1] + dy * t)];
+      };
+      const ringEdgeToward = (source) => {
+        const c = N.inv;
+        const dx = source[0] - c[0], dy = source[1] - c[1];
+        const len = Math.hypot(dx, dy) || 1;
+        return [coord(c[0] + dx / len * ringR), coord(c[1] + dy / len * ringR)];
+      };
+      const entityToInv = (key) => {
+        const a = rectEdgeToward(key, N.inv);
+        const b = ringEdgeToward(N[key]);
+        return straight(a[0], a[1], b[0], b[1]);
+      };
+      const invToEntity = (key) => {
+        const a = ringEdgeToward(N[key]);
+        const b = rectEdgeToward(key, N.inv);
+        return straight(a[0], a[1], b[0], b[1]);
+      };
+      pvToInv = entityToInv('pv');
+      gridToInv = entityToInv('grid');
+      invToGrid = invToEntity('grid');
+      invToHome = invToEntity('home');
+      battToInv = entityToInv('batt');
+      invToBatt = invToEntity('batt');
+    } else {
+      pvToInv = layout === 'left_right'
+        ? curve(edge.pv.r, N.pv[1], invLT_x, invLT_y)
+        : straight(N.pv[0], edge.pv.b, N.inv[0], edge.inv.t);
+      gridToInv = layout === 'left_right'
+        ? curve(edge.grid.r, N.grid[1], invLB_x, invLB_y)
+        : straight(edge.grid.r, N.grid[1], edge.inv.l, N.inv[1]);
+      invToGrid = layout === 'left_right'
+        ? curve(invLB_x, invLB_y, edge.grid.r, N.grid[1])
+        : straight(edge.inv.l, N.inv[1], edge.grid.r, N.grid[1]);
+      invToHome = layout === 'left_right'
+        ? curve(invRB_x, invRB_y, edge.home.l, N.home[1])
+        : straight(edge.inv.r, N.inv[1], edge.home.l, N.home[1]);
+      battToInv = layout === 'left_right'
+        ? curve(edge.batt.l, N.batt[1], invRT_x, invRT_y)
+        : straight(N.batt[0], edge.batt.t, N.inv[0], edge.inv.b);
+      invToBatt = layout === 'left_right'
+        ? curve(invRT_x, invRT_y, edge.batt.l, N.batt[1])
+        : straight(N.inv[0], edge.inv.b, N.batt[0], edge.batt.t);
+    }
 
     const flows = [];
     flows.push(this._flow('pf-pv-inv', pvToInv, '#f6c945', isPower ? pvVal : (pvVal>0.01?1000:0), 1));
@@ -876,14 +1000,19 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
         </div>
       </div>`).join('');
 
-    const pvNode = this._node(pos.pv[0],pos.pv[1],this._nodeIcon('solar-pv'),'PV',fmtVal(pvVal,pvE), isPower?(pvVal>10?'Generating':'Idle'):this._periodLabel(period),'#f6c945',(isPower?pvVal>10:pvVal>0.01),e.pv,pvDetails, { nodeW: SZ.pv.w, nodeH: SZ.pv.h, nodeX: entityNodeX('pv') });
-    const gridNode = this._node(pos.grid[0],pos.grid[1],this._nodeIcon('grid'),'Grid', isPower?this._fmtW(gridP):(gridImportE!=null||gridExportE!=null?`${this._fmtKwh(gridImportE)} in`:'—'), gridLabel,'#5bc0ff',(gridImport>0||gridExport>0),e.grid,gridDetails, { nodeW: SZ.grid.w, nodeH: SZ.grid.h, nodeX: entityNodeX('grid') });
-    const invNode = this._node(pos.inv[0],pos.inv[1],this._nodeIcon('inverter'),'Inverter',fmtVal(invVal,invVal), invP!=null||!isPower?'Active':'Unavailable','#bc63ff',(isPower?invP!=null&&Math.abs(invP)>10:invVal!=null&&invVal>0.01),e.inverter,this._nodeDetailRows('inverter', {
+    const iconSize = mobile ? 44 : 64;
+    const compactOpt = mobile ? { compact: true } : {};
+    const cardLeft = (key) => mobile ? N[key][0] - SZ[key].w / 2 : entityNodeX(key);
+    const pvNode = this._node(pos.pv[0],pos.pv[1],this._nodeIcon('solar-pv', iconSize),'PV',fmtVal(pvVal,pvE), isPower?(pvVal>10?'Generating':'Idle'):this._periodLabel(period),'#f6c945',(isPower?pvVal>10:pvVal>0.01),e.pv,pvDetails, { ...compactOpt, nodeW: SZ.pv.w, nodeH: SZ.pv.h, nodeX: cardLeft('pv') });
+    const gridNode = this._node(pos.grid[0],pos.grid[1],this._nodeIcon('grid', iconSize),'Grid', isPower?this._fmtW(gridP):(gridImportE!=null||gridExportE!=null?`${this._fmtKwh(gridImportE)} in`:'—'), gridLabel,'#5bc0ff',(gridImport>0||gridExport>0),e.grid,gridDetails, { ...compactOpt, nodeW: SZ.grid.w, nodeH: SZ.grid.h, nodeX: cardLeft('grid') });
+    const invNode = this._node(pos.inv[0],pos.inv[1],this._nodeIcon('inverter', iconSize),'Inverter',fmtVal(invVal,invVal), invP!=null||!isPower?'Active':'Unavailable','#bc63ff',(isPower?invP!=null&&Math.abs(invP)>10:invVal!=null&&invVal>0.01),e.inverter,this._nodeDetailRows('inverter', {
       inv_temperature: () => this._detailLine('Temperature', this._fmtNum(invT,1,' °C'),'#bc63ff',e.inverter_temperature),
       inv_status: () => this._detailLine('Status', invP!=null||!isPower?'Online':'—'),
-    }, ['inv_temperature', 'inv_status']), { centerIcon: true, centerDetails: true });
-    const homeNode = this._node(pos.home[0],pos.home[1],this._nodeIcon('home'),'Home',fmtVal(loadVal,loadE), isPower?(loadVal>10?'Consuming':'Idle'):this._periodLabel(period),'#ff8a4c',(isPower?loadVal>10:loadVal>0.01),e.load,homeDetails, { nodeW: SZ.home.w, nodeH: SZ.home.h, nodeX: entityNodeX('home') });
-    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), '','#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: entityNodeX('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
+    }, ['inv_temperature', 'inv_status']), mobile
+      ? { centerIcon: true, centerDetails: true, compact: true, nodeW: SZ.inv.w, nodeH: SZ.inv.h, nodeX: N.inv[0] - SZ.inv.w / 2 }
+      : { centerIcon: true, centerDetails: true });
+    const homeNode = this._node(pos.home[0],pos.home[1],this._nodeIcon('home', iconSize),'Home',fmtVal(loadVal,loadE), isPower?(loadVal>10?'Consuming':'Idle'):this._periodLabel(period),'#ff8a4c',(isPower?loadVal>10:loadVal>0.01),e.load,homeDetails, { ...compactOpt, nodeW: SZ.home.w, nodeH: SZ.home.h, nodeX: cardLeft('home') });
+    const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc, iconSize),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), '','#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { ...compactOpt, nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: cardLeft('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
 
     const consumerHtml = displayConsumers.length ? `
       <div style="margin-top:14px;padding:14px;border-radius:18px;border:1px solid rgba(118,166,190,.18);background:rgba(255,255,255,.02);">
@@ -912,8 +1041,17 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
         </div>
       </div>` : '';
 
+    const cardMinHeight = mobile ? '0' : '1100px';
+    const bodyPad = mobile ? 12 : 18;
+    const titleSize = mobile ? 24 : 30;
+    const diagramGap = mobile ? 10 : 14;
+    const mobileFlowCss = mobile
+      ? `
+            .pf-flow-active{stroke-width:2.4!important}
+            .pf-flow-line-bg{stroke-width:3!important;opacity:.38}`
+      : '';
     this.innerHTML = `
-      <ha-card style="width:100%;max-width:none;box-sizing:border-box;height:100%;min-height:1100px;display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at 20% 0%,rgba(39,120,190,.25),transparent 35%),radial-gradient(ellipse at 80% 100%,rgba(126,226,45,.10),transparent 30%),linear-gradient(180deg,#020913,#06131c 55%,#040b11);border:1px solid rgba(101,142,164,.34);box-shadow:0 24px 60px rgba(0,0,0,.45);color:#eef7ff;">
+      <ha-card style="width:100%;max-width:none;box-sizing:border-box;height:100%;min-height:${cardMinHeight};display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at 20% 0%,rgba(39,120,190,.25),transparent 35%),radial-gradient(ellipse at 80% 100%,rgba(126,226,45,.10),transparent 30%),linear-gradient(180deg,#020913,#06131c 55%,#040b11);border:1px solid rgba(101,142,164,.34);box-shadow:0 24px 60px rgba(0,0,0,.45);color:#eef7ff;">
         <style>
           @keyframes pfPulse{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:.05;transform:scale(1.08)}}
           .pf-flow-line{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;filter:url(#pf-line-glow)}
@@ -925,18 +1063,18 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
           @media (max-width:640px){
             .pf-periods{position:static!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;margin:12px 12px 6px!important;padding:4px!important;justify-content:flex-start!important}
             .pf-diagram{aspect-ratio:auto!important}
-            .pf-diagram svg{height:auto!important;aspect-ratio:${W} / ${H}}}
+            .pf-diagram svg{height:auto!important;aspect-ratio:${W} / ${H}}${mobileFlowCss}}
         </style>
-        <div style="display:flex;flex-direction:column;height:100%;padding:18px;box-sizing:border-box;">
+        <div style="display:flex;flex-direction:column;height:100%;padding:${bodyPad}px;box-sizing:border-box;">
           <div style="display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap;">
             <div>
-              <div style="font-size:30px;font-weight:800;letter-spacing:.2px;">${this._esc(this._config.title || 'Deye Energy Power Flow')}</div>
+              <div style="font-size:${titleSize}px;font-weight:800;letter-spacing:.2px;">${this._esc(this._config.title || 'Deye Energy Power Flow')}</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <div style="font-size:12px;color:#9eb8c8;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(118,166,190,.18);">${this._statsLoading ? 'Loading…' : new Date().toLocaleString()}</div>
             </div>
           </div>
-          <div class="pf-diagram" style="width:100%;aspect-ratio:${W} / ${H};margin-top:14px;border-radius:20px;overflow:hidden;border:1px solid rgba(118,166,190,.18);background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));position:relative;">
+          <div class="pf-diagram" style="width:100%;aspect-ratio:${W} / ${H};margin-top:${diagramGap}px;border-radius:20px;overflow:hidden;border:1px solid rgba(118,166,190,.18);background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));position:relative;">
             <div class="pf-periods" style="position:absolute;top:12px;${layout === 'left_right' ? 'left:50%;transform:translateX(-50%);justify-content:center;' : 'right:12px;justify-content:flex-end;'}z-index:2;display:flex;gap:2px;padding:4px;background:rgba(255,255,255,.04);border:1px solid rgba(118,166,190,.18);border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);">${periodBtns}</div>
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" style="width:100%;height:100%;display:block;">
               <defs>

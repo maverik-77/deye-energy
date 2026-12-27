@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.18 — installation and upgrade
+## Deye Energy 0.8.3.19 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.18.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.19.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.18`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.19`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,21 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.18`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.19`.
+
+**0.8.3.19 behavior update — recorded forecast temperatures, portrait mobile
+Power Flow, stacked mobile schedule cards.** The Forecast chart now uses
+recorded hourly probe temperatures for yesterday and today's elapsed/current
+hours (current hour from the probe's live state) in cyan before continuing
+with the forecast temperature line; hover labels actual vs forecast, the legend
+adds **Actual**, and Today shows separate Actual/Forecast temperature ranges.
+Power Flow renders a dedicated portrait diagram below 640 px (PV/Grid top,
+Inverter centre, Battery/Home bottom) with compact nodes and the same animated
+flows, arrows and glow effects. Manual Schedule and Deye Time Of Use tables
+stack as labelled two-column touch cards below 620 px, and Manual Schedule
+editing adds Up/Down reorder buttons on mobile. Restart Home Assistant and
+hard-refresh the browser after upgrading because both backend and frontend
+changed.
 
 **0.8.3.18 behavior update — diagnostics simplification, mobile forecast
 transpose, larger schedule tables.** On narrow screens the 7-day forecast

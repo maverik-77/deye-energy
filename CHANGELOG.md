@@ -4,6 +4,56 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.19] - 2026-12-27
+
+### Added
+- **Recorded hourly temperatures on the Forecast chart.**
+  The backend collects yesterday's recorded hourly probe means and today's
+  completed hourly means from Recorder statistics, publishes
+  `yesterday.hourly_temps_c` and `today_detail.hourly_actual_temp`, and uses
+  the probe's live state for today's in-progress hour. The local hour is part
+  of the forecast cache signature so hourly buckets and `today_detail` refresh
+  at each hour boundary. The card draws recorded portions in cyan `#8fd0ff`
+  and forecast portions in the usual temperature colour, splitting the line
+  on missing hours; hover readouts label points `actual` or `forecast`, the
+  hover dot follows the actual colour, the legend adds **Actual**, and the
+  Today summary reports Actual and Forecast ranges separately. These values
+  are presentation-only and never replace forecast `daily[].hourly_temps_c`
+  or model inputs.
+- **Dedicated portrait mobile Power Flow diagram.** At widths of 640 px or
+  less the card uses a 460-wide viewBox with PV/Grid on top, Inverter centred
+  and Battery/Home below. Node cards use compact padding, 44 px icons and
+  22 px values; the forced 1100 px minimum height is removed; period pills sit
+  above the SVG; and straight links connect each node halo to the Inverter
+  ring through the same flow renderer, arrows, glow balls and filters. Mobile
+  line strokes are slightly thicker and the line-glow filter covers the
+  portrait viewBox. A `matchMedia` breakpoint listener re-renders on layout
+  changes and is removed on disconnect. Desktop `cross` and `left_right`
+  layouts above 640 px are unchanged.
+- **Stacked mobile schedule tables.** At widths of 620 px or less the Manual
+  Schedule and Deye Time Of Use tables render each row as a two-column
+  labelled card instead of scrolling horizontally. Headers are visually
+  hidden, TOU cells carry `data-label` captions, controls carry accessible
+  labels, read-only Action cells are hidden, and inputs/selects use full-width
+  44 px touch targets with 16 px text. Fixed boundary values and current-row
+  glow styling remain.
+- **Touch reordering for Manual Schedule.** In mobile edit mode the desktop
+  drag handle is hidden and replaced by accessible Up/Down buttons that call
+  the existing duration-preserving reorder logic, keeping contiguous
+  `From`/`To` boundaries from `00:00`. Desktop drag-and-drop is unchanged.
+
+### Changed
+- **Tests and docs:** suite now holds 655 Python tests (33 subtests) and 38
+  JavaScript test files, with coverage for the recorded forecast temperature
+  curve and payload, live current-hour probe state and hourly cache refresh,
+  mobile Power Flow geometry/layout/breakpoint lifecycle, mobile schedule
+  cards and labels, manual Up/Down reordering, and unchanged desktop rules.
+  Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.19**.
+  Backend and frontend changes — restart Home Assistant and hard-refresh the
+  browser after upgrading.
+
 ## [0.8.3.18] - 2026-12-26
 
 ### Removed

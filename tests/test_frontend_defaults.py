@@ -506,6 +506,22 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn(".price-scroll{height:auto;flex:0 0 auto;min-height:0;overflow:visible", source)
         self.assertIn(".price-scroll{height:260px;overflow:auto", source)
 
+    def test_mobile_schedule_tables_stack_as_touch_cards(self):
+        source = self.sources[0]
+        for marker in (
+            ".schedule-table.manual-schedule-table,.schedule-table.mapping-table{display:block;width:100%;min-width:0;table-layout:auto}",
+            "content:attr(data-label)",
+            "grid-template-columns:repeat(2,minmax(0,1fr))",
+            "min-height:44px",
+            "font-size:16px",
+            ".manual-action-cell .mobile-reorder{display:none}",
+            ".manual-action-cell .drag-handle{display:none}",
+            ".manual-action-cell .mobile-reorder{display:inline-flex;width:44px;min-height:44px;padding:0}",
+            '.schedule-table.manual-schedule-table tr:not(.editing) td[data-label="Action"]{display:none}',
+            'td[data-label="Slot"]',
+        ):
+            self.assertIn(marker, source)
+
     def test_ai_dialog_css_is_removed(self):
         source = self.sources[0]
         for marker in (

@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.18-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.19-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.18:** Diagnostics simplification release. The mobile 7-day forecast heatmap is transposed (hours as rows, days as columns) with touch-safe sizing and scrolling; the Manual schedule and Deye Time Of Use tables use larger type matching the other cards; and the Power Flow artwork URLs carry a `?v=` cache-buster so updated artwork is picked up instead of a cached copy. Several display-only sections are removed: the Control and read-back buttons, the all-zero Distribution cost profile table, Physical Deye TOU ranges / Required entities / the Complete schedule data row / Operations assigned to entities in System and diagnostics, and the Price sources summary plus Technical price diagnostics in Tariff and distribution. The underlying backend data (physical TOU snapshot, canonical prices, provider capabilities) and the `resume_manager` / `restore_defaults` services are kept. CI actions are upgraded to their Node 24 majors. The resource revision moves to `v=0.8.3.18`; restart Home Assistant and hard-refresh the browser after upgrading. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.19:** Feature release. The Forecast chart now draws recorded hourly probe temperatures for yesterday and today's elapsed and in-progress hours as a cyan curve ahead of the forecast temperatures, with matching hover labels, cyan actual points and an **Actual** legend entry. The Power Flow card adds a dedicated portrait mobile diagram below 640 px (PV/Grid on top, Inverter centred, Battery/Home below, compact node cards and the same flows, arrows and glow effects), and the Manual Schedule and Deye Time Of Use tables stack into touch-friendly labelled cards below 620 px; Manual Schedule editing shows Up/Down reorder buttons on mobile. Desktop layouts are unchanged. The resource revision moves to `v=0.8.3.19`; restart Home Assistant and hard-refresh the browser after upgrading because backend and frontend changed. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -71,10 +71,16 @@ adaptation to work correctly.
   legend, pulses today's bars, and shows a hover/tap tooltip with every item's
   value plus actual/forecast temperature markers, alongside the stacked daily
   bars, mean-temperature overlay, today/tomorrow/7-day pills and per-item totals
-  with fit quality. The Yesterday pill also reports what was forecast for that
-  day and whether the actual came in higher, lower or in line with it; clicking
-  it opens a per-item forecast-versus-actual table that names the items that
-  missed the forecast and compares the measured vs forecast mean temperature.
+  with fit quality. The temperature curve uses recorded hourly probe readings
+  for yesterday and today's elapsed hours (with the probe's live state for
+  the in-progress hour) in cyan before continuing with the hourly forecast;
+  missing hours split the line, hover readouts label points as actual or
+  forecast, the inline legend adds **Actual**, and the Today summary
+  separates Actual and Forecast temperature ranges. The Yesterday pill
+  also reports what was forecast for that day and whether the actual came
+  in higher, lower or in line with it; clicking it opens a per-item
+  forecast-versus-actual table that names the items that missed the
+  forecast and compares the measured vs forecast mean temperature.
 - **Transaction-safe control writes:** TOU and manual-schedule writes are
   diff-only, confirmed and rolled back on failure; inverter-configuration writes
   are confirmed but sequential and stop at the first failure (no rollback).
@@ -147,8 +153,15 @@ adaptation to work correctly.
   layout" (`cross` or `left_right`). Left-right links use curved paths that
   leave and meet each entity at 75° instead of the earlier shallow 30–40°
   approach; start/end points, arrowheads and glow-ball logic are unchanged, and
-  ball spacing follows the updated path length. Artwork can be set in the same
-  Power Flow settings with `artwork_mode` (`theme` default, or `sun`). In `sun`
+  ball spacing follows the updated path length. At widths of 640 px or less the
+  card switches to a dedicated portrait mobile diagram (PV/Grid on top,
+  Inverter centred, Battery/Home below) in a 460-wide viewBox with compact
+  node cards, tight frame padding and thicker mobile link strokes, instead of
+  shrinking the 1200-wide desktop layout; the flow paths, arrowheads, moving
+  glow balls and glow filters are preserved, and desktop layouts are unchanged.
+  The card listens for the 640 px breakpoint and re-renders when crossing it.
+  Artwork can be set in the same Power Flow settings with `artwork_mode`
+  (`theme` default, or `sun`). In `sun`
   mode the card uses the light node images while `sun.sun` is above the horizon
   and the dark images while it is below it, falling back to the theme if
   `sun.sun` is unavailable. The battery vault gauge follows the same light/dark
@@ -272,7 +285,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.18
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.19
       type: module
 ```
 
@@ -307,7 +320,11 @@ fixed-width columns and 28 px controls so fields stay aligned and do not overlap
 While editing, each row also shows a drag handle and a delete control. Dragging a
 row to a new position keeps that row's own duration and recomputes the contiguous
 `From`/`To` boundaries from `00:00`, so the day stays valid without gaps or
-overlaps. **Save** validates and saves the schedule and leaves edit mode.
+overlaps. At widths of 620 px or less the Manual Schedule and Deye Time Of Use
+tables switch from horizontally scrolling tables to stacked labelled cards with
+full-width touch-sized controls; Manual Schedule editing shows Up/Down buttons
+in place of the desktop drag handle, so reordering and every edit control remain
+usable on a phone. **Save** validates and saves the schedule and leaves edit mode.
 Enable/Disable saves internally without clearing edit mode; new rows added during
 an edit session stay editable, and removing a row asks for confirmation.
 The row covering the current time has a slow amber/orange text/icon glow so the

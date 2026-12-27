@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.18
+// Resource revision: v=0.8.3.19
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -1396,7 +1396,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.18")} \u00b7 card 0.8.3.18 (resource revision v=0.8.3.18)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.19")} \u00b7 card 0.8.3.19 (resource revision v=0.8.3.19)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -2548,12 +2548,17 @@ export class DeyeEnergyCard extends HTMLElement {
     const timeCell = (name, fixed, value) => {
       if (fixed) return "<span>00:00</span>";
       if (!editing) return `<span>${value}</span>`;
-      return `<input type="time" step="60" data-manual-field="${name}" data-manual-index="${index}" value="${value}">`;
+      const fieldLabel = name === "from" ? "From" : "To";
+      return `<input type="time" step="60" data-manual-field="${name}" data-manual-index="${index}" value="${value}" aria-label="Row ${index + 1} ${fieldLabel}">`;
     };
-    const numberControl = (name, minimum, maximum, step = "1") => `<input type="number" min="${minimum}" max="${maximum}" step="${step}" data-manual-field="${name}" data-manual-index="${index}" value="${this.escapeHtml(row[name] === null || row[name] === undefined ? "" : String(row[name]))}">`;
+    const numberControl = (name, minimum, maximum, step = "1") => {
+      const fieldLabel = name === "sell_power" ? "Sell power" : "Stop selling at SOC";
+      return `<input type="number" min="${minimum}" max="${maximum}" step="${step}" data-manual-field="${name}" data-manual-index="${index}" value="${this.escapeHtml(row[name] === null || row[name] === undefined ? "" : String(row[name]))}" aria-label="Row ${index + 1} ${fieldLabel}">`;
+    };
     const selectControl = (name, options) => {
       const current = String(row[name] ?? "");
-      return `<select data-manual-field="${name}" data-manual-index="${index}">${options.map(([value, label]) => `<option value="${this.escapeHtml(value)}" ${String(value) === current ? "selected" : ""}>${this.escapeHtml(label)}</option>`).join("")}</select>`;
+      const fieldLabel = name === "mode" ? "Mode" : name === "charge_enabled" ? "Grid charging" : "Battery charge";
+      return `<select data-manual-field="${name}" data-manual-index="${index}" aria-label="Row ${index + 1} ${fieldLabel}">${options.map(([value, label]) => `<option value="${this.escapeHtml(value)}" ${String(value) === current ? "selected" : ""}>${this.escapeHtml(label)}</option>`).join("")}</select>`;
     };
     const sellPower = this.escapeHtml(String(row.sell_power ?? 0));
     const soc = this.escapeHtml(String(row.minimum_sell_soc ?? 0));
@@ -2567,10 +2572,12 @@ export class DeyeEnergyCard extends HTMLElement {
       <td data-label="Grid charging" class="metric grid">${editing ? selectControl("charge_enabled", [["false", "No"], ["true", "Yes"]]) : `<span class="pill ${row.charge_enabled ? "on" : "off"}">${row.charge_enabled ? "yes" : "no"}</span>`}</td>
       <td data-label="Battery charge" class="metric battery-charge">${editing ? selectControl("battery_charge_enabled", [["false", "No"], ["true", "Yes"]]) : `<span class="pill ${row.battery_charge_enabled ? "on" : "off"}">${row.battery_charge_enabled ? "yes" : "no"}</span>`}</td>
       <td data-label="Stop selling at SOC" class="metric soc">${!isSelling ? "-" : editing ? numberControl("minimum_sell_soc", 0, 100) : `◇ ${soc}%`}</td>
-      <td data-label="Active">${editing ? `<input type="checkbox" data-manual-field="enabled" data-manual-index="${index}" ${row.enabled ? "checked" : ""}>` : `<span class="pill ${row.enabled ? "on" : "off"}">${row.enabled ? "ON" : "OFF"}</span>`}</td>
+      <td data-label="Active">${editing ? `<input type="checkbox" data-manual-field="enabled" data-manual-index="${index}" aria-label="Row ${index + 1} Active" ${row.enabled ? "checked" : ""}>` : `<span class="pill ${row.enabled ? "on" : "off"}">${row.enabled ? "ON" : "OFF"}</span>`}</td>
       <td data-label="Action"><div class="manual-action-cell">
         ${editing ? `<span class="drag-handle" data-manual-drag="${index}" draggable="true" title="Drag to reorder" aria-label="Drag row ${index + 1} to reorder">${this.iconSvg("drag")}</span>` : ""}
-        ${editing ? `<button type="button" class="icon-only remove" data-manual-remove="${index}" title="Remove row" ${rows.length <= 1 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("remove")}</button>` : ""}
+        ${editing ? `<button type="button" class="icon-only mobile-reorder" data-manual-move="up" data-manual-index="${index}" title="Move row up" aria-label="Move row ${index + 1} up" ${index === 0 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("up")}</button>` : ""}
+        ${editing ? `<button type="button" class="icon-only mobile-reorder" data-manual-move="down" data-manual-index="${index}" title="Move row down" aria-label="Move row ${index + 1} down" ${index >= rows.length - 1 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("down")}</button>` : ""}
+        ${editing ? `<button type="button" class="icon-only remove" data-manual-remove="${index}" title="Remove row" aria-label="Remove row ${index + 1}" ${rows.length <= 1 || this._manualScheduleSaving ? "disabled" : ""}>${this.iconSvg("remove")}</button>` : ""}
       </div></td>
     </tr>`;
   }
@@ -2666,22 +2673,24 @@ export class DeyeEnergyCard extends HTMLElement {
       const options = optionsFor(slot, field, fallback);
       const current = value === null || value === undefined ? "" : String(value);
       const selectedValue = options.includes(current) ? current : (options[0] ?? "");
-      return `<select data-mapping-field="${field}" data-mapping-slot="${slot}">${options.map((option) => `<option value="${this.escapeHtml(option)}" ${option === selectedValue ? "selected" : ""}>${this.escapeHtml(labelFor(option))}</option>`).join("")}</select>`;
+      const fieldLabel = field === "mode" ? "Mode" : field === "charge" ? "Charge" : "Sell";
+      return `<select data-mapping-field="${field}" data-mapping-slot="${slot}" aria-label="Slot ${slot} ${fieldLabel}">${options.map((option) => `<option value="${this.escapeHtml(option)}" ${option === selectedValue ? "selected" : ""}>${this.escapeHtml(labelFor(option))}</option>`).join("")}</select>`;
     };
     const rowHtml = rows.map((row) => {
       const timeCell = (field) => {
         if (editing && !boundaryField(row, field) && this.mappingFieldWritable(row.slot, field)) {
-          return `<input type="time" step="60" data-mapping-field="${field}" data-mapping-slot="${row.slot}" value="${this.escapeHtml(this.normalizeMappingClock(row[field]))}">`;
+          const fieldLabel = field === "start" ? "From" : "To";
+          return `<input type="time" step="60" data-mapping-field="${field}" data-mapping-slot="${row.slot}" value="${this.escapeHtml(this.normalizeMappingClock(row[field]))}" aria-label="Slot ${row.slot} ${fieldLabel}">`;
         }
         return `<span>${this.escapeHtml(this.normalizeMappingClock(row[field]))}</span>`;
       };
       const socCell = (editing && this.mappingFieldWritable(row.slot, "soc"))
-        ? `<input type="number" min="0" max="100" step="1" data-mapping-field="soc" data-mapping-slot="${row.slot}" value="${this.escapeHtml(String(row.soc ?? ""))}">`
+        ? `<input type="number" min="0" max="100" step="1" data-mapping-field="soc" data-mapping-slot="${row.slot}" value="${this.escapeHtml(String(row.soc ?? ""))}" aria-label="Slot ${row.slot} SOC">`
         : `<span>${row.soc === null || row.soc === undefined ? "Unavailable" : `${this.escapeHtml(String(row.soc))}%`}</span>`;
       const modeCell = selectCell(row.slot, "mode", row.mode, ["None", "General", "Backup", "Charge"]);
       const chargeCell = selectCell(row.slot, "charge", row.charge, ["No Grid or Gen", "Allow Grid", "Allow Gen", "Allow Grid & Gen"]);
       const sellCell = (editing && this.mappingFieldWritable(row.slot, "sell"))
-        ? `<select data-mapping-field="sell" data-mapping-slot="${row.slot}"><option value="off" ${row.sell ? "" : "selected"}>No</option><option value="on" ${row.sell ? "selected" : ""}>Yes</option></select>`
+        ? `<select data-mapping-field="sell" data-mapping-slot="${row.slot}" aria-label="Slot ${row.slot} Sell"><option value="off" ${row.sell ? "" : "selected"}>No</option><option value="on" ${row.sell ? "selected" : ""}>Yes</option></select>`
         : `<span>${row.sell === null || row.sell === undefined ? "Unavailable" : (row.sell ? "Yes" : "No")}</span>`;
       const numberCell = (field, step = "1") => {
         const value = row[field];
@@ -2693,9 +2702,10 @@ export class DeyeEnergyCard extends HTMLElement {
         const min = Number.isFinite(Number(attrs.min)) ? Number(attrs.min) : 0;
         const max = Number.isFinite(Number(attrs.max)) ? Number(attrs.max) : "";
         const stepAttr = Number.isFinite(Number(attrs.step)) ? Number(attrs.step) : step;
-        return `<input type="number" min="${this.escapeHtml(String(min))}" ${max === "" ? "" : `max="${this.escapeHtml(String(max))}"`} step="${this.escapeHtml(String(stepAttr))}" data-mapping-field="${field}" data-mapping-slot="${row.slot}" value="${this.escapeHtml(value === null || value === undefined ? "" : String(value))}">`;
+        const fieldLabel = field === "power" ? "Power" : field === "voltage" ? "Voltage" : field;
+        return `<input type="number" min="${this.escapeHtml(String(min))}" ${max === "" ? "" : `max="${this.escapeHtml(String(max))}"`} step="${this.escapeHtml(String(stepAttr))}" data-mapping-field="${field}" data-mapping-slot="${row.slot}" value="${this.escapeHtml(value === null || value === undefined ? "" : String(value))}" aria-label="Slot ${row.slot} ${fieldLabel}">`;
       };
-      return `<tr><td>${row.slot}</td><td>${timeCell("start")}</td><td>${timeCell("end")}</td><td>${modeCell}</td><td>${chargeCell}</td><td>${sellCell}</td><td>${numberCell("power")}</td><td>${numberCell("voltage")}</td><td>${socCell}</td></tr>`;
+      return `<tr><td data-label="Slot">${row.slot}</td><td data-label="From">${timeCell("start")}</td><td data-label="To">${timeCell("end")}</td><td data-label="Mode">${modeCell}</td><td data-label="Charge">${chargeCell}</td><td data-label="Sell">${sellCell}</td><td data-label="Power">${numberCell("power")}</td><td data-label="Voltage">${numberCell("voltage")}</td><td data-label="SOC">${socCell}</td></tr>`;
     }).join("");
     const message = this._mappingSaveError
       ? `<div class="bad" data-mapping-error>${this.escapeHtml(this._mappingSaveError)}</div>`
@@ -2899,6 +2909,8 @@ export class DeyeEnergyCard extends HTMLElement {
       normal: '<svg viewBox="0 0 24 24"><path d="M3 12h2v7h14v-7h2"/><path d="M5 10l7-7 7 7"/><path d="M9 21v-6h6v6"/><path d="M12 3v4"/></svg>',
       edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13 6l4 4"/></svg>',
       drag: '<svg viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></svg>',
+      up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+      down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
       remove: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
       check: '<svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg>',
     };
@@ -3024,6 +3036,34 @@ export class DeyeEnergyCard extends HTMLElement {
               .diagnostic-summary{grid-template-columns:1fr}.diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}
            }
            .manual-schedule-table{min-width:1000px;table-layout:fixed}.manual-schedule-table .time-col{width:auto;min-width:0;max-width:none;white-space:nowrap}.manual-schedule-table col.col-time{width:92px}.manual-schedule-table col.col-mode{width:150px}.manual-schedule-table col.col-power{width:104px}.manual-schedule-table col.col-grid{width:104px}.manual-schedule-table col.col-battery-charge{width:124px}.manual-schedule-table col.col-soc{width:116px}.manual-schedule-table col.col-active{width:68px}.manual-schedule-table col.col-action{width:86px}.manual-schedule-table th,.manual-schedule-table td{padding:4px 6px}.manual-schedule-table tr.editing{height:38px;background:rgba(21,155,255,.09)}.manual-schedule-table tr.disabled{opacity:.72}.manual-schedule-table tr.editing td{border-top-color:rgba(21,155,255,.38)}.manual-schedule-table input,.manual-schedule-table select{width:100%;min-width:0;height:28px;font:inherit;line-height:1.2;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:4px 6px}.manual-schedule-table input[type=checkbox]{width:18px;height:18px;min-width:0;accent-color:var(--blue)}.manual-action-cell{display:flex;gap:6px;align-items:center}.manual-action-cell .drag-handle{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;cursor:grab}.manual-action-cell .drag-handle:active{cursor:grabbing}.manual-action-cell .drag-handle svg{width:16px;height:16px}.manual-schedule-table .icon-only.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.manual-schedule-table .icon-only.remove:hover{border-color:rgba(255,77,99,.7);color:#ff9cab}.manual-schedule-table .icon-only:disabled{opacity:.35;cursor:not-allowed}.manual-row-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.manual-row-actions button{min-height:36px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 12px;cursor:pointer}.manual-row-actions button:disabled{opacity:.45;cursor:not-allowed}.manual-schedule-table tr.time-current td{background:transparent;box-shadow:none;color:#fff8ea}.manual-schedule-table tr.time-current td,.manual-schedule-table tr.time-current td *{text-shadow:0 0 0 rgba(255,166,45,0);animation:manual-time-current-text-glow 2.4s ease-in-out infinite}.manual-schedule-table tr.time-current td svg,.manual-schedule-table tr.time-current td .icon-only{animation:manual-time-current-icon-glow 2.4s ease-in-out infinite}@keyframes manual-time-current-text-glow{0%,100%{text-shadow:0 0 0 rgba(255,166,45,0);color:inherit}50%{text-shadow:0 0 4px rgba(255,244,214,.95),0 0 10px rgba(255,176,58,.95),0 0 18px rgba(255,140,0,.55);color:#fffaf0}}@keyframes manual-time-current-icon-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(255,166,45,0))}50%{filter:drop-shadow(0 0 3px rgba(255,244,214,.95)) drop-shadow(0 0 8px rgba(255,166,45,.85))}}
+           .manual-action-cell .mobile-reorder{display:none}
+           @media(max-width:620px){
+             .schedule-table-card{overflow:visible;border:0;border-radius:0;background:transparent}
+             .schedule-table.manual-schedule-table,.schedule-table.mapping-table{display:block;width:100%;min-width:0;table-layout:auto}
+             .schedule-table.manual-schedule-table colgroup{display:none}
+             .schedule-table.manual-schedule-table thead,.schedule-table.mapping-table thead{display:block;position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+             .schedule-table.manual-schedule-table tbody,.schedule-table.mapping-table tbody{display:grid;gap:10px}
+             .schedule-table.manual-schedule-table tr,.schedule-table.mapping-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;height:auto;min-height:0;padding:10px;border:1px solid rgba(107,157,182,.3);border-radius:10px;background:rgba(9,25,37,.82);box-sizing:border-box}
+             .schedule-table.manual-schedule-table tr.editing{height:auto;background:rgba(21,155,255,.09);border-color:rgba(21,155,255,.38)}
+             .schedule-table.manual-schedule-table tr.time-current{border-color:rgba(255,166,45,.5)}
+             .schedule-table.manual-schedule-table td,.schedule-table.mapping-table td{display:block;min-width:0;padding:0;border:0;font-size:13px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+             .schedule-table.manual-schedule-table td::before,.schedule-table.mapping-table td::before{content:attr(data-label);display:block;margin-bottom:4px;color:#9eb8c8;font-size:10px;font-weight:800;letter-spacing:.4px;line-height:1.2;text-transform:uppercase}
+             .schedule-table.manual-schedule-table td>*,.schedule-table.mapping-table td>*{max-width:100%}
+             .schedule-table.manual-schedule-table td[data-label="Mode"],.schedule-table.manual-schedule-table td[data-label="Active"],.schedule-table.manual-schedule-table td[data-label="Action"],.schedule-table.mapping-table td[data-label="Slot"],.schedule-table.mapping-table td[data-label="Mode"],.schedule-table.mapping-table td[data-label="Charge"]{grid-column:1/-1}
+             .schedule-table.manual-schedule-table td[data-label="Active"],.schedule-table.manual-schedule-table td[data-label="Action"],.schedule-table.mapping-table td[data-label="Slot"]{display:flex;align-items:center;justify-content:space-between;gap:10px}
+             .schedule-table.manual-schedule-table td[data-label="Active"]::before,.schedule-table.manual-schedule-table td[data-label="Action"]::before,.schedule-table.mapping-table td[data-label="Slot"]::before{margin-bottom:0}
+             .schedule-table.mapping-table td[data-label="Slot"]{padding-bottom:7px;border-bottom:1px solid var(--line);font-size:16px;font-weight:800}
+             .schedule-table.manual-schedule-table tr:not(.editing) td[data-label="Action"]{display:none}
+             .schedule-table.manual-schedule-table td[data-label="From"]>span,.schedule-table.manual-schedule-table td[data-label="To"]>span,.schedule-table.mapping-table td[data-label="From"]>span,.schedule-table.mapping-table td[data-label="To"]>span{font-size:16px;font-weight:800}
+             .schedule-table.manual-schedule-table .mode-pill{white-space:normal;max-width:100%}
+             .schedule-table.manual-schedule-table input,.schedule-table.manual-schedule-table select,.schedule-table.mapping-table input,.schedule-table.mapping-table select{display:block;width:100%;min-width:0;min-height:44px;height:auto;font:inherit;font-size:16px;line-height:1.2;box-sizing:border-box;padding:8px 10px;border-radius:8px}
+             .schedule-table.manual-schedule-table input[type=checkbox]{display:inline-block;width:24px;height:24px;min-height:0;padding:0}
+             .manual-action-cell{gap:8px;justify-content:flex-end}
+             .manual-action-cell .drag-handle{display:none}
+             .manual-action-cell .mobile-reorder{display:inline-flex;width:44px;min-height:44px;padding:0}
+             .manual-action-cell .icon-only{width:44px;min-height:44px;padding:0}
+             .manual-row-actions button,.schedule-shell .foot-actions button{min-height:44px;font-size:13px}
+           }
            </style>
             <div class="dem-v073" style="${demStyle}">
             ${infoGridSection}
@@ -3173,6 +3213,12 @@ export class DeyeEnergyCard extends HTMLElement {
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", String(this._manualScheduleDragIndex));
       }
+    }));
+    root.querySelectorAll("[data-manual-move]").forEach((el) => el.addEventListener("click", () => {
+      const index = Number(el.dataset.manualIndex);
+      const delta = el.dataset.manualMove === "up" ? -1 : 1;
+      this.moveManualScheduleRow(index, index + delta);
+      this.render();
     }));
     root.querySelectorAll("[data-manual-row]").forEach((el) => {
       el.addEventListener("dragover", (event) => {

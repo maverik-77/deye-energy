@@ -9,7 +9,7 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.18` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.19` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
@@ -59,7 +59,10 @@ This file is for coding agents working in this repo. Follow it together with the
   - `custom_components/deye_energy/www/deye-energy-*.js`
 - **These mirrored JS files must remain byte-identical.** After changing a card, copy/sync both and verify with `cmp -s`.
 - Keep resource revision/version references consistent when doing a release bump (`frontend.py`, `manifest.json`, docs/dashboard/examples as needed). Do not bump versions unless asked.
-- Prefer minimal, targeted rerenders; avoid timers/subscriptions that cause unwanted in-page refreshes. Forecast card currently rerenders on signature changes (not on every hover state change).
+- Prefer minimal, targeted rerenders; avoid timers/subscriptions that cause unwanted in-page refreshes. Forecast card currently rerenders on signature changes (not on every hover state change), including the live probe temperature for the in-progress hour.
+- **Power Flow mobile layout:** at `<=640px` the card switches via `window.matchMedia` to the dedicated portrait viewBox (PV/Grid top, Inverter centre, Battery/Home bottom) with compact nodes and the same flow renderer. Keep the breakpoint listener cleaned up in `disconnectedCallback`, and keep desktop `cross`/`left_right` layouts unchanged above 640px.
+- **Schedule mobile layout:** at `<=620px` the Manual Schedule and Deye Time Of Use tables stack into labelled two-column cards with full-width 44px/16px touch controls. Desktop drag handles stay for desktop; mobile edit mode uses Up/Down `data-manual-move` buttons calling the duration-preserving reorder logic. Keep existing desktop CSS rules and fixed column strings intact.
+- **Forecast actual temperature curve:** the cyan actual hourly temperatures are presentation-only. Never overwrite forecast `daily[].hourly_temps_c` or feed actual probe temperatures into model inputs. The backend cache signature includes the local hour so hourly buckets and `today_detail` refresh at each hour boundary.
 - JS tests in `tests/test_*.js` are plain Node scripts (`node tests/test_forecast_card.js`).
 
 ## 5) Safety/control invariants (DO NOT BREAK)
@@ -128,6 +131,7 @@ Notes:
 - `manager.py` builds `power_forecast` payload (status, daily/totals, yesterday, today/today_detail, confidence/model metadata).
 - `sensor.py` exposes payload attributes for cards/entities.
 - `www/*forecast-card.js` renders chart/heatmap/today-yesterday detail and 7 per-day summary pills; keep hover interactions cheap (no full rerender per pointer move unless necessary).
+- Recorded hourly temperature payloads: `yesterday.hourly_temps_c` holds yesterday's recorded hourly probe means; `today_detail.hourly_actual_temp` holds today's completed hourly means plus the probe's live state for the in-progress hour. They feed the card's cyan actual curve only, not the forecast model.
 - When changing forecast behavior, update tests + `FUNCTIONALITY.md`/`README.md`/`CHANGELOG.md`/`RELEASE_NOTES.md` as appropriate for the release policy.
 
 ## 10) Release/versioning touchpoints (only when requested)
@@ -135,9 +139,10 @@ Notes:
 When a real version bump is requested, keep these consistent:
 - `custom_components/deye_energy/manifest.json` (`version`)
 - `custom_components/deye_energy/frontend.py` (`CARD_RESOURCE_REVISION` / resource URL version)
-- `README.md`, `INSTALL.md`, dashboard example revision refs
-- `CHANGELOG.md` (full history) and `RELEASE_NOTES.md` (current release notes)
-- Any card `// Resource revision:` headers/comments as used by this repo
+- `custom_components/deye_energy/manager.py` (`integration_version` payload)
+- `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, dashboard/example revision refs
+- `CHANGELOG.md` (full history) and `RELEASE_NOTES.md` (current release notes only)
+- All 7 card `// Resource revision:` headers in both `custom_components/deye_energy/www/` and `www/`, plus `deye-energy-card.js` imports/description, `PF_RESOURCE_REVISION` in the Power Flow card, and the main-card version fallback/footer. Keep mirrored copies byte-identical.
 
 ## 11) Working style for agents
 
