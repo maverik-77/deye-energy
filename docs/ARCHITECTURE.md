@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.20` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.21` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -23,7 +23,7 @@ repo so you don't have to re-derive the module map.
 | --- | --- |
 | `custom_components/deye_energy/` | The integration as installed into HA (backend + packaged `www/`). |
 | `www/` | Top-level copies of card JS used by tests/dev. **Must stay byte-identical** to `custom_components/deye_energy/www/` for the same card files. (The packaged copy additionally carries `pf-*.svg` power-flow assets.) |
-| `tests/` | 42 Python (`unittest`/pytest-style) + 38 JS (plain Node scripts) test files. |
+| `tests/` | 42 Python (`unittest`/pytest-style) + 39 JS (plain Node scripts) test files. |
 | `dashboard/energy_manager.yaml` | Sample dashboard. |
 | `docs/` | Assets (`banner.svg`) and this file. |
 | `brand/` | 8 PNG assets (dark_icon, dark_logo, icon, logo variants + `@2x`). |

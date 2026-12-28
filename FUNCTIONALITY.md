@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.20**.
+Assistant integration as of version **0.8.3.21**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -84,7 +84,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
       type: module
 ```
 
@@ -816,7 +816,15 @@ Panels include:
   **Tariff and distribution** and **System and diagnostics** tabs.
 
 **Tariff and distribution** contains the tariff provider, plan and manual rate
-settings. **System and diagnostics** includes:
+settings, plus read-only BUY/SELL price-contract details for every adapter.
+When an Octopus Energy adapter is mapped it also shows a read-only **Octopus
+price data** section with one panel per buy/sell today/tomorrow slot, reading
+the live state of the mapped entity: current price and unit, validity window
+(`start`/`end`), tariff, MPAN, serial number, export/smart-meter/capped/
+intelligent-adjusted flags, day minimum/maximum/average rates and price cap.
+Unmapped slots say “Not configured”; missing or unavailable entities are
+reported as such. The section is display-only and calls no services.
+**System and diagnostics** includes:
 
 - export/import configuration (editable settings, tariff, physical TOU, manual schedule rows/active state, Power Flow display, Graphs display, and non-secret configuration-entry wiring such as entity mappings/provider/mode/work-mode labels);
 - create/restore local browser backup (same payload as export/import);
@@ -977,6 +985,9 @@ Summary chips include:
 - Export
 - backend-configured extra chips
 
+Each summary widget is a compact single-row chip: the title stays on the same
+row as its values, with no stacked title row or vertical margin.
+
 Entity precedence:
 
 1. card config;
@@ -1063,8 +1074,10 @@ Features:
   table of each Home item's forecast, actual and signed difference with a
   status badge, a totals row and a summary naming every item that missed the
   forecast;
-- a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals shown in the pill plus a thin horizontal progress bar for actual vs projected usage (e.g. 7.89 kWh of 18.01 kWh = 43.8%). Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
-- tomorrow and next-7-day headline pills;
+- all four headline pills use a compact label/value header row with condensed secondary lines;
+- a **Today** pill showing **actual usage so far + forecast for the remaining day**: the primary value is actual-so-far, with remaining and projected (blended) totals combined on one compact line plus a thin horizontal progress bar for actual vs projected usage (e.g. 7.89 kWh of 18.01 kWh = 43.8%). The pill also shows the day's weather condition with a representative MDI `ha-icon` weather icon and temperature range/mean. Clicking/tapping opens a Today detail overlay with per-item actual-so-far, remaining forecast, full-day forecast and blended (projected) totals, plus temperatures/calc mode. The remaining figure is the sum of the remaining hours of the corrected hourly profile (no intraday pace multiplier); the re-forecasted total is actual so far + remaining. The 7-day forecast sensor exposes `today_detail`/`today`/`tomorrow`/`calc_mode` attributes for this UI.
+- a **Tomorrow** pill showing the next day's forecast total, weekday, weather condition with a representative MDI `ha-icon` weather icon, hourly temperature range (falling back to the daily mean), plus the largest forecast item (e.g. `Top: Left AC 7.9 kWh`);
+- a **Next 7 days** pill showing the week total, average per day (e.g. `avg 11.8 kWh/day`) and the seven-day temperature range/mean, instead of the removed P10–P90/confidence text;
 - below the 7×24 **Hourly kWh by day** heatmap, 7 flat per-day pills (one per forecast day) show an uppercase weekday and ordinal day (e.g. `THU 24th`) with the forecast total aligned to the right without a label (`17.45kWh`), and a second row `9.9°C–12.4°C · avg 11°C` with the low/high hourly temperature range and rounded mean; every pill reserves that second row so all seven stay the same height;
 - **Hourly kWh by day** colours and actuals: the Day column shows weekday + ordinal day (e.g. `Thu 24th`) without month or year, with the full date kept in the cell's native tooltip. Each hour cell's background is coloured by that hour's temperature on a -20 °C to 40 °C palette (flat `#08519C` cold blue below -8 °C through pale greens/yellows to flat `#E31A1C` hot red from 30 °C), clamped outside that range, with a neutral fallback when no temperature is available. Cell text is white (`#FFFFFF`) at -20..-4 °C and 29..40 °C and dark (`#111827`) at -3..28 °C. For the current day, fully elapsed hours show actual recorded kWh (from recorder hourly statistics) instead of forecast values; their content glows while keeping the temperature background. The current in-progress hour and future hours remain forecast cells; the
 current hour takes its temperature from the weather provider's live current
@@ -1110,10 +1123,10 @@ Assistant restart after the backend service saves the override.
 
 ## 18. Tests and validation
 
-The repository contains 80 test files:
+The repository contains 81 test files:
 
 - 42 Python tests;
-- 38 JavaScript tests.
+- 39 JavaScript tests.
 
 Documented commands:
 

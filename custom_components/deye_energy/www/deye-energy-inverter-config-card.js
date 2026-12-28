@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.20
+// Resource revision: v=0.8.3.21
 // Default theme-aware Forecast bar colours for the known Home items, keyed by
 // the forecast slug; editable per row in Power Flow -> Home.
 const POWER_FORECAST_DEVICE_COLORS = {

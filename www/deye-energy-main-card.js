@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.20
+// Resource revision: v=0.8.3.21
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -1396,7 +1396,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.20")} \u00b7 card 0.8.3.20 (resource revision v=0.8.3.20)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.21")} \u00b7 card 0.8.3.21 (resource revision v=0.8.3.21)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -1527,6 +1527,60 @@ export class DeyeEnergyCard extends HTMLElement {
     </details>`;
   }
 
+  renderOctopusPriceData() {
+    const tariff = this.tariffData();
+    const contracts = tariff.price_contracts || {};
+    const hasOctopus = Object.values(contracts).some((contract) => {
+      if (!contract || typeof contract !== "object") return false;
+      return contract.source_adapter === "octopus_energy"
+        || ["resolved_adapter_today", "resolved_adapter_tomorrow"].some((key) => contract[key] === "octopus_energy");
+    });
+    if (!hasOctopus) return "";
+    const yesNo = (value) => value === true ? "yes" : value === false ? "no" : "not reported";
+    const windowLabel = (attrs) => (!attrs.start || !attrs.end)
+      ? ""
+      : `${this.formatAppliedAt(attrs.start)} → ${this.formatAppliedAt(attrs.end)}`;
+    const slot = (direction, day, title) => {
+      const contract = contracts[direction] || {};
+      const entityId = String(contract[`${day}_entity`] || "").trim();
+      const heading = `<h4>${this.escapeHtml(title)}</h4>`;
+      if (!entityId) {
+        return `<div class="diagnostic-section octopus-price-data">${heading}<p class="hint">Not configured — no price entity is mapped for this slot.</p></div>`;
+      }
+      const state = this._hass?.states?.[entityId];
+      if (!state) {
+        return `<div class="diagnostic-section octopus-price-data">${heading}<p class="hint"><code>${this.escapeHtml(entityId)}</code> is missing from Home Assistant.</p></div>`;
+      }
+      const attrs = state.attributes || {};
+      const price = this.asNumber(state.state);
+      const items = [
+        ["Entity", entityId],
+        ["Friendly name", attrs.friendly_name || ""],
+        ["Current price", price === null ? state.state : `${this.formatNumber(price, 4)} ${attrs.unit_of_measurement || ""}`.trim()],
+        ["Validity window", windowLabel(attrs)],
+        ["Tariff", attrs.tariff || ""],
+        ["MPAN", attrs.mpan || ""],
+        ["Serial number", attrs.serial_number || ""],
+        ["Export", yesNo(attrs.is_export)],
+        ["Smart meter", yesNo(attrs.is_smart_meter)],
+        ["Price capped", yesNo(attrs.is_capped)],
+        ["Intelligent-adjusted", yesNo(attrs.is_intelligent_adjusted)],
+        ["Day min", this.formatNumber(attrs.current_day_min_rate, 4)],
+        ["Day max", this.formatNumber(attrs.current_day_max_rate, 4)],
+        ["Day average", this.formatNumber(attrs.current_day_average_rate, 4)],
+        ["Price cap", this.formatNumber(attrs.price_cap, 2)],
+      ].filter(([, value]) => value !== "" && value !== "missing");
+      const degraded = ["unavailable", "unknown"].includes(state.state);
+      return `<div class="diagnostic-section octopus-price-data">${heading}<div class="diagnostic-summary">${items.map(([label, value]) => `<div><span>${this.escapeHtml(label)}</span><strong>${this.escapeHtml(String(value))}</strong></div>`).join("")}</div>${degraded ? `<p class="hint">${this.escapeHtml(entityId)} is currently ${this.escapeHtml(state.state)}.</p>` : ""}</div>`;
+    };
+    return `<section class="diagnostic-section octopus-price-data-all"><h3>Octopus price data (read-only)</h3><p class="hint">Live data from the Octopus Energy integration entities mapped above. This section is display only; change the mappings in the configuration wizard.</p>${[
+      slot("buy", "today", "BUY — today (Octopus)"),
+      slot("buy", "tomorrow", "BUY — tomorrow (Octopus)"),
+      slot("sell", "today", "SELL — today (Octopus)"),
+      slot("sell", "tomorrow", "SELL — tomorrow (Octopus)"),
+    ].join("")}</section>`;
+  }
+
   async saveTariffSettings() {
     const button = this.querySelector("[data-save-tariff]");
     if (button) button.disabled = true;
@@ -1617,8 +1671,9 @@ export class DeyeEnergyCard extends HTMLElement {
         ${tariff.catalog_error ? `<div class="hint bad">${this.escapeHtml(tariff.catalog_error)}. The last valid catalog is used.</div>` : ""}
         ${tariff.tariff_error ? `<div class="hint bad">The selected profile is unavailable: ${this.escapeHtml(tariff.tariff_error)}. The scheduler will not use it for charge planning.</div>` : ""}
       </section>
-      ${isCustom(draft.buy_price_contract) ? this.renderPriceContract("buy", draft.buy_price_contract) : ""}
-      ${isCustom(draft.sell_price_contract) ? this.renderPriceContract("sell", draft.sell_price_contract) : ""}
+      ${this.renderPriceContract("buy", draft.buy_price_contract)}
+      ${this.renderPriceContract("sell", draft.sell_price_contract)}
+      ${this.renderOctopusPriceData()}
       <details class="diagnostic-section tariff-advanced"><summary><b>Advanced</b> · flow polarity</summary><div class="settings-row"><span>Positive grid power means import</span><input data-tariff-field="grid_positive_is_import" type="checkbox" ${draft.grid_positive_is_import ? "checked" : ""}></div><div class="settings-row"><span>Positive battery power means discharge</span><input data-tariff-field="battery_positive_is_discharge" type="checkbox" ${draft.battery_positive_is_discharge ? "checked" : ""}></div></details>
     `;
   }

@@ -4,6 +4,48 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.21] - 2026-12-28
+
+### Added
+- **Read-only Octopus price data on the Tariff and distribution tab.** The
+  Schedule page's Tariff and distribution tab now renders read-only BUY/SELL
+  price-contract details for every adapter, not only custom/generic ones, and
+  adds a read-only **Octopus price data** section for Octopus Energy mappings.
+  One panel per buy/sell today/tomorrow slot reads the live state of the mapped
+  entity: current price and unit, validity window (`start`/`end`), tariff,
+  MPAN, serial number, export/smart-meter/capped/intelligent-adjusted flags,
+  day minimum/maximum/average rates and price cap. Unmapped slots say “Not
+  configured”; missing or unavailable entities are reported as such. The
+  section is display-only and makes no service calls.
+- **Forecast headline pill weather and top-item detail.** Today and Tomorrow
+  show a representative MDI weather icon and weather line; Tomorrow adds its
+  weekday and largest forecast item, and the Today pill still shows the weather
+  line when `today_detail` is unavailable.
+
+### Changed
+- **Compact Forecast headline pills.** All four pills now use a compact
+  label/value header row with condensed secondary lines. Next 7 days shows
+  average kWh/day plus the seven-day temperature range/mean instead of
+  P10–P90/confidence text. The pill grid and type are tightened.
+- **Compact Power Flow summary chips.** The summary widgets below the diagram
+  are now single-row title/value chips with no stacked title row or vertical
+  margin.
+- **Documentation audit.** Corrected Inverter configuration tab contents,
+  forecast provider blending and Weather slope tab location, per-day legend
+  wording, hourly kWh heatmap documentation, diagnostics wording, trigger-log
+  pagination, Graph config location, quick-start wizard order and the
+  Development test-dependency instructions.
+- **Tests and docs:** added `tests/test_tariff_tab_octopus.js`; expanded
+  `tests/test_forecast_card.js` and `tests/test_power_flow_card.js` for the
+  pill, weather-icon, summary-chip and Octopus read-only behavior. Suite
+  remains 655 Python tests (33 subtests) and is now 39 JavaScript test files.
+  Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.21**.
+  Front-end behavior change — restart Home Assistant after updating the
+  integration as required by your installation method, then hard-refresh the
+  browser so the new card resources load.
+
 ## [0.8.3.20] - 2026-12-27
 
 ### Changed

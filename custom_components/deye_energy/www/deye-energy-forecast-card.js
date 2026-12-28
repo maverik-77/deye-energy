@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.20
+// Resource revision: v=0.8.3.21
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -38,6 +38,54 @@ const FORECAST_STATUS = {
   insufficient_history: "Not enough complete daily history yet — the figures use the days available.",
   error: "The forecast could not be updated. The previous values are shown when available.",
   unavailable: "The forecast sensors have not published a value yet.",
+};
+
+const FORECAST_CONDITION_LABELS = {
+  "clear-night": "Clear night",
+  partlycloudy: "Partly cloudy",
+  "partly-cloudy": "Partly cloudy",
+  rainy: "Rainy",
+  snowy: "Snowy",
+  fog: "Fog",
+  windy: "Windy",
+  lightning: "Thunderstorms",
+  "lightning-rainy": "Thunderstorms",
+  pouring: "Heavy rain",
+  hail: "Hail",
+  sunny: "Sunny",
+  cloudy: "Cloudy",
+};
+
+const FORECAST_CONDITION_ICONS = {
+  "clear-night": "mdi:weather-night",
+  partlycloudy: "mdi:weather-partly-cloudy",
+  "partly-cloudy": "mdi:weather-partly-cloudy",
+  sunny: "mdi:weather-sunny",
+  cloudy: "mdi:weather-cloudy",
+  rainy: "mdi:weather-rainy",
+  pouring: "mdi:weather-pouring",
+  snowy: "mdi:weather-snowy",
+  fog: "mdi:weather-fog",
+  windy: "mdi:weather-windy",
+  lightning: "mdi:weather-lightning",
+  "lightning-rainy": "mdi:weather-lightning-rainy",
+  hail: "mdi:weather-hail",
+};
+
+const FORECAST_CONDITION_ICON_COLORS = {
+  "clear-night": "#a5b4fc",
+  partlycloudy: "#ffd166",
+  "partly-cloudy": "#ffd166",
+  sunny: "#ffd166",
+  cloudy: "#9eb8c8",
+  rainy: "#5bc0ff",
+  pouring: "#5bc0ff",
+  snowy: "#cfe8ff",
+  fog: "#b0b8c0",
+  windy: "#8fd0ff",
+  lightning: "#ffb74d",
+  "lightning-rainy": "#ffb74d",
+  hail: "#8fd0ff",
 };
 
 export class DeyeEnergyForecastCard extends HTMLElement {
@@ -180,23 +228,167 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     return Number.isFinite(number) ? number.toFixed(digits) : "–";
   }
 
-  _pill(label, value, note, actual = false, extra = "") {
+  _pill(label, value, notes, actual = false, extra = "") {
     const number = Number(value);
     const display = Number.isFinite(number) ? number.toFixed(1) : "–";
+    const items = Array.isArray(notes) ? notes : [notes];
+    const noteHtml = items
+      .filter((note) => (
+        note !== null &&
+        note !== undefined &&
+        (typeof note === "object" || String(note) !== "")
+      ))
+      .map((note) => {
+        if (note && typeof note === "object" && typeof note.html === "string") {
+          return note.html;
+        }
+        return `<div class="fc-pill-note">${this._esc(note)}</div>`;
+      })
+      .join("");
     return `
       <div class="fc-pill${actual ? " fc-pill-actual" : ""}">
-        <div class="fc-pill-label">${this._esc(label)}</div>
-        <div class="fc-pill-value">${this._esc(display)}<span class="fc-pill-unit">kWh</span></div>
-        <div class="fc-pill-note">${this._esc(note || "")}</div>
+        <div class="fc-pill-head">
+          <div class="fc-pill-label">${this._esc(label)}</div>
+          <div class="fc-pill-value">${this._esc(display)}<span class="fc-pill-unit">kWh</span></div>
+        </div>
+        ${noteHtml}
         ${extra}
       </div>`;
+  }
+
+  _dayTemps(row) {
+    const rawMean = row && row.mean_temp;
+    const mean = rawMean === null || rawMean === undefined || rawMean === "" ? NaN : Number(rawMean);
+    const hourly = Array.isArray(row && row.hourly_temps_c) ? row.hourly_temps_c : [];
+    const hourlyNums = hourly
+      .filter((value) => value !== null && value !== undefined && value !== "")
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value));
+    const hasHourly = hourlyNums.length > 0;
+    return {
+      low: hasHourly ? Math.min(...hourlyNums) : mean,
+      high: hasHourly ? Math.max(...hourlyNums) : mean,
+      mean,
+    };
+  }
+
+  _conditionIconHtml(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    const key = raw.toLowerCase();
+    const icon = FORECAST_CONDITION_ICONS[key] || "mdi:weather-cloudy";
+    const color = FORECAST_CONDITION_ICON_COLORS[key] || "#9eb8c8";
+    return `<ha-icon class="fc-weather-icon" icon="${this._esc(icon)}" style="color:${this._esc(color)};"></ha-icon>`;
+  }
+
+  _conditionLabel(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    const mapped = FORECAST_CONDITION_LABELS[raw.toLowerCase()];
+    if (mapped) return mapped;
+    const clean = raw.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    return clean ? `${clean.charAt(0).toUpperCase()}${clean.slice(1)}` : "";
+  }
+
+  _dayTempText(row) {
+    const temps = this._dayTemps(row);
+    if (
+      Number.isFinite(temps.low) &&
+      Number.isFinite(temps.high) &&
+      Math.abs(temps.high - temps.low) > 0.05
+    ) {
+      return `${this._fixed(temps.low, 1)}–${this._fixed(temps.high, 1)} °C`;
+    }
+    const avg = Number.isFinite(temps.mean)
+      ? temps.mean
+      : Number.isFinite(temps.low)
+      ? temps.low
+      : NaN;
+    return Number.isFinite(avg) ? `avg ${this._fixed(avg, 1)} °C` : "";
+  }
+
+  _weatherNote(row, includeWeekday = false) {
+    const parts = [];
+    if (includeWeekday && row && row.weekday) parts.push(row.weekday);
+    const condition = this._conditionLabel(row && row.condition);
+    if (condition) parts.push(condition);
+    const tempText = this._dayTempText(row);
+    if (tempText) parts.push(tempText);
+    const text = parts.join(" · ");
+    if (!text) return "";
+    return `<div class="fc-pill-note fc-weather-line">${this._conditionIconHtml(row && row.condition)}<span>${this._esc(text)}</span></div>`;
+  }
+
+  _todayRow(payload) {
+    const daily = payload && Array.isArray(payload.daily) ? payload.daily : [];
+    const detailDate = payload && payload.today_detail ? payload.today_detail.date : "";
+    if (detailDate) {
+      const matched = daily.find((row) => row && row.date === detailDate);
+      if (matched) return matched;
+    }
+    return daily[0] || null;
+  }
+
+  _topDeviceText(row, devices) {
+    const values = row && row.devices && typeof row.devices === "object" ? row.devices : {};
+    const labels = new Map(
+      (Array.isArray(devices) ? devices : []).map((device) => [
+        String(device && device.key ? device.key : ""),
+        String(device && device.label ? device.label : device && device.key ? device.key : ""),
+      ])
+    );
+    let best = null;
+    Object.entries(values).forEach(([key, raw]) => {
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value <= 0) return;
+      if (!best || value > best.value) best = { key, value };
+    });
+    if (!best) return "";
+    return `Top: ${labels.get(best.key) || best.key} ${this._fixed(best.value, 1)} kWh`;
+  }
+
+  _tomorrowPill(payload) {
+    const row = payload && payload.daily && payload.daily.length > 1 ? payload.daily[1] : null;
+    if (!row) {
+      return this._pill("Tomorrow", payload ? payload.tomorrow_total : null, "next day");
+    }
+    const meta = this._weatherNote(row, true);
+    const top = this._topDeviceText(row, payload.devices || []);
+    return this._pill("Tomorrow", payload.tomorrow_total, [meta ? { html: meta } : "", top]);
+  }
+
+  _weekPill(payload) {
+    const daily = payload && Array.isArray(payload.daily) ? payload.daily : [];
+    const weekTotal = Number(payload && payload.week_total);
+    const avgKwh = Number.isFinite(weekTotal) && daily.length ? weekTotal / daily.length : NaN;
+    const dayTemps = daily.map((row) => this._dayTemps(row));
+    const lows = dayTemps.map((entry) => entry.low).filter((value) => Number.isFinite(value));
+    const highs = dayTemps.map((entry) => entry.high).filter((value) => Number.isFinite(value));
+    const means = dayTemps.map((entry) => entry.mean).filter((value) => Number.isFinite(value));
+    const low = lows.length ? Math.min(...lows) : NaN;
+    const high = highs.length ? Math.max(...highs) : NaN;
+    const avgTemp = means.length
+      ? means.reduce((sum, value) => sum + value, 0) / means.length
+      : lows.length && highs.length
+      ? (Math.min(...lows) + Math.max(...highs)) / 2
+      : NaN;
+    const avgText = Number.isFinite(avgKwh) ? `avg ${this._fixed(avgKwh, 1)} kWh/day` : "";
+    let tempText = "";
+    if (Number.isFinite(low) && Number.isFinite(high)) {
+      tempText = `${this._fixed(low, 1)}–${this._fixed(high, 1)} °C`;
+      if (Number.isFinite(avgTemp)) tempText += ` · avg ${this._fixed(avgTemp, 1)} °C`;
+    } else if (Number.isFinite(avgTemp)) {
+      tempText = `avg ${this._fixed(avgTemp, 1)} °C`;
+    }
+    return this._pill("Next 7 days", weekTotal, [avgText, tempText]);
   }
 
   _todayPill(payload) {
     const detail = payload.today_detail;
     const full = payload.today_total;
     if (!detail) {
-      return this._pill("Today", full, "today");
+      const weatherLine = this._weatherNote(this._todayRow(payload), false);
+      return this._pill("Today", full, weatherLine ? [{ html: weatherLine }] : "today");
     }
     const actual = detail.actual_so_far && detail.actual_so_far.total;
     const remaining = detail.forecast_remaining && detail.forecast_remaining.total;
@@ -214,12 +406,15 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const progress = pct === null ? "" : `
         <div class="fc-today-progress" role="progressbar" aria-label="Today's usage progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}" aria-valuetext="${this._esc(`${this._fixed(actualNum, 2)} kWh of ${this._fixed(projectedNum, 2)} kWh projected`)}"><div class="fc-today-progress-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
     const hint = `<div class="fc-pill-hint">View actual + remaining detail →</div>`;
+    const weatherLine = this._weatherNote(this._todayRow(payload), false);
     return `
       <div class="fc-pill fc-pill-today fc-pill-button" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="fc-today-modal">
-        <div class="fc-pill-label">Today</div>
-        <div class="fc-pill-value">${this._esc(actualText)}<span class="fc-pill-unit">${Number.isFinite(actualNum) ? " so far" : ""}</span></div>${progress}
-        <div class="fc-pill-note">+ ${this._esc(remainingText)}</div>
-        <div class="fc-pill-note">${this._esc(projectedText)}</div>
+        <div class="fc-pill-head">
+          <div class="fc-pill-label">Today</div>
+          <div class="fc-pill-value">${this._esc(actualText)}<span class="fc-pill-unit">${Number.isFinite(actualNum) ? " so far" : ""}</span></div>
+        </div>${progress}
+        ${weatherLine}
+        <div class="fc-pill-note">+ ${this._esc(remainingText)} · ${this._esc(projectedText)}</div>
         ${hint}
       </div>`;
   }
@@ -288,8 +483,10 @@ export class DeyeEnergyForecastCard extends HTMLElement {
       : "";
     return `
       <div class="fc-pill fc-pill-actual fc-pill-yesterday${interactive ? " fc-pill-button" : ""}"${attrs}>
-        <div class="fc-pill-label">Yesterday</div>
-        <div class="fc-pill-value">${value}</div>
+        <div class="fc-pill-head">
+          <div class="fc-pill-label">Yesterday</div>
+          <div class="fc-pill-value">${value}</div>
+        </div>
         <div class="fc-pill-note">${this._esc(forecastLine)}</div>
         ${deltaLine}
         ${hint}
@@ -1808,11 +2005,6 @@ export class DeyeEnergyForecastCard extends HTMLElement {
     const todayNote = payload.daily[0] && payload.daily[0].date === this._todayIso()
       ? "today"
       : "first forecast day";
-    const tomorrowNote = payload.daily.length > 1 ? payload.daily[1].weekday || "next day" : "next day";
-    const confidence = (payload.confidence || "").toLowerCase();
-    const confNote = (Number.isFinite(payload.week_p10_kwh) && Number.isFinite(payload.week_p90_kwh))
-      ? `P10–P90 ${this._fixed(payload.week_p10_kwh, 1)}–${this._fixed(payload.week_p90_kwh, 1)} kWh${confidence ? ` · ${confidence} confidence` : ""}`
-      : "";
     this.innerHTML = `
       <ha-card style="${this._cardStyle()}">
         <style>
@@ -1820,22 +2012,25 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           .fc-title { font-size: 20px; font-weight: 700; color: #eef7ff; }
           .fc-banner { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: rgba(255,183,77,.12); border: 1px solid rgba(255,183,77,.35); color: #ffd9a0; font-size: 12px; }
           .fc-errors { margin-top: 8px; color: #9eb8c8; font-size: 11px; }
-          .fc-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
-          .fc-pill { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.16); }
+          .fc-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
+          .fc-pill { padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(118,166,190,.16); }
           .fc-pill-actual { background: rgba(126,226,45,.06); border-color: rgba(126,226,45,.28); }
           .fc-pill-actual .fc-pill-label { color: #9fe3a8; }
-          .fc-pill-label { font-size: 11px; color: #9eb8c8; text-transform: uppercase; letter-spacing: .04em; }
-          .fc-pill-value { font-size: 22px; font-weight: 700; color: #eef7ff; margin-top: 2px; }
-          .fc-pill-unit { font-size: 12px; font-weight: 500; color: #9eb8c8; margin-left: 4px; }
-          .fc-pill-note { font-size: 11px; color: #6f8798; margin-top: 2px; }
+          .fc-pill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+          .fc-pill-label { font-size: 10px; color: #9eb8c8; text-transform: uppercase; letter-spacing: .04em; line-height: 1.2; }
+          .fc-pill-value { font-size: 19px; font-weight: 700; color: #eef7ff; margin-top: 0; line-height: 1.1; white-space: nowrap; }
+          .fc-pill-unit { font-size: 11px; font-weight: 500; color: #9eb8c8; margin-left: 3px; }
+          .fc-pill-note { font-size: 10px; color: #6f8798; margin-top: 2px; line-height: 1.25; }
+          .fc-pill-note.fc-weather-line { display: flex; align-items: center; gap: 5px; color: #9eb8c8; }
+          .fc-weather-icon { --mdc-icon-size: 14px; --iron-icon-width: 14px; --iron-icon-height: 14px; width: 14px; height: 14px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
           .fc-pill-button { cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
           .fc-pill-button:hover, .fc-pill-button:focus-visible { border-color: rgba(126,226,45,.6); background: rgba(126,226,45,.1); outline: none; box-shadow: 0 0 0 1px rgba(126,226,45,.35); }
           .fc-pill-delta { font-weight: 600; }
           .fc-delta-high { color: #ffb74d; }
           .fc-delta-low { color: #8fd0ff; }
           .fc-delta-ok { color: #9fe3a8; }
-          .fc-pill-hint { margin-top: 5px; font-size: 10px; color: #9fe3a8; }
-          .fc-today-progress { height: 4px; border-radius: 999px; background: rgba(158,184,200,.2); margin-top: 7px; overflow: hidden; }
+          .fc-pill-hint { margin-top: 2px; font-size: 9px; color: #9fe3a8; }
+          .fc-today-progress { height: 3px; border-radius: 999px; background: rgba(158,184,200,.2); margin-top: 4px; overflow: hidden; }
           .fc-today-progress-fill { height: 100%; border-radius: 999px; background: #7ee22d; box-shadow: 0 0 6px rgba(126,226,45,.45); }
           .fc-chart { margin-top: 14px; }
           .fc-inline-legend { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; margin-top: 8px; font-size: 10px; color: #cfe3f0; pointer-events: none; }
@@ -1984,8 +2179,8 @@ export class DeyeEnergyForecastCard extends HTMLElement {
           <div class="fc-pills">
             ${this._yesterdayPill(payload)}
             ${this._todayPill(payload)}
-            ${this._pill("Tomorrow", payload.tomorrow_total, tomorrowNote)}
-            ${this._pill("Next 7 days", payload.week_total, confNote || "sum of daily bars")}
+            ${this._tomorrowPill(payload)}
+            ${this._weekPill(payload)}
           </div>
           <div class="fc-chart">${this._chart(payload)}</div>
           ${this._heatmap(payload)}

@@ -128,6 +128,9 @@ for (const title of ["Overall grid", "Electricity", "Gas", "Export"]) {
   check(html.includes(`>${title}</div>`), `missing summary widget ${title}`);
 }
 check(html.includes('min-width:220px'), "summary chip widgets should remain");
+check(html.includes('display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:220px;padding:8px 12px;border-radius:14px;'), "summary pills should be compact single-row horizontal chips");
+check(html.includes('letter-spacing:.4px;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;'), "summary pill titles should stay on the same row as their values");
+check(html.includes('display:flex;align-items:center;gap:14px;flex-wrap:nowrap;min-width:0;') && !html.includes('gap:16px;margin-top:8px;'), "summary pill values should sit beside the title without a stacked-row margin");
 check(!html.includes('min-width:130px'), "PV/Grid/Battery/Home chip row should be removed");
 check(!html.includes('gap:10px;flex-wrap:wrap;margin-top:10px'), "second chip row container should be removed");
 check(html.includes("0 W") && html.includes("3331 W"), "missing overall grid import/export values");

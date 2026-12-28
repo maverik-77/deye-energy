@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.20 — installation and upgrade
+## Deye Energy 0.8.3.21 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.20.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.21.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.20`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.21`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,22 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.20`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.21`.
+
+**0.8.3.21 behavior update — compact Forecast pills, compact Power Flow
+summary chips, and read-only Octopus price data.** The Forecast card's four
+headline pills now use a compact label/value header row with condensed
+secondary lines: Today and Tomorrow show weather condition icons and
+temperature context, Tomorrow adds its weekday and largest forecast item, and
+Next 7 days shows average kWh/day plus the week's temperature range/mean
+instead of P10–P90/confidence text. Power Flow summary widgets are now compact
+single-row title/value chips. The Schedule page's **Tariff and distribution**
+tab now shows read-only BUY/SELL price-contract details for every adapter and a
+read-only **Octopus price data** section for each mapped buy/sell
+today/tomorrow entity, including current price, validity window, tariff, MPAN,
+serial number, flags and day min/max/average rates. This is a front-end
+behavior change: restart Home Assistant after updating the integration, then
+hard-refresh the browser so the new card resources load.
 
 **0.8.3.20 behavior update — refined mobile Power Flow and desktop left-right
 curves.** The portrait mobile Power Flow diagram now places PV and Battery on

@@ -9,7 +9,7 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.20` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.21` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
 - **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
@@ -64,6 +64,7 @@ This file is for coding agents working in this repo. Follow it together with the
 - **Power Flow desktop `left_right` curves:** links leave and enter each entity horizontally through its side edge and meet the Inverter ring radially at the wider side joins. Forward and reverse Grid/Battery flows use direction-aware cubic curves; preserve sampled cubic geometry, arrowheads and glow-ball spacing. Desktop `cross` links remain straight and radial.
 - **Schedule mobile layout:** at `<=620px` the Manual Schedule and Deye Time Of Use tables stack into labelled two-column cards with full-width 44px/16px touch controls. Desktop drag handles stay for desktop; mobile edit mode uses Up/Down `data-manual-move` buttons calling the duration-preserving reorder logic. Keep existing desktop CSS rules and fixed column strings intact.
 - **Forecast actual temperature curve:** the cyan actual hourly temperatures are presentation-only. Never overwrite forecast `daily[].hourly_temps_c` or feed actual probe temperatures into model inputs. The backend cache signature includes the local hour so hourly buckets and `today_detail` refresh at each hour boundary.
+- **Tariff and distribution Octopus read-only data:** the main card renders BUY/SELL price-contract sections for every adapter and, for Octopus mappings, a read-only Octopus price data section reading the live state/attributes of the four mapped price entities. Keep it display-only: no inputs, no service calls, and graceful “Not configured”/missing/unavailable degradation.
 - JS tests in `tests/test_*.js` are plain Node scripts (`node tests/test_forecast_card.js`).
 
 ## 5) Safety/control invariants (DO NOT BREAK)

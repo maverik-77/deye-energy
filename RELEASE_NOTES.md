@@ -1,59 +1,68 @@
-# Deye Energy 0.8.3.20
+# Deye Energy 0.8.3.21
 
-Release date: 2026-12-27
-Card resource revision: `v=0.8.3.20`
+Release date: 2026-12-28
+Card resource revision: `v=0.8.3.21`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Power Flow refinement release. At widths of 640 px or less the portrait mobile
-diagram now matches the desktop `left_right` arrangement — PV and Battery on
-top, Inverter centred, Grid and Home below — with arrows starting at the centre
-of each entity edge facing the Inverter and curving into wider side joins on the
-Inverter ring. Desktop `left_right` links now leave and enter entities
-horizontally and meet the Inverter ring radially. Flow direction, reversal,
-arrowheads and moving glow balls are preserved. This is a front-end behavior
-change.
+Forecast, Power Flow and Octopus price-display release. The Forecast card's
+four headline pills now use a compact label/value header row with condensed
+secondary lines: Today and Tomorrow show weather condition icons and
+temperature context, Tomorrow adds its weekday and largest forecast item, and
+Next 7 days shows average kWh/day plus the week's temperature range/mean
+instead of P10–P90/confidence text. Power Flow summary widgets are now
+compact single-row title/value chips. The Schedule page's **Tariff and
+distribution** tab now shows read-only BUY/SELL price-contract details for
+every adapter and a read-only **Octopus price data** section for each mapped
+buy/sell today/tomorrow entity. This is a front-end behavior change.
+
+## Added
+
+- **Read-only Octopus price data on the Tariff and distribution tab.**
+  One panel per buy/sell today/tomorrow slot reads the live state of the mapped
+  entity: current price and unit, validity window (`start`/`end`), tariff,
+  MPAN, serial number, export/smart-meter/capped/intelligent-adjusted flags,
+  day minimum/maximum/average rates and price cap. Unmapped slots say “Not
+  configured”; missing or unavailable entities are reported as such. The
+  section is display-only and calls no services.
+- **Forecast headline pill weather and top-item detail.** Today and Tomorrow
+  show a representative MDI weather icon and weather line; Tomorrow adds its
+  weekday and largest forecast item, and the Today pill still shows the weather
+  line when `today_detail` is unavailable.
 
 ## Changed
 
-- **Mobile Power Flow layout and curved links.**
-  - PV and Battery now sit side by side on top, with Grid and Home side by side
-    below, matching the desktop `left_right` node positions.
-  - Each mobile link starts at the centre of the entity halo edge facing the
-    Inverter: PV/Battery bottom-centre and Grid/Home top-centre.
-  - Links use cubic curves that join wider side positions on the Inverter ring
-    instead of the ring's top and bottom.
-  - Grid import/export and Battery charge/discharge keep separate
-    direction-aware curves; arrowheads, moving glow balls, glow filters and
-    reverse-flow transitions remain intact.
-- **Desktop `left_right` curve alignment.**
-  - Left-right links keep their existing start/end points but leave and enter
-    each entity horizontally through its side edge.
-  - Inverter ends meet the ring radially at the wider ±0.45R side joins instead
-    of using a fixed 75° tangent.
-  - Forward and reverse Grid/Battery flows use their own direction-aware cubic
-    curves, preserving sampled cubic geometry, arrowheads and glow-ball
-    spacing.
-  - Desktop `cross` links remain straight and radial.
+- **Compact Forecast headline pills.** All four pills use a compact
+  label/value header row with condensed secondary lines; Next 7 days shows
+  average kWh/day plus the seven-day temperature range/mean instead of
+  P10–P90/confidence text. The pill grid and type are tightened.
+- **Compact Power Flow summary chips.** The summary widgets below the diagram
+  are single-row title/value chips with no stacked title row or vertical
+  margin.
+- **Documentation audit.** Corrected Inverter configuration tab contents,
+  forecast provider blending and Weather slope tab location, per-day legend
+  wording, hourly kWh heatmap documentation, diagnostics wording, trigger-log
+  pagination, Graph config location, quick-start wizard order and the
+  Development test-dependency instructions.
 
 ## Tests and docs
 
-- Suite remains 655 Python tests (33 subtests) and 38 JavaScript test files.
-  `tests/test_power_flow_card.js` now covers the mobile entity-edge anchors,
-  wider ring joins, curved geometry, glow-ball spacing, reverse directions and
-  desktop `left_right` horizontal/radial tangents.
+- Suite remains 655 Python tests (33 subtests) and is now 39 JavaScript test
+  files. Added `tests/test_tariff_tab_octopus.js`; expanded
+  `tests/test_forecast_card.js` and `tests/test_power_flow_card.js` for the
+  pill, weather-icon, summary-chip and Octopus read-only behavior.
 - Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
   `docs/ARCHITECTURE.md`, `CHANGELOG.md` and these release notes.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.20**.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.21**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after updating the integration as required by your
   installation method, then **hard-refresh the browser** (clear cache / Ctrl+F5)
-  to load the new Lovelace resources (`?v=0.8.3.20`).
-- No backend behavior change is included; the Power Flow changes are in the
-  bundled frontend card.
+  to load the new Lovelace resources (`?v=0.8.3.21`).
+- No backend behavior change is included; the Forecast, Power Flow and Tariff
+  tab changes are in the bundled frontend cards.
 
 ## Notes
 

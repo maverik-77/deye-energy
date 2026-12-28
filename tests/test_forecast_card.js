@@ -694,6 +694,46 @@ check(
 check(actualPill.includes("2.70 kWh higher (18%)"), "yesterday pill must compare with the forecast");
 check(actualPill.includes("fc-delta-high"), "a higher actual must use the higher tone");
 check(actualPill.includes("View device detail"), "yesterday pill must offer the detail overlay");
+check(actualPill.includes('class="fc-pill-head"'), "yesterday pill puts label and value on one compact top row");
+
+const tomorrowPill = card._tomorrowPill(payload);
+check(tomorrowPill.includes("Sat · Cloudy · avg 5.8 °C"), "tomorrow pill shows weekday, condition and temperature");
+check(tomorrowPill.includes('icon="mdi:weather-cloudy"'), "tomorrow pill shows a weather condition icon");
+check(tomorrowPill.includes("Top: Left AC 7.9 kWh"), "tomorrow pill shows the largest forecast item");
+const tomorrowRangePill = card._tomorrowPill({
+  tomorrow_total: 12,
+  daily: [
+    { weekday: "Fri" },
+    { weekday: "Sun", condition: "rainy", mean_temp: 5.2, hourly_temps_c: [3.4, 7.1], devices: { left_ac: 8.4 } },
+  ],
+  devices: [{ key: "left_ac", label: "Left AC" }],
+});
+check(tomorrowRangePill.includes("Sun · Rainy · 3.4–7.1 °C"), "tomorrow pill prefers the hourly temperature range");
+check(tomorrowRangePill.includes('icon="mdi:weather-rainy"'), "tomorrow pill icon follows the weather condition");
+check(tomorrowRangePill.includes("Top: Left AC 8.4 kWh"), "tomorrow pill resolves the largest item label");
+check(
+  card._conditionIconHtml("sunny").includes('icon="mdi:weather-sunny"')
+    && card._conditionIconHtml("partlycloudy").includes('icon="mdi:weather-partly-cloudy"')
+    && card._conditionIconHtml("pouring").includes('icon="mdi:weather-pouring"')
+    && card._conditionIconHtml("clear-night").includes('icon="mdi:weather-night"')
+    && card._conditionIconHtml("unknown-weather").includes('icon="mdi:weather-cloudy"')
+    && card._conditionIconHtml("") === "",
+  "weather conditions map to representative MDI icons with a safe fallback",
+);
+const weekPill = card._weekPill(payload);
+check(weekPill.includes("avg 11.8 kWh/day"), "next-7-days pill shows the daily average");
+check(/3\.0–8\.0 °C · avg \d+\.\d °C/.test(weekPill), "next-7-days pill shows the temperature range and mean");
+check(
+  !weekPill.includes("P10") && !weekPill.includes("confidence") && !weekPill.includes("sum of daily bars"),
+  "next-7-days pill removes the P10-P90/confidence text",
+);
+check(
+  source.includes(".fc-pill { padding: 8px 10px;")
+    && source.includes(".fc-pill-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }")
+    && source.includes(".fc-pill-value { font-size: 19px;")
+    && source.includes(".fc-weather-icon { --mdc-icon-size: 14px;"),
+  "top forecast pills use the compact head-row layout and weather icons",
+);
 
 const closePayload = {
   ...payload,
@@ -786,7 +826,13 @@ check(html.includes("fc-yesterday-modal"), "render must include the device detai
 check(html.includes("Yesterday: actual vs forecast"), "render must include the overlay table");
 check(html.includes(">Item<"), "overlay must list the items");
 check(html.includes("Tomorrow"), "render must show the tomorrow pill");
+check(html.includes("Top: Left AC 7.9 kWh"), "render must fill the tomorrow pill with forecast detail");
+check(
+  html.includes('icon="mdi:weather-rainy"') && html.includes('icon="mdi:weather-cloudy"'),
+  "render must show weather icons for today and tomorrow",
+);
 check(html.includes("82.7"), "render must show the week total");
+check(html.includes("avg 11.8 kWh/day"), "render must fill the next-7-days pill with summary detail");
 check(!html.includes("fc-sub"), "render must not include the removed header subtitle");
 check(!html.includes("fc-footer"), "render must not include the removed footer");
 check(!html.includes("weather.home"), "render must not name the weather entity in removed header/footer");
@@ -1270,6 +1316,15 @@ check(todayPill.includes("fc-pill-button"), "today pill is clickable");
 check(todayPill.includes("3.90") && todayPill.includes("so far"), "today pill shows actual so far value");
 check(todayPill.includes("8.15 kWh remaining"), "today pill shows remaining forecast");
 check(todayPill.includes("12.05 kWh projected"), "today pill shows projected blended total");
+check(todayPill.includes('class="fc-pill-head"'), "today pill puts label and value on one compact top row");
+check(
+  todayPill.includes('icon="mdi:weather-rainy"') && todayPill.includes("Rainy · avg 4.2 °C"),
+  "today pill shows the weather condition and icon",
+);
+check(
+  todayPill.includes("+ 8.15 kWh remaining · 12.05 kWh projected"),
+  "today pill combines remaining and projected totals on one line",
+);
 check(todayPill.includes("View actual + remaining detail"), "today pill offers detail overlay");
 check(
   todayPill.includes('class="fc-today-progress"')

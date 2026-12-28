@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.20-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.21-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -16,7 +16,7 @@ the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
 tariff. Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.20:** Power Flow refinement release. In the portrait mobile diagram below 640 px, PV and Battery now sit on top with Grid and Home below, matching the desktop `left_right` arrangement. Mobile arrows start at the centre of each entity edge facing the Inverter and follow cubic curves into wider side joins on the Inverter ring, while preserving direction-aware arrows, moving glow balls and reverse-flow paths. Desktop `left_right` links now leave and enter each entity horizontally through its side edge and meet the Inverter ring radially at the wider side joins, with separate direction-aware curves for forward and reverse flows; the desktop `cross` layout is unchanged. The resource revision moves to `v=0.8.3.20`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.21:** Forecast, Power Flow and Octopus price-display release. The Forecast card's four headline pills now use a compact label/value header row with condensed secondary lines: Today and Tomorrow show weather condition icons and temperature context, Tomorrow adds its weekday and largest forecast item, and Next 7 days shows average kWh/day plus the week's temperature range/mean instead of P10–P90/confidence text. Power Flow summary widgets are now compact single-row title/value chips. The Schedule page's **Tariff and distribution** tab now shows read-only BUY/SELL price-contract details for every adapter and a read-only **Octopus price data** section for each mapped buy/sell-today/tomorrow entity, including current price, validity window, tariff, MPAN, serial number, flags and day min/max/average rates. The resource revision moves to `v=0.8.3.21`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -54,24 +54,34 @@ adaptation to work correctly.
   UniFi `#2DD4BF`/`#0D9488`, Washing `#FBBF24`/`#D97706`, Dryer `#FB7185`/`#E11D48`):
   ticked rows are regressed on heating degree days
   (`HDD = max(0, 15.5 °C − daily mean temperature)`) and projected with the
-  OpenMeteo daily forecast from `weather.home`; unticked rows use their own
-  recent usage mean, and a ticked row without a credible temperature response
-  falls back to its window mean. The history temperature probe is configurable
-  under Power Flow → General, a Home row may be a power sensor (daily `mean`
+  forecast weather provider's daily forecast (OpenMeteo / `weather.home` is the
+  bundled default when available; daily mean temperatures are blended across up
+  to three weather providers weighted by learned scores); unticked rows use
+  their own recent usage mean, and a ticked row without a credible temperature
+  response falls back to its window mean. The history temperature probe and
+  the forecast weather provider are configurable on the Weather slope tab, a
+  Home row may be a power sensor (daily `mean`
   integrated over 24 h) or an energy meter (daily `change`), and abnormal days
   are dropped before fitting. Weather models and the drift correction are
   selected on 10-fold walk-forward (out-of-sample) error, and each item's 24-hour
   forecast profile follows its own learned weekday/weekend time-of-use shape
-  from recent hourly Recorder statistics. A global **Weather slope** table (Inverter
-  configuration → Weather slope) makes the temperature response nonlinear by
-  band: each degree below 15.5 °C is multiplied per band (colder bands can use
-  more per degree), while each item's own fitted baseline/slope stays calibrated
-  from history. The card draws yesterday's recorded actual as a dimmed column
-  ahead of the seven forecast days, lists each item's yesterday kWh in the
-  legend, pulses today's bars, and shows a hover/tap tooltip with every item's
-  value plus actual/forecast temperature markers, alongside the stacked daily
-  bars, mean-temperature overlay, today/tomorrow/7-day pills and per-item totals
-  with fit quality. The temperature curve uses recorded hourly probe readings
+  from recent hourly Recorder statistics. A global **Weather slope** table (the
+  Weather slope tab of the Inverter configuration card) makes the temperature
+  response nonlinear by band: each degree below 15.5 °C is multiplied per band
+  (colder bands can use more per degree), while each item's own fitted
+  baseline/slope stays calibrated from history. The card draws yesterday's
+  recorded actual as a dimmed column ahead of the seven forecast days, shows
+  a per-day legend of weekday, day total and temperature range/mean, pulses
+  today's bars, and shows a hover/tap tooltip with every item's value plus
+  actual/forecast temperature markers, alongside the stacked daily bars,
+  mean-temperature overlay, compact today/yesterday/tomorrow/7-day pills
+  (Today and Tomorrow show weather condition icons; Tomorrow adds weekday,
+  weather condition, temperature and largest forecast item; Next 7 days adds
+  average kWh/day and the week's temperature range/mean) and per-item totals
+  in the Today modal. Below the chart, an hourly kWh heatmap shows every day
+  as a 24-hour grid coloured by temperature, with recorded actual hours
+  marked and a pulsing current-hour cell; on narrow screens it transposes so
+  hours run down the side. The temperature curve uses recorded hourly probe readings
   for yesterday and today's elapsed hours (with the probe's live state for
   the in-progress hour) in cyan before continuing with the hourly forecast;
   missing hours split the line, hover readouts label points as actual or
@@ -88,13 +98,16 @@ adaptation to work correctly.
   is gated.
 - **Automatically managed Lovelace resource** in the default UI/storage mode.
 - **Diagnostics** for providers, entity mapping, data quality and the active
-  schedule source.
+  schedule source, exposed through a dedicated System diagnostics sensor and
+  the main card's System and diagnostics tab (there is no separate Home
+  Assistant diagnostics download).
 - **Trigger logs** card (`custom:deye-energy-trigger-logs-card`) recording guarded
   inverter writes from the scheduler, TOU and manual schedule, with timestamp,
   target/value and success/failure status. Inverter time sync and the one-time
   startup capacity write are not logged. Full-height layout with sticky header,
-  scrollable content, 20-entry pagination, time filters and 30-day/5000-entry
-  retention; addable to any dashboard.
+  scrollable content, adaptive pagination (a minimum of 20 entries per page,
+  sized to the card height), time filters and 30-day/5000-entry retention;
+  addable to any dashboard.
 - **Graphs** card (`custom:deye-energy-graphs-card`) with 5min/1h/6h/24h/7d/30d/1y
   history graphs (default `24h`) and a custom From/To date+time range, in flat
   metric-group tabs with a bottom accent for Power flow, Inverter, Grid, Load,
@@ -103,7 +116,8 @@ adaptation to work correctly.
   x-axis with seconds, and **Apply range** commits a custom range.
   Charts render full-width within the selected group; default entity mappings
   are overridable in card config (including `entities.ac_output_voltage`) or
-  managed from **Inverter Config > Graph config** (edit/add/remove/hide groups,
+  managed from the **Graph config** tab of the Inverter configuration card
+  (edit/add/remove/hide groups,
   charts, series, titles and sensor entities); addable to any dashboard.
 - **Power flow** card (`custom:deye-energy-power-flow-card`) showing live
   animated power flow between PV, Grid, Inverter, Battery and Home, with
@@ -122,7 +136,8 @@ adaptation to work correctly.
 
   A summary row below the power flow diagram shows Overall grid (import/export
   power), Electricity (import energy and cost today), Gas (import and cost today)
-  and Export (export energy and income today) by default; optional
+  and Export (export energy and income today) by default; each widget is a
+  compact single-row chip with its title and values side by side. Optional
   backend-configured summary chip groups can also appear, and both values in
   each widget share the same font format. The period selector is pinned to the
   top-right corner inside the diagram outline; the header shows only the title
@@ -236,12 +251,15 @@ is a standalone card, separate from the main Energy Manager settings. Add it
 manually to any dashboard; the bundled `deye-energy` dashboard has Manager,
 Graphs, Power flow and Forecast tabs.
 
-The card has three top-level tabs: **Inverter configuration**, **Power flow**
-and **Graph config**. The Inverter configuration tab contains the sub-tabs
-Inverter, Grid, Battery settings in inverter, Battery settings, Mode & control,
-Specification, Voltages, Power, Battery and Energy. The Power flow tab contains
-General, PV, Grid, Inverter, Battery and Home; the Graph config tab generates its
-sub-tabs from saved graph groups. There is no separate duplicate subtab row.
+The card has four top-level tabs: **Inverter configuration**, **Power flow**,
+**Graph config** and **Weather slope**. The Inverter configuration tab contains
+the sub-tabs Inverter, Grid, Battery settings in inverter, Battery settings,
+Mode & control, Specification, Voltages, Power, Battery and Energy. The Power
+flow tab contains General, PV, Grid, Inverter, Battery and Home; the Graph
+config tab generates its sub-tabs from saved graph groups; the Weather slope
+tab holds the per-degree weather-slope table used by the forecast, plus the
+forecast weather provider and history temperature sensor. There is no separate
+duplicate subtab row.
 Live values are loaded from the inverter every time the page is accessed and can
 be refreshed manually. A field whose entity is missing, unavailable or has no usable metadata
 is shown as **Not mapped** or **Unavailable** and stays read-only; the backend
@@ -275,9 +293,10 @@ deviation is detected.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Deye Energy**.
 4. Choose an inverter profile (for the kbialek MQTT add-on choose **Sunsynk**),
-   then work through the wizard's device, mapping-mode, entity-selection
-   (including the capability test) and price/forecast steps; review the summary
-   and confirm.
+   then work through the wizard: inverter device, mapping method, entity
+   selection (including TOU and energy details), prices and weather, a
+   read-only capability test, inverter power settings, and finally a summary
+   to review and confirm.
 5. Add the card to a dashboard:
 
    ```yaml
@@ -290,7 +309,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.20
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
       type: module
 ```
 
@@ -372,7 +391,9 @@ From.
 These are tabs on the base Schedule page alongside **Manual schedule** and
 **Deye Time Of Use**:
 
-- **Tariff and distribution** for the tariff provider, plan and manual rates;
+- **Tariff and distribution** for the tariff provider, plan and manual rates,
+  plus read-only BUY/SELL price-contract details and live Octopus price data
+  for each mapped price entity;
 - **System and diagnostics** for connection status, required entities, mapping,
   physical TOU read-back, capabilities, last apply attempt and backup/restore
   controls.
@@ -416,7 +437,13 @@ Octopus Go uses the selected seller tariff's rates; the bundled DSO entry adds
 `0` because account unit rates already include distribution. Agile needs the
 rates events, and Flexible has no fixed bundled rate — enter your unit rate in
 manual mode or map the Octopus rates entities. Change the plan or enter your own
-values under the Schedule page's **Tariff and distribution** tab.
+values under the Schedule page's **Tariff and distribution** tab. That tab also
+displays, read-only, the live attributes of each mapped Octopus price entity:
+current price and unit, validity window (`start`/`end`), tariff, MPAN and serial
+number, export/smart-meter/capped/intelligent-adjusted flags, day
+minimum/maximum/average rates and price cap. Unmapped slots say “Not
+configured” and missing or unavailable entities are reported as such; the
+section makes no changes and calls no services.
 
 ### Known limitations of the tariff engine
 
@@ -445,11 +472,12 @@ values under the Schedule page's **Tariff and distribution** tab.
 ## Development
 
 ```bash
+python3 -m pip install pytest pyyaml    # test dependencies (no dependency manifest)
 python3 -m pytest -q                    # full Python suite
 for file in tests/*.js; do node "$file"; done  # all frontend suites
 ```
 
-The suite currently holds 42 Python and 38 JavaScript test files, including
+The suite currently holds 42 Python and 39 JavaScript test files, including
 `tests/test_power_forecast.py` (model, sanitisation, dynamic Home items,
 per-item weather flags, power/energy conversion, yesterday actuals, cache
 signature and payload) and `tests/test_forecast_card.js` (card rendering,

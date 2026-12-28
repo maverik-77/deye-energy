@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.20
-const PF_RESOURCE_REVISION = "0.8.3.20";
+// Resource revision: v=0.8.3.21
+const PF_RESOURCE_REVISION = "0.8.3.21";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -989,9 +989,9 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
           item.entity,
         ]),
       ]),
-    ].map(([title, items]) => `<div style="flex:1;min-width:220px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(118,166,190,.18);">
-        <div style="font-size:11px;color:#9eb8c8;letter-spacing:.4px;text-transform:uppercase;">${this._esc(title)}</div>
-        <div style="display:flex;align-items:center;gap:16px;margin-top:8px;">
+    ].map(([title, items]) => `<div style="display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:220px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(118,166,190,.18);">
+        <div style="font-size:11px;color:#9eb8c8;letter-spacing:.4px;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;">${this._esc(title)}</div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:nowrap;min-width:0;">
           ${items.map(([kind, value, color, entity]) => `<div style="display:flex;align-items:center;gap:7px;min-width:0;">${this._summaryIcon(kind, color)}${this._entityValue(value, entity, `font-size:18px;font-weight:800;color:${color};text-shadow:0 0 14px ${color}55;white-space:nowrap;`)}</div>`).join('')}
         </div>
       </div>`).join('');
