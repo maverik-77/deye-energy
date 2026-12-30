@@ -1,7 +1,7 @@
 """Export and restore the non-secret configuration-entry wiring.
 
 The Lovelace card already exports every editable ``deye_energy_*`` setting
-entity, the tariff block, the six physical TOU rows and the card theme.  What
+entity, the six physical TOU rows and the card theme.  What
 it could not capture was the part of the configuration that lives in the
 config entry itself: which Home Assistant entities the integration reads and
 writes, the inverter provider, the mapping mode and the work-mode option
@@ -10,9 +10,7 @@ or a move to another installation.
 
 This module is deliberately narrow:
 
-* Only keys that describe *wiring* are included.  Tariff values are owned by
-  ``save_tariff_settings`` and are exported separately, so they are excluded
-  here to keep a single authority for each value.
+* Only keys that describe *wiring* are included.
 * Nothing in a config entry is a secret, so no redaction is required.
 * A restore never guesses.  An entity mapping is applied only when the target
   entity actually exists; anything else is reported back as skipped instead of
@@ -32,11 +30,6 @@ from .const import (
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_SOH_SENSOR,
     CONF_BATTERY_TEMPERATURE_SENSOR,
-    CONF_BUY_PRICE_CONTRACT,
-    CONF_BUY_PRICE_TODAY_SENSOR,
-    CONF_BUY_PRICE_TOMORROW_SENSOR,
-    CONF_BUY_SELLER_ID,
-    CONF_BUY_SELLER_TARIFF_ID,
     CONF_CHARGE_CURRENT_NUMBER,
     CONF_DAILY_BATTERY_CHARGE_SENSOR,
     CONF_DAILY_BATTERY_DISCHARGE_SENSOR,
@@ -64,8 +57,6 @@ from .const import (
     CONF_LOAD_POWER_SENSOR,
     CONF_MAPPING_MODE,
     CONF_MAX_SELL_POWER_NUMBER,
-    CONF_PRICE_SENSOR,
-    CONF_PRICE_SOURCE,
     CONF_PV1_CURRENT_SENSOR,
     CONF_PV1_POWER_SENSOR,
     CONF_PV1_VOLTAGE_SENSOR,
@@ -74,9 +65,6 @@ from .const import (
     CONF_PV2_VOLTAGE_SENSOR,
     CONF_PV3_POWER_SENSOR,
     CONF_PV_POWER_SENSOR,
-    CONF_SELL_PRICE_CONTRACT,
-    CONF_SELL_PRICE_TOMORROW_SENSOR,
-    CONF_TARIFF_CATALOG_URL,
     CONF_TOU_GRID_BOTH_OPTION,
     CONF_TOU_GRID_DISABLE_OPTION,
     CONF_TOU_GRID_ENABLE_OPTION,
@@ -105,10 +93,6 @@ ENTITY_KEYS = _TOU_ENTITY_KEYS | frozenset({
     CONF_CHARGE_CURRENT_NUMBER,
     CONF_GRID_CHARGE_CURRENT_NUMBER,
     CONF_BATTERY_SOC_SENSOR,
-    CONF_PRICE_SENSOR,
-    CONF_SELL_PRICE_TOMORROW_SENSOR,
-    CONF_BUY_PRICE_TODAY_SENSOR,
-    CONF_BUY_PRICE_TOMORROW_SENSOR,
     CONF_GRID_POWER_SENSOR,
     CONF_PV_POWER_SENSOR,
     CONF_LOAD_POWER_SENSOR,
@@ -155,7 +139,7 @@ NUMBER_KEYS = frozenset({CONF_INVERTER_MAX_POWER_W})
 
 BOOL_KEYS: frozenset[str] = frozenset()
 
-DICT_KEYS = frozenset({CONF_BUY_PRICE_CONTRACT, CONF_SELL_PRICE_CONTRACT})
+DICT_KEYS: frozenset[str] = frozenset()
 
 TEXT_KEYS = frozenset({
     CONF_WORK_MODE_SELL_OPTION,
@@ -165,10 +149,6 @@ TEXT_KEYS = frozenset({
     CONF_TOU_GRID_DISABLE_OPTION,
     CONF_TOU_GRID_GENERATOR_OPTION,
     CONF_TOU_GRID_BOTH_OPTION,
-    CONF_TARIFF_CATALOG_URL,
-    CONF_BUY_SELLER_ID,
-    CONF_BUY_SELLER_TARIFF_ID,
-    CONF_PRICE_SOURCE,
 })
 
 ALL_KEYS = (

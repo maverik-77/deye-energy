@@ -38,6 +38,17 @@ function check(condition, message) {
 const card = new sandbox.GraphsCard();
 card._hass = { states: {}, connected: true, callApi: async () => [] };
 
+// Smooth hover interpolation: binary search between bracketing samples,
+// clamped outside the sampled range.
+const interpPoints = [[0, 0], [1000, 10], [2000, 20]];
+check(card._interpolateSeriesAt(interpPoints, 500) === 5, "hover interpolation must halfway between bracketing samples");
+check(card._interpolateSeriesAt(interpPoints, 1500) === 15, "hover interpolation must follow the second segment");
+check(card._interpolateSeriesAt(interpPoints, 1000) === 10, "hover interpolation must hit exact samples");
+check(card._interpolateSeriesAt(interpPoints, -100) === 0, "hover interpolation must clamp before the first sample");
+check(card._interpolateSeriesAt(interpPoints, 3000) === 20, "hover interpolation must clamp after the last sample");
+check(card._interpolateSeriesAt([], 100) === null, "hover interpolation must return null for empty series");
+check(card._interpolateSeriesAt([[42, 7]], 99) === 7, "hover interpolation must return the only sample");
+
 // Ranges
 const ranges = card._ranges();
 check(ranges.some(r => r[0] === "5min"), "missing 5min range");
@@ -253,6 +264,14 @@ card._history = {};
   card._range = "24h";
 
   const graphSource = fs.readFileSync(path.join(__dirname, "..", "custom_components", "deye_energy", "www", "deye-energy-graphs-card.js"), "utf8");
+  check(graphSource.includes("addEventListener('pointerdown'"), "graph hover must show on pointerdown for touch");
+  check(graphSource.includes("addEventListener('pointermove'"), "graph hover must use pointermove");
+  check(graphSource.includes("addEventListener('pointercancel'"), "graph hover must handle pointercancel");
+  check(!graphSource.includes("addEventListener('mousemove'"), "graph hover must not rely on mousemove alone");
+  check(graphSource.includes("touch-action:pan-y"), "graph hover must allow vertical page scroll while scrubbing");
+  check(graphSource.includes("requestAnimationFrame"), "graph hover must coalesce moves through requestAnimationFrame");
+  check(graphSource.includes("g-hover-num") && graphSource.includes("textContent"), "graph hover readout must update text nodes instead of rebuilding innerHTML");
+  check(!graphSource.includes("ids: this._allEntityIds().map"), "graph render signature must not rebuild on live entity last_updated");
   check(graphSource.includes("rgba(77,163,255,.9)"), "range pills should keep the blue level-1 accent");
   check(/\.gg \{[^}]*color:#c9b38f/.test(graphSource), "group tabs should use level-2 base styling");
   check(/\.gg\.active \{[^}]*rgba\(255,183,77,\.9\)/.test(graphSource), "group tabs should use the amber level-2 accent");

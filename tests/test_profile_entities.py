@@ -106,7 +106,7 @@ class ProfileHelperEntityContractTests(unittest.TestCase):
         self.assertIn("async def async_migrate_entry", INIT_SOURCE)
         migration = INIT_SOURCE.split("async def async_migrate_entry")[1].split("def _parse_json_payload")[0]
         self.assertNotIn("data[CONF_PRICE_SENSOR]", migration)
-        self.assertIn("registry_entry_id", migration)
+        self.assertNotIn("registry_entry_id", migration)
         self.assertNotIn("async_update_entity", migration)
 
     def test_charge_entities_publish_runtime_values(self):

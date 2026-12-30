@@ -24,8 +24,6 @@ def _raw_energy_sample(index: int) -> dict:
         "grid_power": -250,
         "battery_power": 250,
         "soc": 50,
-        "sell_price": 0.5,
-        "buy_price": 0.7,
         "readings": {"pv": {"value": 1000 + index, "status": "ok"}},
         "source_quality": {"score": 100},
         "weather": {"condition": "sunny"},

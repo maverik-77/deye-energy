@@ -18,9 +18,6 @@ from .const import (
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_SOH_SENSOR,
     CONF_BATTERY_TEMPERATURE_SENSOR,
-    CONF_BUY_PRICE_TODAY_SENSOR,
-    CONF_BUY_PRICE_TOMORROW_SENSOR,
-    CONF_BUY_PRICE_CONTRACT,
     CONF_CHARGE_CURRENT_NUMBER,
     CONF_DAILY_BATTERY_CHARGE_SENSOR,
     CONF_DAILY_BATTERY_DISCHARGE_SENSOR,
@@ -48,7 +45,6 @@ from .const import (
     CONF_LOAD_POWER_SENSOR,
     CONF_MAPPING_MODE,
     CONF_MAX_SELL_POWER_NUMBER,
-    CONF_PRICE_SENSOR,
     CONF_PV1_CURRENT_SENSOR,
     CONF_PV1_POWER_SENSOR,
     CONF_PV1_VOLTAGE_SENSOR,
@@ -57,8 +53,6 @@ from .const import (
     CONF_PV2_VOLTAGE_SENSOR,
     CONF_PV3_POWER_SENSOR,
     CONF_PV_POWER_SENSOR,
-    CONF_SELL_PRICE_TOMORROW_SENSOR,
-    CONF_SELL_PRICE_CONTRACT,
     CONF_WEATHER_ENTITY,
     CONF_WORK_MODE_SELECT,
     CONF_WORK_MODE_AUX_ENTITY,
@@ -80,12 +74,6 @@ from .const import (
     PROVIDER_CUSTOM,
     conf_tou_entity,
     DOMAIN,
-)
-from .price_sources import (
-    detect_source_adapter,
-    price_mapping_fingerprint,
-    rebuild_price_contract,
-    resolve_contract_schemas,
 )
 from .inverter_provider import (
     detect_entity_max_power_w,
@@ -111,10 +99,6 @@ _ENTITY_SPEC_KEYS = (
     CONF_LOAD_POWER_SENSOR,
     CONF_BATTERY_POWER_SENSOR,
     CONF_DAILY_PV_PRODUCTION_SENSOR,
-    CONF_PRICE_SENSOR,
-    CONF_SELL_PRICE_TOMORROW_SENSOR,
-    CONF_BUY_PRICE_TODAY_SENSOR,
-    CONF_BUY_PRICE_TOMORROW_SENSOR,
     CONF_WEATHER_ENTITY,
     CONF_PV1_POWER_SENSOR,
     CONF_PV1_VOLTAGE_SENSOR,
@@ -171,8 +155,6 @@ INVERTER_FIELDS = (
     CONF_GRID_POWER_SENSOR, CONF_PV_POWER_SENSOR, CONF_LOAD_POWER_SENSOR,
     CONF_BATTERY_POWER_SENSOR, CONF_DAILY_PV_PRODUCTION_SENSOR,
 )
-PRICE_FIELDS = (CONF_PRICE_SENSOR, CONF_SELL_PRICE_TOMORROW_SENSOR, CONF_BUY_PRICE_TODAY_SENSOR, CONF_BUY_PRICE_TOMORROW_SENSOR)
-
 ENERGY_DETAIL_FIELDS = (
     CONF_PV1_POWER_SENSOR, CONF_PV1_VOLTAGE_SENSOR, CONF_PV1_CURRENT_SENSOR,
     CONF_PV2_POWER_SENSOR, CONF_PV2_VOLTAGE_SENSOR, CONF_PV2_CURRENT_SENSOR,
@@ -244,14 +226,6 @@ def _mapping_semantics_match(key: str | None, state: Any) -> bool:
     }
     if device_class in incompatible_classes:
         return False
-
-    if key in PRICE_FIELDS:
-        if device_class in {
-            "power", "energy", "voltage", "current", "battery",
-            "temperature", "frequency", "signal_strength",
-        }:
-            return False
-        return not unit or any(token in unit for token in ("/kwh", "/mwh", "gbp", "eur", "usd", "£"))
 
     semantic_units: tuple[set[str], ...] = ()
     if "power" in key:
@@ -333,20 +307,6 @@ class MappingWizardMixin:
         if hasattr(self, "_values"):
             return
         current = {**self.config_entry.data, **self.config_entry.options} if self._is_options else {}
-        # 5G.4K.3A could persist a cleared selector only inside its contract.
-        # Hydrate the central mapping key presence-aware so the Options form
-        # shows the saved empty value instead of a legacy/provider suggestion.
-        for contract_key, today_key, tomorrow_key in (
-            (CONF_BUY_PRICE_CONTRACT, CONF_BUY_PRICE_TODAY_SENSOR, CONF_BUY_PRICE_TOMORROW_SENSOR),
-            (CONF_SELL_PRICE_CONTRACT, CONF_PRICE_SENSOR, CONF_SELL_PRICE_TOMORROW_SENSOR),
-        ):
-            contract = current.get(contract_key)
-            if not isinstance(contract, dict):
-                continue
-            if today_key not in current and "today_entity" in contract:
-                current[today_key] = str(contract.get("today_entity") or "")
-            if tomorrow_key not in current and "tomorrow_entity" in contract:
-                current[tomorrow_key] = str(contract.get("tomorrow_entity") or "")
         self._values = current
         self._original_provider = current.get(CONF_INVERTER_PROVIDER)
         self._original_device_id = current.get(CONF_INVERTER_DEVICE_ID)
@@ -400,8 +360,7 @@ class MappingWizardMixin:
             entry = registry.entities.get(entity_id)
             # Sensors not registered below a HA device (device_id=None) are
             # allowed.  Only an explicit assignment to a different device is
-            # a hard safety conflict.  Prices and weather are not
-            # checked here because they intentionally belong elsewhere.
+            # a hard safety conflict.
             if entry is not None and entry.device_id and entry.device_id != device_id:
                 issues.append(f"{key}={entity_id}")
         return issues
@@ -409,10 +368,6 @@ class MappingWizardMixin:
     def _entity_default(self, key: str) -> str:
         default, domain, tokens = ENTITY_SPECS[key]
         current = self._values.get(key)
-        if key in PRICE_FIELDS and key in self._values:
-            # An explicit empty selector is a persisted user decision, not a
-            # request to rediscover or restore the provider default.
-            return str(current or "")
         # A valid saved choice always wins. Automatic suggestions are allowed
         # to fill only fields that are still missing.
         if current:
@@ -443,150 +398,13 @@ class MappingWizardMixin:
             # describes the controls needed for full operation, not fields that
             # must block saving a read-only or otherwise partial configuration.
             default = self._entity_default(key)
-            if key in PRICE_FIELDS:
-                # HA optional entity selectors can omit a cleared field.  A
-                # voluptuous default would silently put the old entity back
-                # before async_step_prices can observe that omission.  A
-                # suggested value is presentation-only and preserves presence.
-                marker = vol.Optional(
-                    key,
-                    description={"suggested_value": default},
-                )
-            else:
-                marker = vol.Optional(key, default=default) if default else vol.Optional(key)
+            marker = vol.Optional(key, default=default) if default else vol.Optional(key)
             schema[marker] = selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=entity_domain)
             )
         return vol.Schema(schema)
 
-    def _price_binding(self, entity_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        registry = er.async_get(self.hass)
-        entry = registry.entities.get(entity_id) if registry is not None else None
-        binding: dict[str, Any] = {"entity_id": entity_id}
-        metadata: dict[str, Any] = {"platform": None, "config_entry_domain": None}
-        if entry is None:
-            return binding, metadata
-        binding.update({
-            "registry_entry_id": str(getattr(entry, "id", "") or ""),
-            "platform": str(getattr(entry, "platform", "") or ""),
-            "config_entry_id": str(getattr(entry, "config_entry_id", "") or ""),
-            "unique_id": str(getattr(entry, "unique_id", "") or ""),
-            "device_id": str(getattr(entry, "device_id", "") or ""),
-        })
-        metadata["platform"] = binding["platform"] or None
-        source_entry = (
-            self.hass.config_entries.async_get_entry(binding["config_entry_id"])
-            if binding["config_entry_id"] and hasattr(self.hass.config_entries, "async_get_entry")
-            else None
-        )
-        metadata["config_entry_domain"] = str(getattr(source_entry, "domain", "") or "") or None
-        return binding, metadata
 
-    def _resolve_price_mapping_contracts(self) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-        contracts: dict[str, dict[str, Any]] = {}
-        errors: dict[str, str] = {}
-        definitions = {
-            "buy": (CONF_BUY_PRICE_CONTRACT, CONF_BUY_PRICE_TODAY_SENSOR, CONF_BUY_PRICE_TOMORROW_SENSOR),
-            "sell": (CONF_SELL_PRICE_CONTRACT, CONF_PRICE_SENSOR, CONF_SELL_PRICE_TOMORROW_SENSOR),
-        }
-        for direction, (contract_key, today_key, tomorrow_key) in definitions.items():
-            existing = self._values.get(contract_key) if isinstance(self._values.get(contract_key), dict) else {}
-            today_entity = str(
-                (self._values.get(today_key) or "")
-                if today_key in self._values
-                else (existing.get("today_entity") or "")
-            )
-            tomorrow_entity = str(
-                (self._values.get(tomorrow_key) or "")
-                if tomorrow_key in self._values
-                else (existing.get("tomorrow_entity") or "")
-            )
-            bindings: dict[str, dict[str, Any]] = {}
-            metadata_by_day: dict[str, dict[str, Any]] = {}
-            identity_matches: dict[str, bool] = {}
-            for day_name, entity_id in (("today", today_entity), ("tomorrow", tomorrow_entity)):
-                captured, metadata = self._price_binding(entity_id) if entity_id else ({}, {})
-                saved_binding = existing.get(f"{day_name}_binding")
-                saved_binding = dict(saved_binding) if isinstance(saved_binding, dict) else {}
-                saved_entity = str(existing.get(f"{day_name}_entity") or saved_binding.get("entity_id") or "")
-                same_identity = bool(
-                    saved_entity == entity_id
-                    or (
-                        entity_id
-                        and saved_binding.get("registry_entry_id")
-                        and captured.get("registry_entry_id")
-                        and saved_binding.get("registry_entry_id") == captured.get("registry_entry_id")
-                    )
-                )
-                identity_matches[day_name] = same_identity
-                bindings[day_name] = saved_binding if same_identity and saved_binding else captured
-                metadata_by_day[day_name] = metadata
-            reusable = dict(existing)
-            if all(identity_matches.values()):
-                reusable.update({
-                    "today_entity": today_entity,
-                    "tomorrow_entity": tomorrow_entity,
-                    "mapping_fingerprint": price_mapping_fingerprint(today_entity, tomorrow_entity),
-                })
-            adapters: dict[str, str] = {}
-            for day_name, entity_id in (("today", today_entity), ("tomorrow", tomorrow_entity)):
-                metadata = metadata_by_day[day_name]
-                detected = detect_source_adapter(
-                    entity_id,
-                    platform=metadata.get("platform"),
-                    config_entry_domain=metadata.get("config_entry_domain"),
-                )
-                saved_adapter = str(
-                    existing.get(f"resolved_adapter_{day_name}")
-                    or existing.get("source_adapter")
-                    or ""
-                )
-                adapters[day_name] = (
-                    saved_adapter
-                    if detected == "generic"
-                    and identity_matches[day_name]
-                    and saved_adapter in {"octopus_energy", "generic", "custom"}
-                    else detected
-                )
-            contract = rebuild_price_contract(
-                reusable,
-                direction,
-                today_entity,
-                tomorrow_entity,
-                adapters["today"],
-                adapters["tomorrow"],
-            )
-            contract.update({
-                "today_entity": today_entity,
-                "tomorrow_entity": tomorrow_entity,
-                "resolved_today_entity": today_entity,
-                "resolved_tomorrow_entity": tomorrow_entity,
-                "today_binding": bindings["today"],
-                "tomorrow_binding": bindings["tomorrow"],
-                "stable_identity_today_status": "unmapped" if not today_entity else "bound" if bindings["today"].get("registry_entry_id") else "entity_id_only",
-                "stable_identity_tomorrow_status": "unmapped" if not tomorrow_entity else "bound" if bindings["tomorrow"].get("registry_entry_id") else "entity_id_only",
-                "stable_identity_today_reason": "user_unmapped" if not today_entity else "",
-                "stable_identity_tomorrow_reason": "user_unmapped" if not tomorrow_entity else "",
-            })
-            if not today_entity:
-                contract["today_binding"] = {}
-                contract["resolved_schema_today"] = {}
-            if not tomorrow_entity:
-                contract["tomorrow_binding"] = {}
-                contract["resolved_schema_tomorrow"] = {}
-            today_state = self.hass.states.get(today_entity) if today_entity else None
-            tomorrow_state = self.hass.states.get(tomorrow_entity) if tomorrow_entity else None
-            contract, diagnostics = resolve_contract_schemas(contract, today_state, tomorrow_state)
-            if today_entity and today_state is None:
-                errors[today_key] = "mapped_entity_missing"
-            elif today_state is not None and diagnostics["today"]["status"] == "unsupported_price_schema":
-                errors[today_key] = "unsupported_price_schema"
-            if tomorrow_entity and tomorrow_state is None:
-                errors[tomorrow_key] = "mapped_entity_missing"
-            elif tomorrow_state is not None and diagnostics["tomorrow"]["status"] == "unsupported_price_schema":
-                errors[tomorrow_key] = "unsupported_price_schema"
-            contracts[direction] = contract
-        return contracts, errors
 
     def _required_fields(self) -> set[str]:
         provider = str(self._values.get(CONF_INVERTER_PROVIDER, DEFAULT_INVERTER_PROVIDER))
@@ -693,7 +511,7 @@ class MappingWizardMixin:
             "selling": (CONF_WORK_MODE_SELECT, CONF_MAX_SELL_POWER_NUMBER, CONF_DISCHARGE_CURRENT_NUMBER, CONF_BATTERY_SOC_SENSOR),
             "charging": (CONF_WORK_MODE_SELECT, CONF_CHARGE_CURRENT_NUMBER, CONF_GRID_CHARGE_CURRENT_NUMBER, CONF_BATTERY_SOC_SENSOR),
             "full_tou": TOU_FIELDS,
-            "schedule_data": (CONF_BATTERY_SOC_SENSOR, CONF_GRID_POWER_SENSOR, CONF_PV_POWER_SENSOR, CONF_LOAD_POWER_SENSOR, CONF_BATTERY_POWER_SENSOR, CONF_PRICE_SENSOR),
+            "schedule_data": (CONF_BATTERY_SOC_SENSOR, CONF_GRID_POWER_SENSOR, CONF_PV_POWER_SENSOR, CONF_LOAD_POWER_SENSOR, CONF_BATTERY_POWER_SENSOR),
         }
         provider = provider_profile(str(self._values.get(CONF_INVERTER_PROVIDER, DEFAULT_INVERTER_PROVIDER)))
         report: dict[str, dict[str, Any]] = {}
@@ -802,34 +620,13 @@ class MappingWizardMixin:
     async def async_step_energy_details(self, user_input=None):
         if user_input is not None:
             self._values.update(user_input)
-            return await self.async_step_prices()
+            return await self.async_step_weather()
         return self.async_show_form(
             step_id="energy_details",
             data_schema=self._entity_schema(ENERGY_DETAIL_FIELDS),
             description_placeholders={"section": "Deye inverter and energy flows — details"},
         )
 
-    async def async_step_prices(self, user_input=None):
-        if user_input is not None:
-            # Optional entity selectors may omit a cleared field entirely.
-            # Persist all four keys explicitly so reload/reconfigure cannot
-            # confuse a user-cleared field with an old, never-configured entry.
-            for key in PRICE_FIELDS:
-                self._values[key] = str(user_input.get(key) or "")
-            contracts, errors = self._resolve_price_mapping_contracts()
-            if not errors:
-                self._values[CONF_BUY_PRICE_CONTRACT] = contracts["buy"]
-                self._values[CONF_SELL_PRICE_CONTRACT] = contracts["sell"]
-                return await self.async_step_weather()
-            return self.async_show_form(
-                step_id="prices",
-                data_schema=self._entity_schema(PRICE_FIELDS),
-                errors=errors,
-                description_placeholders={"validation": "Fix the mapping or make the price source schema explicit."},
-            )
-        # This wizard maps Home Assistant entities only. Operator, tariff,
-        # rates and flow signs are edited in the card after explicit saving.
-        return self.async_show_form(step_id="prices", data_schema=self._entity_schema(PRICE_FIELDS))
 
     async def async_step_weather(self, user_input=None):
         if user_input is not None:

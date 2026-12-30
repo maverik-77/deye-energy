@@ -478,28 +478,31 @@ function test_manual_remove_asks_for_confirmation() {
   }
 }
 
-function test_schedule_tabs_default_to_manual_and_switch_between_all_four() {
+function test_schedule_tabs_default_to_manual_and_switch_between_all_three() {
   const { card } = makeCard();
   const touPanel = "<div>tou panel</div>";
-  const tariffPanel = "<div>tariff panel</div>";
   const systemPanel = "<div>system panel</div>";
   assertEqual(card._scheduleTab, "manual", "Manual schedule must be the default page tab");
-  const manual = card.renderScheduleTabs("<div>manual panel</div>", touPanel, tariffPanel, systemPanel);
-  const tabOrder = ['data-schedule-tab="manual"', 'data-schedule-tab="tou"', 'data-schedule-tab="tariff"', 'data-schedule-tab="system"'].map((marker) => manual.indexOf(marker));
-  assertTrue(tabOrder.every((position) => position >= 0), "All four Schedule tabs must be present");
-  assertTrue(tabOrder.every((position, index) => index === 0 || tabOrder[index - 1] < position), "Tabs must be ordered Manual, TOU, Tariff, System");
+  const manual = card.renderScheduleTabs("<div>manual panel</div>", touPanel, systemPanel);
+  const tabOrder = ['data-schedule-tab="manual"', 'data-schedule-tab="tou"', 'data-schedule-tab="system"'].map((marker) => manual.indexOf(marker));
+  assertTrue(tabOrder.every((position) => position >= 0), "All three Schedule tabs must be present");
+  assertTrue(tabOrder.every((position, index) => index === 0 || tabOrder[index - 1] < position), "Tabs must be ordered Manual, TOU, System");
   assertTrue(!manual.includes('data-schedule-tab="work"'), "Work schedule tab must be removed");
   assertTrue(manual.includes('class="active" data-schedule-tab="manual"'), "Manual tab must be active by default");
+  assertTrue(manual.includes('role="tablist"'), "Schedule controls must be a tablist");
+  assertTrue(manual.includes('role="tab"'), "Schedule controls must be tabs");
+  assertTrue(manual.includes('aria-selected="true"'), "Active schedule tab must be aria-selected");
+  assertTrue(manual.includes('role="tabpanel"'), "Schedule panels must be tabpanels");
   assertTrue(manual.includes('data-schedule-panel="manual"'), "Manual panel must be present");
   assertTrue(manual.includes('data-schedule-panel="tou" hidden'), "TOU panel must be hidden by default");
-  assertTrue(manual.includes('data-schedule-panel="tariff" hidden'), "Tariff panel must be hidden by default");
   assertTrue(manual.includes('data-schedule-panel="system" hidden'), "System panel must be hidden by default");
-  assertTrue(manual.includes("tariff panel") && manual.includes("system panel"), "Tariff and System panels must be rendered");
+  assertTrue(manual.includes("system panel"), "System panel must be rendered");
+  assertTrue(!manual.includes('data-schedule-tab="tariff"'), "Tariff tab must be removed");
   assertEqual((manual.match(/class="active"/g) || []).length, 1, "Exactly one tab must be active");
 
-  for (const tab of ["tou", "tariff", "system"]) {
+  for (const tab of ["tou", "system"]) {
     card._scheduleTab = tab;
-    const html = card.renderScheduleTabs("<div>manual panel</div>", touPanel, tariffPanel, systemPanel);
+    const html = card.renderScheduleTabs("<div>manual panel</div>", touPanel, systemPanel);
     assertTrue(html.includes(`class="active" data-schedule-tab="${tab}"`), `${tab} tab must become active`);
     assertTrue(html.includes(`data-schedule-panel="${tab}"`) && !html.includes(`data-schedule-panel="${tab}" hidden`), `${tab} panel must be visible when active`);
     assertTrue(html.includes('data-schedule-panel="manual" hidden'), `Manual panel must be hidden on ${tab}`);
@@ -509,13 +512,12 @@ function test_schedule_tabs_default_to_manual_and_switch_between_all_four() {
 
 function test_schedule_tabs_show_active_source_banner() {
   const { card } = makeCard();
-  let html = card.renderScheduleTabs("<div>manual panel</div>");
-  assertTrue(!html.includes("data-schedule-source-banner"), "No source banner while stored schedule slots are active");
+  assertTrue(!card.renderManualScheduleTab().includes("data-schedule-source-banner"), "No source banner while manual schedule is inactive");
+  assertTrue(!card.renderScheduleTabs("<div>manual panel</div>").includes("data-schedule-source-banner"), "Schedule shell must not show the banner above other tabs");
 
   card.applyManualScheduleState({ active: true, rows: [] });
-  html = card.renderScheduleTabs("<div>manual panel</div>");
-  assertTrue(html.includes("data-schedule-source-banner"), "Source banner must appear while manual schedule is active");
-  assertTrue(html.includes("data-schedule-source-banner"), "Banner must name the active trigger source");
+  assertTrue(!card.renderScheduleTabs("<div>manual panel</div>").includes("data-schedule-source-banner"), "Schedule shell must not show the banner above other tabs while active");
+  assertTrue(card.renderManualScheduleTab().includes("data-schedule-source-banner"), "Source banner must appear only in the Manual schedule tab while active");
 }
 
 function test_manual_tab_uses_the_schedule_page_styling() {
@@ -540,9 +542,9 @@ function test_schedule_panels_are_removed_from_the_settings_overlay() {
   ]) {
     assertTrue(!source.includes(removed), `Obsolete settings overlay code must be removed: ${removed}`);
   }
-  assertTrue(source.includes('scheduleTabButton("tariff", "Tariff and distribution")'), "Tariff must render as a Schedule tab");
+  assertTrue(!source.includes('scheduleTabButton("tariff"'), "Tariff tab must be removed");
   assertTrue(source.includes('scheduleTabButton("system", "System and diagnostics")'), "System must render as a Schedule tab");
-  assertTrue(source.includes("renderScheduleTabs(") && source.includes("renderManualScheduleTab(") && source.includes("renderTouSettingsContent(") && source.includes("renderTariffTab(") && source.includes("renderDiagnostics("), "Manual, TOU, Tariff and System must render as page tabs");
+  assertTrue(source.includes("renderScheduleTabs(") && source.includes("renderManualScheduleTab(") && source.includes("renderTouSettingsContent(") && source.includes("renderDiagnostics("), "Manual, TOU and System must render as page tabs");
 }
 
 function test_page_schedule_controls_are_bound_in_the_dashboard_binder() {
@@ -557,13 +559,13 @@ function test_page_schedule_controls_are_bound_in_the_dashboard_binder() {
     "[data-manual-activate]", "[data-manual-deactivate]",
     "[data-mapping-field]", "[data-refresh-mapping]", "[data-edit-mapping]",
     "[data-cancel-mapping]", "[data-save-mapping]",
-    "[data-tariff-field]", "[data-save-tariff]", "[data-refresh-tariff]",
+    "[data-save-power-flow-signs]",
     "[data-export-config]", "[data-create-backup]", "[data-restore-backup]",
     "[data-restore-defaults]", "[data-import-config-open]", "[data-import-config]",
   ]) {
     assertTrue(dashboard.includes(selector), `${selector} must be bound on the page`);
   }
-  assertTrue(dashboard.includes('["manual", "tou", "tariff", "system"]'), "schedule tab handler must accept all four Schedule tabs");
+  assertTrue(dashboard.includes('["manual", "tou", "system"]'), "schedule tab handler must accept all three Schedule tabs");
   assertTrue(dashboard.includes("[data-control-toggle]") || dashboard.includes("data-control-toggle"), "shared Deye control button must be bound on the page");
   assertTrue(dashboard.includes("toggleControl"), "shared Deye control must keep its handler");
   assertTrue(!source.includes("data-open-settings"), "settings gear handler must be removed");
@@ -923,7 +925,7 @@ const tests = [
   test_manual_editing_lifecycle_clears_only_on_save,
   test_manual_row_reorder_keeps_each_row_duration,
   test_manual_remove_asks_for_confirmation,
-  test_schedule_tabs_default_to_manual_and_switch_between_all_four,
+  test_schedule_tabs_default_to_manual_and_switch_between_all_three,
   test_schedule_tabs_show_active_source_banner,
   test_manual_tab_uses_the_schedule_page_styling,
   test_schedule_panels_are_removed_from_the_settings_overlay,

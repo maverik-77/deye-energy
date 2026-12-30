@@ -1,68 +1,65 @@
-# Deye Energy 0.8.3.21
+# Deye Energy 0.8.3.22
 
-Release date: 2026-12-28
-Card resource revision: `v=0.8.3.21`
+Release date: 2026-12-30
+Card resource revision: `v=0.8.3.22`
 Repository: <https://github.com/maverik-77/deye-energy>
 
 ## Summary
 
-Forecast, Power Flow and Octopus price-display release. The Forecast card's
-four headline pills now use a compact label/value header row with condensed
-secondary lines: Today and Tomorrow show weather condition icons and
-temperature context, Tomorrow adds its weekday and largest forecast item, and
-Next 7 days shows average kWh/day plus the week's temperature range/mean
-instead of P10–P90/confidence text. Power Flow summary widgets are now
-compact single-row title/value chips. The Schedule page's **Tariff and
-distribution** tab now shows read-only BUY/SELL price-contract details for
-every adapter and a read-only **Octopus price data** section for each mapped
-buy/sell today/tomorrow entity. This is a front-end behavior change.
+Tariff and price removal release. Price and tariff handling has been removed
+from the backend, configuration flow, services, sensors and main card. The
+Schedule page now has three tabs — Manual schedule, Deye Time Of Use and
+System and diagnostics — and the manual-active message appears only in Manual
+schedule. Power-flow polarity is preserved in System and diagnostics and is
+saved through the new `save_power_flow_signs` service. Graphs hover handling
+is pointer- and animation-frame-based with interpolated values. Licence
+attribution now credits pasierbrg for the upstream code and maverik-77 for
+subsequent work.
 
-## Added
+## Removed
 
-- **Read-only Octopus price data on the Tariff and distribution tab.**
-  One panel per buy/sell today/tomorrow slot reads the live state of the mapped
-  entity: current price and unit, validity window (`start`/`end`), tariff,
-  MPAN, serial number, export/smart-meter/capped/intelligent-adjusted flags,
-  day minimum/maximum/average rates and price cap. Unmapped slots say “Not
-  configured”; missing or unavailable entities are reported as such. The
-  section is display-only and calls no services.
-- **Forecast headline pill weather and top-item detail.** Today and Tomorrow
-  show a representative MDI weather icon and weather line; Tomorrow adds its
-  weekday and largest forecast item, and the Today pill still shows the weather
-  line when `today_detail` is unavailable.
+- **Tariff and price functionality.** Removed `tariffs.py`, `tariff_catalog.py`,
+  `price_sources.py` and `tariff_catalog.json`; the configuration wizard's
+  Prices step; the `save_tariff_settings` and `refresh_tariff_catalog`
+  services; scalar price sensors; the `minimum_sell_price` number and Manual
+  Schedule `min_sell_price` field; the price guard and price-contract/catalogue
+  machinery; and the main card's price tables, Tariff and distribution tab and
+  read-only Octopus price-data section.
+- **Price/tariff documentation and tests.** Removed price/tariff claims from
+  the user and developer docs and deleted the tariff/price test suites.
+  Existing saved price/tariff settings are no longer read or edited.
 
 ## Changed
 
-- **Compact Forecast headline pills.** All four pills use a compact
-  label/value header row with condensed secondary lines; Next 7 days shows
-  average kWh/day plus the seven-day temperature range/mean instead of
-  P10–P90/confidence text. The pill grid and type are tightened.
-- **Compact Power Flow summary chips.** The summary widgets below the diagram
-  are single-row title/value chips with no stacked title row or vertical
-  margin.
-- **Documentation audit.** Corrected Inverter configuration tab contents,
-  forecast provider blending and Weather slope tab location, per-day legend
-  wording, hourly kWh heatmap documentation, diagnostics wording, trigger-log
-  pagination, Graph config location, quick-start wizard order and the
-  Development test-dependency instructions.
+- **Power-flow polarity preserved.** `grid_positive_is_import` and
+  `battery_positive_is_discharge` (both defaulting to `True`) are edited in
+  System and diagnostics and saved with `save_power_flow_signs`.
+  `dashboard_state` exposes them as `power_flow_signs`.
+- **Configuration export/import and wiring restore.** Export/import carries
+  `power_flow_signs` instead of tariff settings; wiring restore no longer
+  includes price contracts, catalogue URL or seller identifiers.
+- **Graphs hover performance.** Pointer events, `requestAnimationFrame`
+  throttling, binary-search series interpolation, cached bounding rectangles
+  and change-only readout updates; live entity `last_updated` no longer
+  triggers re-renders during hover.
+- **Licence and attribution.** Dual copyright notices for pasierbrg and
+  maverik-77 with an explicit provenance block identifying Deye Energy as the
+  SUN-16K-SG01LP1-EU-specific fork of Deye Energy Manager.
 
 ## Tests and docs
 
-- Suite remains 655 Python tests (33 subtests) and is now 39 JavaScript test
-  files. Added `tests/test_tariff_tab_octopus.js`; expanded
-  `tests/test_forecast_card.js` and `tests/test_power_flow_card.js` for the
-  pill, weather-icon, summary-chip and Octopus read-only behavior.
+- Suite is 565 Python tests (33 subtests) and 30 Node test files.
 - Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
   `docs/ARCHITECTURE.md`, `CHANGELOG.md` and these release notes.
-- Bumped the Deye Energy integration/card resource version to **0.8.3.21**.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.22**.
 
 ## Upgrade notes
 
 - **Restart Home Assistant** after updating the integration as required by your
   installation method, then **hard-refresh the browser** (clear cache / Ctrl+F5)
-  to load the new Lovelace resources (`?v=0.8.3.21`).
-- No backend behavior change is included; the Forecast, Power Flow and Tariff
-  tab changes are in the bundled frontend cards.
+  to load the new Lovelace resources (`?v=0.8.3.22`).
+- This release changes both backend and frontend behavior. Power-flow sign
+  settings are preserved; price and tariff settings are no longer used.
 
 ## Notes
 

@@ -209,8 +209,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             "dashboard_width:",
             "mobile:",
             "flow_animation_speed:",
-            "prices_ratio:",
-            "buy_prices_ratio:",
         ):
             self.assertIn(key, source)
 
@@ -275,17 +273,15 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('numberCell("power")', tou)
         self.assertIn('numberCell("voltage")', tou)
 
-    def test_schedule_tabs_include_tariff_and_system_not_settings_overlay(self):
+    def test_schedule_tabs_include_manual_tou_and_system_not_settings_overlay(self):
         source = self.sources[0]
-        schedule_tabs = extract_method(source, 'renderScheduleTabs(manualPanel, touPanel = "", tariffPanel = "", systemPanel = "") {')
+        schedule_tabs = extract_method(source, 'renderScheduleTabs(manualPanel, touPanel = "", systemPanel = "") {')
         for required in (
             'scheduleTabButton("manual", "Manual schedule")',
             'scheduleTabButton("tou", "Deye Time Of Use")',
-            'scheduleTabButton("tariff", "Tariff and distribution")',
             'scheduleTabButton("system", "System and diagnostics")',
-            'panel("tariff", tariffPanel)',
             'panel("system", systemPanel)',
-            '["manual", "tou", "tariff", "system"]',
+            '["manual", "tou", "system"]',
         ):
             self.assertIn(required, schedule_tabs)
         for removed in (
@@ -298,6 +294,8 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             'settings-content',
             'tabButton("tariff"',
             'tabButton("system"',
+            "Tariff and distribution",
+            "renderTariffTab(",
             "Mode settings",
             "History and data",
             "data-save-default-settings",
@@ -308,7 +306,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             self.assertNotIn(removed, source)
         render = extract_method(source, "renderV073()")
         self.assertIn(
-            "this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderTariffTab(), this.renderDiagnostics())",
+            "this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderDiagnostics())",
             render,
         )
 
@@ -391,7 +389,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         ):
             self.assertIn(required, method)
 
-    def test_schedule_tariff_and_system_panels_keep_responsive_diagnostics(self):
+    def test_system_panel_keeps_responsive_diagnostics(self):
         source = self.sources[0]
         self.assertIn(".diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))", source)
         self.assertIn("@media(max-width:980px)", source)
@@ -409,8 +407,6 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
             "center_dashboard: true",
             "fit_to_width: false",
             "allow_horizontal_scroll: false",
-            "prices_ratio: 0.80",
-            "buy_prices_ratio: 0.80",
             "flow_animation_speed: 6",
             'mobile: {',
             'mode: "auto"',
@@ -422,7 +418,8 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn("asNumber(", method)
         self.assertIn("asBool(", method)
         self.assertIn("clamp(", method)
-        self.assertIn('["prices", "schedule"]', method)
+        self.assertIn('["schedule"]', method)
+        self.assertNotIn('prices_ratio', method)
         self.assertNotIn('"settings"', method)
 
     def test_render_uses_layout_config_for_dashboard(self):
@@ -437,17 +434,15 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn('if (layout.allow_horizontal_scroll) {', render)
         self.assertIn('dashStyle.push("overflow-x:auto")', render)
         self.assertIn('dashStyle.push("overflow-x:hidden")', render)
-        self.assertIn('layout.is_mobile ? "grid-template-columns:minmax(0,1fr)"', render)
-        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr", render)
+        self.assertNotIn('prices_ratio', render)
+        self.assertNotIn('showPrices', render)
         self.assertIn('if (layout.layout_mode === "grid" && layout.grid_columns)', render)
-        self.assertIn("const showPrices = isSingle ? layout.section === \"prices\" : layout.sections.prices;", render)
-        self.assertIn('const showSchedule = isSingle ? layout.section === "schedule" : layout.sections.schedule;', render)
         self.assertIn('<div class="dem-v073" style="${demStyle}">', render)
-        self.assertIn("${infoGridSection}", render)
+        self.assertNotIn("${infoGridSection}", render)
         self.assertNotIn("status_energy", render)
         self.assertNotIn("${statusSection}", render)
         # Mobile-safe min-width/max-width reset
-        self.assertIn(".dem-v073>*,.info-grid>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}", render)
+        self.assertIn(".dem-v073>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}", render)
         self.assertIn(".dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box", render)
         self.assertIn("${scheduleSection}", render)
 
@@ -482,13 +477,12 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn("Math.min(hostWidth, viewportWidth)", method)
         self.assertIn("layout.mobile.mobile_breakpoint", method)
 
-    def test_desktop_info_grid_uses_yaml_ratios(self):
+    def test_render_uses_single_column_dashboard_grid(self):
         source = self.sources[0]
         render = extract_method(source, "renderV073()")
-        # Desktop path keeps proportional ratios
-        self.assertIn(r"grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr", render)
-        # Mobile path collapses to single column
-        self.assertIn('layout.is_mobile ? "grid-template-columns:minmax(0,1fr)"', render)
+        self.assertNotIn('prices_ratio', render)
+        self.assertNotIn('buy_prices_ratio', render)
+        self.assertIn('dashStyle.push("grid-template-columns:1fr")', render)
 
     def test_allow_horizontal_scroll_false_hides_global_overflow(self):
         source = self.sources[0]
@@ -502,9 +496,8 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         self.assertIn(".schedule-table-card{width:100%;max-width:100%;min-width:0;box-sizing:border-box", source)
         self.assertIn("overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain", source)
         self.assertIn(".schedule-table{min-width:", source)
-        # Price table scrolls inside its own card
-        self.assertIn(".price-scroll{height:auto;flex:0 0 auto;min-height:0;overflow:visible", source)
-        self.assertIn(".price-scroll{height:260px;overflow:auto", source)
+        self.assertNotIn(".price-scroll", source)
+        self.assertNotIn(".price-table", source)
 
     def test_mobile_schedule_tables_stack_as_touch_cards(self):
         source = self.sources[0]
@@ -685,7 +678,7 @@ class FrontendDefaultRestoreTests(unittest.TestCase):
         render = extract_method(source, "renderV073()")
         self.assertNotIn("dialog-host", render)
         self.assertNotIn("renderDialog", render)
-        self.assertIn("${infoGridSection}", render)
+        self.assertNotIn("${infoGridSection}", render)
         self.assertIn("${scheduleSection}", render)
         self.assertNotIn("${statusSection}", render)
         self.assertNotIn("status_energy", render)

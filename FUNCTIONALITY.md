@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.21**.
+Assistant integration as of version **0.8.3.22**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -28,7 +28,6 @@ Deye Energy combines:
 - direct editing of six physical Deye TOU ranges where the selected inverter
   profile supports it;
 - work-mode, sell-power and battery-control decisions;
-- Octopus-style buy/sell tariff handling;
 - energy-history tracking;
 - trigger logs, diagnostics and safety fallbacks;
 - a seven-day appliance power forecast fitted to Recorder history and the
@@ -84,7 +83,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.22
       type: module
 ```
 
@@ -122,7 +121,6 @@ The config flow walks through mapping and safety review steps:
 | `provider_options` | Review provider-specific option values |
 | `tou_1_3` / `tou_4_6` | Map six physical TOU slots |
 | `energy_details` | Optional phase, string, battery and energy sensors |
-| `prices` | Buy/sell price entities |
 | `weather` | Hourly weather entity |
 | `capabilities` | Read-only capability report |
 | `inverter_power` | Maximum AC power ceiling |
@@ -140,18 +138,11 @@ mappings.
 Key defaults include:
 
 - provider: `sunsynk`
-- DSO: `octopus`
-- tariff plan: `intelligent_go`
-- peak rate: `0.3281 GBP/kWh`
-- off-peak rate: `0.066 GBP/kWh`
-- off-peak window: `23:30–05:30`
-- tariff mode: `automatic`
 - grid sign: positive means import
 - battery sign: positive means discharge
 - maximum AC power: `16000 W`, capped at `30000 W`
 - scheduler: disabled
 - SOC guard: enabled
-- price guard: disabled
 - emergency stop: off
 - control mode: `Schedule`
 - minimum sell SOC: `30%`
@@ -181,7 +172,7 @@ Behavior:
 ## 6. Services
 
 Service definitions are in `custom_components/deye_energy/services.yaml`.
-There are 25 services.
+There are 24 services.
 
 ### 6.1 Direct control services
 
@@ -198,15 +189,14 @@ There are 25 services.
 Battery current limits are not changed by `apply_settings`; they are owned by
 Inverter Configuration.
 
-### 6.2 Tariff and profile services
+### 6.2 Profile services
 
 | Service | Fields | Behavior |
 |---|---|---|
-| `save_tariff_settings` | `data` | Validates and saves DSO, tariff, price sources and sign conventions |
+| `save_power_flow_signs` | `data` | Validates and saves the grid/battery power sign conventions |
 | `save_charge_profile` | `grid_charge_enabled`, `target_soc` | Saves the template used when a new Charging row is created |
 | `save_normal_profile` | `physical_work_mode`, `sell_power`, `tou_soc` | Saves the Normal Operation template |
 | `save_default_settings` | `mode`, `physical_work_mode`, `sell_power` | Saves fallback state without writing immediately |
-| `refresh_tariff_catalog` | — | Refreshes the versioned tariff catalog; keeps last valid version on error |
 
 These services do not overwrite existing Manual Schedule rows or physical TOU
 slots. They affect future transitions or fallback behavior.
@@ -276,7 +266,7 @@ When disabling:
 ### 7.2 Availability
 
 `data_available` requires work mode and max sell power, plus the aux export
-switch where the provider needs it. SOC and price are intentionally excluded so
+switch where the provider needs it. SOC is intentionally excluded so
 that Zero Export does not become globally non-executable.
 
 `required_entities_complete` additionally requires battery SOC.
@@ -291,7 +281,6 @@ The manager tick:
   refresh, and the local hour is part of the cache key so completed hourly
   probe/energy buckets and `today_detail` refresh at each hour boundary);
 - reconciles TOU state;
-- refreshes tariffs;
 - syncs inverter datetime when required;
 - branches by control mode;
 - skips writes when read-only, inverter unavailable or control disabled.
@@ -310,7 +299,6 @@ Migrations include:
 - moving older read-only `deye_addon` entries to writable `sunsynk` when
   matching entities exist;
 - defaulting pre-provider entries to `lewa_reka`;
-- migrating legacy price contracts with stable registry bindings;
 - filling missing Sunsynk TOU fallbacks;
 - history migration to `HISTORY_SCHEMA_VERSION = 4`.
 
@@ -448,22 +436,13 @@ Live measurements and derived sensors include:
 - `load_power`
 - `battery_power`
 - `grid_power`
-- `energy_price`
 - `current_work_mode`
 - `current_sell_power`
 
-Price sensors include:
-
-- `sell_price_today`
-- `sell_price_tomorrow`
-- `buy_price_today`
-- `buy_price_tomorrow`
-
-Environment and tariff sensors include:
+Environment sensors include:
 
 - `daily_pv_production`
 - `weather_forecast`
-- `tariff_status`
 
 Power forecast sensors include:
 
@@ -553,7 +532,6 @@ daily energy and inverter temperature sensors.
 | Entity | Range / step |
 |---|---|
 | `minimum_sell_soc` | 0–100, step 1, `%` |
-| `minimum_sell_price` | 0–5, step 0.01, `GBP/kWh` |
 | `manual_sell_power` | 0–16000, step 100, W |
 | `default_sell_power` | 0–16000, step 100, W |
 | `charge_profile_target_soc` | 0–100, step 1, `%` |
@@ -575,7 +553,6 @@ daily energy and inverter temperature sensors.
 | `control` | Master hardware control gate |
 | `scheduler_enabled` | Enables timed schedule decisions |
 | `soc_guard_enabled` | Enables SOC safety guard |
-| `price_guard_enabled` | Enables price safety guard |
 | `emergency_stop` | Emergency stop latch |
 | `charge_profile_grid_enabled` | Allows grid charge in new Charging rows |
 
@@ -586,7 +563,6 @@ daily energy and inverter temperature sensors.
 | `sell_allowed` | Selling is permitted |
 | `charge_allowed` | Charging is permitted |
 | `soc_guard_ok` | SOC guard passes |
-| `price_guard_ok` | Price guard passes |
 | `scheduler_running` | Scheduler, control, data, mode and emergency conditions are satisfied |
 
 ### 11.6 Buttons
@@ -600,78 +576,6 @@ daily energy and inverter temperature sensors.
 | `restore_defaults` | Restore defaults |
 | `resume_manager` | Resume manager and schedule |
 | `emergency_stop` | Emergency stop |
-
----
-
-## 12. Prices, tariffs and currency
-
-Price contracts are versioned and fail closed.
-
-Supported units and bases:
-
-- `GBP/kWh`
-- `GBP/MWh`
-- `gross`
-- `net`
-
-Supported scopes:
-
-- `all_in_variable`
-- `energy_only`
-- `partial`
-
-Supported adapters:
-
-- `octopus_energy`
-- `generic`
-- `custom`
-
-Supported roles include:
-
-- `retail_buy_all_in`
-- `energy_only`
-- `market_reference`
-- `prosumer_sell`
-- custom roles
-
-Supported schemas include:
-
-- `octopus_rates_v1`
-- `start_end_price_v1`
-- `timestamp_price_v1`
-- `octopus_rate_window_v1`
-
-Parsers reject overlaps and incomplete hours, then emit normalized
-`final_price_gbp_kwh` rows. Unknown units, bases, roles or semantics block
-planning.
-
-Octopus handling:
-
-- forced gross, all-in variable and `GBP/kWh`;
-- 30-minute source rates are averaged into hourly rows;
-- `value_inc_vat` is used;
-- no fallback to numeric state;
-- distribution is added only where contract semantics require it.
-
-The bundled tariff catalog is `tariff_catalog.json`:
-
-- `schema_version: 2`
-- `catalog_version: 2026.11.09.1`
-- effective `2026-09-28`
-- valid to `2027-09-27`
-- Intelligent Go seller tariff: peak `0.3281`, off-peak `0.066`
-
-Catalog refresh is bounded to 90 days and 1,000,000 bytes, validates before
-activation, and keeps the last known good version on error.
-
-Known tariff limitations:
-
-- standing charge is not modelled;
-- the displayed tariff profile uses fixed 30-minute rows, while runtime pricing
-  remains minute-exact;
-- there is no manual flat export rate;
-- Intelligent Octopus Go dispatch slots are not used for pricing;
-- bundled/default off-peak is `23:30–05:30`.
 
 ---
 
@@ -753,7 +657,7 @@ The payload can include:
 - Power Flow display;
 - Graphs display;
 - weather;
-- tariff;
+- power-flow signs;
 - daily and monthly summaries;
 - last 288 energy samples;
 - current-hour partial context;
@@ -776,7 +680,7 @@ Full diagnostics include:
 - history schema version;
 - optional entities;
 - data quality;
-- weather and tariff status.
+- weather status.
 
 The TOU capability matrix exposes each of the six slots with:
 
@@ -811,22 +715,12 @@ Five custom cards are registered.
 
 Panels include:
 
-- prices;
-- Schedule page with **Manual schedule**, **Deye Time Of Use**,
-  **Tariff and distribution** and **System and diagnostics** tabs.
+- Schedule page with **Manual schedule**, **Deye Time Of Use** and
+  **System and diagnostics** tabs.
 
-**Tariff and distribution** contains the tariff provider, plan and manual rate
-settings, plus read-only BUY/SELL price-contract details for every adapter.
-When an Octopus Energy adapter is mapped it also shows a read-only **Octopus
-price data** section with one panel per buy/sell today/tomorrow slot, reading
-the live state of the mapped entity: current price and unit, validity window
-(`start`/`end`), tariff, MPAN, serial number, export/smart-meter/capped/
-intelligent-adjusted flags, day minimum/maximum/average rates and price cap.
-Unmapped slots say “Not configured”; missing or unavailable entities are
-reported as such. The section is display-only and calls no services.
 **System and diagnostics** includes:
 
-- export/import configuration (editable settings, tariff, physical TOU, manual schedule rows/active state, Power Flow display, Graphs display, and non-secret configuration-entry wiring such as entity mappings/provider/mode/work-mode labels);
+- export/import configuration (editable settings, power-flow signs, physical TOU, manual schedule rows/active state, Power Flow display, Graphs display, and non-secret configuration-entry wiring such as entity mappings/provider/mode/work-mode labels);
 - create/restore local browser backup (same payload as export/import);
 - restore defaults;
 - physical TOU read-back;
@@ -1151,7 +1045,6 @@ Test areas include:
 
 - manager logic and lifecycle;
 - service validation;
-- price contracts and catalog semantics;
 - SOC freshness and health;
 - entity map and history migration;
 - provider migration;
@@ -1270,12 +1163,6 @@ Test areas include:
 - `sensor.deye_energy_dashboard_state` is the neutral dashboard/display snapshot
   entity.
 - Manager sensors mark attributes unrecorded to avoid Recorder duplication.
-- Standing charges are not modelled by the tariff engine.
-- Price planning is hourly.
-- There is no manual flat export rate.
-- Intelligent Octopus Go dispatch slots are not used for pricing.
-- Default off-peak is `23:30–05:30`; the live zone is evaluated at the current
-  minute, while the displayed tariff profile uses fixed 30-minute rows.
 - Older changelog entries referring to 24h/Week/Month Power Flow filters are
   historical; the current card supports only Power and Today.
 - Some historical UI/profile services remain registered even though their old

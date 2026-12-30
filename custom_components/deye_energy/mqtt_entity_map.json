@@ -11,10 +11,6 @@
       "charge_current_number": "number.deye_battery_max_charge_current",
       "grid_charge_current_number": "number.deye_grid_charge_battery_current",
       "battery_soc_sensor": "sensor.deye_battery_soc",
-      "price_sensor": "sensor.octopus_energy_electricity_17m0034926_1470001581693_export_current_rate",
-      "sell_price_tomorrow_sensor": "",
-      "buy_price_today_sensor": "sensor.electricity_17m0034926_1415291530000_current_rate",
-      "buy_price_tomorrow_sensor": "",
       "grid_power_sensor": "sensor.deye_grid_power",
       "pv_power_sensor": "sensor.deye_pv_power",
       "load_power_sensor": "sensor.deye_load_power",
@@ -138,43 +134,6 @@
         ],
         "tokens": [
           "daily pv production"
-        ]
-      },
-      "price_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "export current rate",
-          "export rate",
-          "sell price"
-        ]
-      },
-      "sell_price_tomorrow_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "sell price tomorrow",
-          "export next day rates"
-        ]
-      },
-      "buy_price_today_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "buy price today",
-          "import current rate"
-        ]
-      },
-      "buy_price_tomorrow_sensor": {
-        "domains": [
-          "sensor"
-        ],
-        "tokens": [
-          "buy price tomorrow",
-          "import next day rates"
         ]
       },
       "weather_entity": {
@@ -915,7 +874,7 @@
       "tou_fallback_templates": {}
     },
     "lewa_reka": {
-      "label": "ESPHome Deye Inverter — Lewa-Reka",
+      "label": "ESPHome Deye Inverter \u2014 Lewa-Reka",
       "entities": {},
       "match_tokens": {},
       "tou_match_tokens": {},
@@ -1015,7 +974,7 @@
           {
             "key": "inverter_temperatures",
             "title": "Inverter temperatures",
-            "unit": "°C",
+            "unit": "\u00b0C",
             "enabled": true,
             "series": [
               {
@@ -1185,7 +1144,7 @@
           {
             "key": "battery_temperatures",
             "title": "Battery temperature",
-            "unit": "°C",
+            "unit": "\u00b0C",
             "enabled": true,
             "series": [
               {

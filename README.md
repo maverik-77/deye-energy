@@ -2,21 +2,20 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.21-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.22-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
 
 Deye Energy is a custom Home Assistant integration for planning and safely
 controlling a Deye hybrid inverter. It combines a 24-hour manual schedule, the
-six physical Deye Time Of Use (TOU) ranges, energy prices and statistics in a
+six physical Deye Time Of Use (TOU) ranges and statistics in a
 family of Lovelace cards. It is built and tested for the **Deye
 SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT via
-the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile), and for a UK-style
-tariff. Other Deye inverters/models will likely need configuration/entity-mapping
+the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile). Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.21:** Forecast, Power Flow and Octopus price-display release. The Forecast card's four headline pills now use a compact label/value header row with condensed secondary lines: Today and Tomorrow show weather condition icons and temperature context, Tomorrow adds its weekday and largest forecast item, and Next 7 days shows average kWh/day plus the week's temperature range/mean instead of P10–P90/confidence text. Power Flow summary widgets are now compact single-row title/value chips. The Schedule page's **Tariff and distribution** tab now shows read-only BUY/SELL price-contract details for every adapter and a read-only **Octopus price data** section for each mapped buy/sell-today/tomorrow entity, including current price, validity window, tariff, MPAN, serial number, flags and day min/max/average rates. The resource revision moves to `v=0.8.3.21`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.22:** Tariff and price removal release. Price and tariff handling has been removed from the backend, configuration flow, services, sensors and main card: there is no longer a Tariff and distribution tab, price tables, price sensors, price guard, tariff catalogue or `save_tariff_settings` / `refresh_tariff_catalog` services. The Schedule page now has three tabs — Manual schedule, Deye Time Of Use and System and diagnostics — and the manual-active message appears only in Manual schedule. Power-flow polarity is preserved: `grid_positive_is_import` and `battery_positive_is_discharge` are now edited in System and diagnostics and saved with `save_power_flow_signs`. Graphs hover handling is pointer- and animation-frame-based with interpolated values, and licence attribution now credits pasierbrg for the upstream code and maverik-77 for subsequent work. The resource revision moves to `v=0.8.3.22`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -41,8 +40,6 @@ adaptation to work correctly.
 - **Power formatting:** the main card's live power readouts and backend decision
   text switch W→kW at 10 kW (2 decimals on the card, 1 decimal in backend
   decisions). Power-flow links switch at 10 kW and use 1 decimal in kW.
-- **Prices** from Octopus Energy or any mapped entity, an Octopus tariff
-  catalogue and a fully manual tariff mode.
 - **Seven-day appliance power forecast** card
   (`custom:deye-energy-forecast-card`) and sensors
   (`sensor.deye_energy_power_forecast_today`, `_tomorrow`, `_7_days`) fitted to
@@ -202,7 +199,7 @@ adaptation to work correctly.
 - Home Assistant 2026.6 or newer;
 - a **Deye SUN-16K-SG01LP1-EU** inverter whose entities are available in Home Assistant (this is the model the integration is configured and tested for; other Deye inverters/models will likely need configuration/entity-mapping adaptation);
 - **[Sunsynk / Deye Inverter Add-on (multi)](https://github.com/kbialek/deye-inverter-mqtt) by kbialek** — required for the Sunsynk/Deye MQTT profile used by the SUN-16K-SG01LP1-EU setup; ESPHome Deye (Lewa-Reka), Solarman and custom-mapping profiles do not require it, and the `deye_addon` profile is read-only;
-- optional: a weather entity, an energy price entity.
+- optional: a weather entity.
 
 ## Supported inverter connections
 
@@ -294,7 +291,7 @@ deviation is detected.
 3. **Settings → Devices & services → Add integration → Deye Energy**.
 4. Choose an inverter profile (for the kbialek MQTT add-on choose **Sunsynk**),
    then work through the wizard: inverter device, mapping method, entity
-   selection (including TOU and energy details), prices and weather, a
+   selection (including TOU and energy details), weather, a
    read-only capability test, inverter power settings, and finally a summary
    to review and confirm.
 5. Add the card to a dashboard:
@@ -309,7 +306,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.22
       type: module
 ```
 
@@ -328,7 +325,7 @@ See [INSTALL.md](INSTALL.md) for the full procedure.
   Deye Time Of Use tab or via `set_tou_slot`. Physical TOU is direct inverter
   editing/baseline; the integration does not auto-trigger TOU/schedule writes
   from it.
-- Manual rows do not overwrite physical work-mode or minimum sell-price fields.
+- Manual rows do not overwrite physical work-mode fields.
 - Battery charge, discharge and grid-charge current limits are not part of the
   schedule and are changed in **Inverter configuration**; a manual row's
   **Battery charge** toggle controls the grid-charge enable switch, not a current
@@ -354,9 +351,9 @@ an edit session stay editable, and removing a row asks for confirmation.
 The row covering the current time has a slow amber/orange text/icon glow so the
 active window is easy to spot. The manual header also contains the shared
 Deye control button.
-The base Schedule page has four tabs: **Manual schedule**, **Deye Time Of Use**,
-**Tariff and distribution**, and **System and diagnostics**. There is no
-separate settings overlay or gear button.
+The base Schedule page has three tabs: **Manual schedule**, **Deye Time Of Use**,
+and **System and diagnostics**. There is no separate settings overlay or gear
+button.
 
 Manual rows use `minimum_sell_soc` for **Stop selling at SOC**; legacy `tou_soc`
 on manual rows is ignored. The physical TOU SOC stays with each physical TOU
@@ -386,17 +383,14 @@ From.
 - The tab keeps the operation status and schedule-synchronisation summary, so
   confirmed writes and reverse-sync changes remain visible.
 
-## Tariff and distribution / System and diagnostics
+## System and diagnostics
 
-These are tabs on the base Schedule page alongside **Manual schedule** and
-**Deye Time Of Use**:
-
-- **Tariff and distribution** for the tariff provider, plan and manual rates,
-  plus read-only BUY/SELL price-contract details and live Octopus price data
-  for each mapped price entity;
-- **System and diagnostics** for connection status, required entities, mapping,
-  physical TOU read-back, capabilities, last apply attempt and backup/restore
-  controls.
+The **System and diagnostics** tab on the base Schedule page shows connection
+status, required entities, mapping, physical TOU read-back, capabilities, last
+apply attempt and backup/restore controls. It also holds the **Power-flow
+signs** editor: whether positive grid power means import and whether positive
+battery power means discharge. Saving writes the `save_power_flow_signs`
+service and the backend applies the signs to grid and battery power readings.
 
 There is no separate settings overlay, or Mode settings, profile-form, mapping
 or history overlay.
@@ -409,61 +403,13 @@ API calls. `deye_energy.apply_settings` and
 `deye_energy.get_power_flow_display` also remain registered; their historical
 behaviour is documented in the release notes.
 
-## Octopus Energy, tariff and currency
-
-Prices and cost values are displayed with GBP units (`GBP/kWh`, `GBP`). The
-integration is set up for **Octopus Energy** through the Octopus Energy Home
-Assistant integration:
-
-| Item | Default |
-|---|---|
-| Tariff | Intelligent Octopus Go (`intelligent_go`) |
-| Manual peak rate | `0.3281` GBP/kWh (32.81 p/kWh) |
-| Manual off-peak rate | `0.066` GBP/kWh (6.60 p/kWh) |
-| Bundled off-peak window | `23:30–05:30` |
-| Import price entity | `sensor.electricity_<serial>_<mpan>_current_rate` |
-| Export price entity | `sensor.octopus_energy_electricity_<serial>_<mpan>_export_current_rate` |
-
-The **Octopus Energy** price adapter understands two kinds of entity:
-
-- the Octopus Energy `current_day_rates` / `next_day_rates` event entities, whose
-  `rates` list holds half-hourly `value_inc_vat` prices (averaged into hours,
-  so Agile works when those events are enabled);
-- the `current_rate` sensors, whose `start`/`end` attributes define a validity
-  window (a flat export rate such as Outgoing covers today and tomorrow).
-
-The bundled `tariff_catalog.json` lists Octopus Energy products. Intelligent
-Octopus Go uses the selected seller tariff's rates; the bundled DSO entry adds
-`0` because account unit rates already include distribution. Agile needs the
-rates events, and Flexible has no fixed bundled rate — enter your unit rate in
-manual mode or map the Octopus rates entities. Change the plan or enter your own
-values under the Schedule page's **Tariff and distribution** tab. That tab also
-displays, read-only, the live attributes of each mapped Octopus price entity:
-current price and unit, validity window (`start`/`end`), tariff, MPAN and serial
-number, export/smart-meter/capped/intelligent-adjusted flags, day
-minimum/maximum/average rates and price cap. Unmapped slots say “Not
-configured” and missing or unavailable entities are reported as such; the
-section makes no changes and calls no services.
-
-### Known limitations of the tariff engine
-
-- the daily **standing charge** is not modelled; `56.61 p/day` is a documented
-  example figure, not a value read from the catalog or price entities;
-- manual rows and physical TOU boundaries accept whole-minute `HH:MM`. The
-  displayed tariff profile uses fixed 30-minute rows sampled at `:00` and `:30`,
-  while runtime pricing remains minute-exact; the bundled/default off-peak zone
-  is `23:30–05:30`, and the live zone is evaluated at the exact current minute;
-- there is no manual flat export rate (for example a fixed 12 p/kWh): export
-  value comes from the export price entity you map;
-- Intelligent Octopus Go dispatch slots are not used for pricing.
-
 ## Safety
 
 - Schedule decisions are made locally from the active manual rows or physical
   TOU ranges and live sensor readings.
 - This software **does not replace hardware protection** of the inverter or
   the battery; keep the limits configured on the inverter itself.
-- Missing SOC or sell-price readings block Selling First schedule entries and
+- Missing SOC readings block Selling First schedule entries and
   apply safe defaults; they do not block every write. Disabled Deye control
   blocks physical writes, and a failed Schedule TOU readback/mapping preflight
   blocks the schedule write.
@@ -485,8 +431,12 @@ including the Yesterday pill and per-item actuals). See
 [CONTRIBUTING.md](CONTRIBUTING.md). Issues:
 <https://github.com/maverik-77/deye-energy/issues>.
 
-## Upstream project
+## Upstream project and licence
 
-This English edition is adapted from the original
-[deye-energy-manager](https://github.com/pasierbrg/deye-energy-manager) project.
-The original copyright notice is kept in [LICENSE](LICENSE).
+Deye Energy is a fork of Deye Energy Manager by
+[pasierbrg](https://github.com/pasierbrg/deye-energy-manager). This
+project is now called **Deye Energy** and is specific to the Deye
+SUN-16K-SG01LP1-EU inverter, rather than a generic Deye manager.
+Code originating in the upstream project remains © pasierbrg; all
+subsequent development is © maverik-77. Both copyright notices are
+kept in [LICENSE](LICENSE).

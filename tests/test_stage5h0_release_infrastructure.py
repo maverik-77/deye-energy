@@ -441,7 +441,6 @@ def test_active_repository_metadata_uses_canonical_slug_only():
         ROOT / "RELEASE_NOTES.md",
         PACKAGE / "manifest.json",
         PACKAGE / "const.py",
-        PACKAGE / "tariff_catalog.py",
     ]
     combined = "\n".join(path.read_text(encoding="utf-8") for path in active_files)
     assert old_slug not in combined

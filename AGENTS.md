@@ -9,9 +9,9 @@ This file is for coding agents working in this repo. Follow it together with the
 ## 1) What this app is
 
 - **Domain:** `deye_energy` (see `custom_components/deye_energy/manifest.json`)
-- **Current version:** `0.8.3.21` (manifest + frontend resource revision + docs must stay consistent when bumping)
+- **Current version:** `0.8.3.22` (manifest + frontend resource revision + docs must stay consistent when bumping)
 - **Platform:** Home Assistant custom integration (HACS/custom repo), local push/control style around mapped inverter entities.
-- **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, price/tariff handling, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
+- **Main capabilities:** 24h manual schedule, 6 physical Deye TOU ranges, 7-day power forecast (weather-compensated + AI/champion-challenger helpers), power-flow/graphs/inverter-config cards, safe write/confirm/rollback flows.
 
 ## 2) Quick repository map
 
@@ -27,7 +27,7 @@ This file is for coding agents working in this repo. Follow it together with the
   - `inverter_config.py`, `inverter_provider.py` — inverter config metadata/provider-specific behavior.
   - `services.yaml` — HA service schema/descriptions.
   - `frontend.py` — frontend static path/resource registration (`/deye_energy/...`, revisioned card URL).
-  - `tariffs.py`, `tariff_catalog.py`, `price_sources.py`, `schedule_helpers.py`, `history.py`, `telemetry.py`, `config_backup.py`, `entity_migration.py` etc. — supporting domain logic.
+  - `schedule_helpers.py`, `history.py`, `telemetry.py`, `config_backup.py`, `entity_migration.py` etc. — supporting domain logic.
   - `www/` — bundled frontend card JS assets (packaged with integration).
 - `www/` — top-level copies of card JS used by tests/dev; **must stay byte-identical to** `custom_components/deye_energy/www/` for the same card files.
 - `tests/` — Python (`unittest`/pytest-style) and Node JS card tests.
@@ -41,7 +41,7 @@ This file is for coding agents working in this repo. Follow it together with the
    - User selects provider/device/entities and options.
    - Entity IDs are resolved through the mapping catalogue (`mqtt_entity_map.json`) / entity map helpers; the optional user override file is handled by `entity_map.py` and is a HA-config concern (do not create/edit user HA config files unless explicitly asked).
 2. **Runtime** (`manager.py`)
-   - Owns live state, schedules/TOU logic, safety gates, price/forecast inputs, writes to inverter entities, and cached payloads.
+   - Owns live state, schedules/TOU logic, safety gates, forecast inputs, writes to inverter entities, and cached payloads.
    - Forecast pipeline: collects samples/weather/provider data -> fits/selects model (HDD baseline + optional challenger/backtest) -> builds 7-day payload (`power_forecast`) including yesterday/today detail, confidence/model metadata.
    - Control writes are safety-critical (see invariants below).
 3. **HA entities/services** (`sensor.py` etc., `__init__.py`, `services.yaml`)
@@ -64,7 +64,7 @@ This file is for coding agents working in this repo. Follow it together with the
 - **Power Flow desktop `left_right` curves:** links leave and enter each entity horizontally through its side edge and meet the Inverter ring radially at the wider side joins. Forward and reverse Grid/Battery flows use direction-aware cubic curves; preserve sampled cubic geometry, arrowheads and glow-ball spacing. Desktop `cross` links remain straight and radial.
 - **Schedule mobile layout:** at `<=620px` the Manual Schedule and Deye Time Of Use tables stack into labelled two-column cards with full-width 44px/16px touch controls. Desktop drag handles stay for desktop; mobile edit mode uses Up/Down `data-manual-move` buttons calling the duration-preserving reorder logic. Keep existing desktop CSS rules and fixed column strings intact.
 - **Forecast actual temperature curve:** the cyan actual hourly temperatures are presentation-only. Never overwrite forecast `daily[].hourly_temps_c` or feed actual probe temperatures into model inputs. The backend cache signature includes the local hour so hourly buckets and `today_detail` refresh at each hour boundary.
-- **Tariff and distribution Octopus read-only data:** the main card renders BUY/SELL price-contract sections for every adapter and, for Octopus mappings, a read-only Octopus price data section reading the live state/attributes of the four mapped price entities. Keep it display-only: no inputs, no service calls, and graceful “Not configured”/missing/unavailable degradation.
+- **Power-flow signs:** the main card's **System and diagnostics** tab edits the grid/battery power sign conventions (`grid_positive_is_import`, `battery_positive_is_discharge`) and saves them via the `save_power_flow_signs` service. `dashboard_state` exposes them as `power_flow_signs`; `manager.py` applies the sign flips in `grid_power_reading()`/`battery_power_reading()`.
 - JS tests in `tests/test_*.js` are plain Node scripts (`node tests/test_forecast_card.js`).
 
 ## 5) Safety/control invariants (DO NOT BREAK)
@@ -76,7 +76,7 @@ These are product-safety behaviors; changing them requires explicit user request
   - Manual Schedule activation controls timed control source (manual rows).
   - Physical Deye TOU is edited directly/baseline; not auto-triggered by integration.
   - Inverter 6-range TOU limit applies to physical TOU, not manual schedule rows.
-- **Fail-closed behavior** for missing/invalid critical data (SOC/price/physical readback/link state as applicable). Do not guess unsafe control actions.
+- **Fail-closed behavior** for missing/invalid critical data (SOC/physical readback/link state as applicable). Do not guess unsafe control actions.
 - **TOU/manual-schedule writes:** diff-only, confirmed, rollback on failure as designed.
 - **Inverter config writes:** confirmed, sequential, stop at first failure (no rollback) as designed.
 - **Reverse sync:** may update only allowed physical schedule fields; must not overwrite mode/enabled/power/currents/logical thresholds.

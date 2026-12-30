@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.21
+// Resource revision: v=0.8.3.22
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
@@ -16,6 +16,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     this._lastSig = '';
     this._graphsSig = '';
     this._timer = null;
+    this._hoverRafs = new Set();
   }
 
   static getStubConfig() {
@@ -35,6 +36,13 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
 
   disconnectedCallback() {
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+    if (this._hoverRafs) {
+      this._hoverRafs.forEach((id) => {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+        else clearTimeout(id);
+      });
+      this._hoverRafs.clear();
+    }
     this._chartMeta = {};
   }
 
@@ -313,17 +321,45 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     return `
       <div class="g-chart-wrap" data-chart-key="${this._esc(chart.key)}">
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--g-muted);">${lastVals.join('')}</div>
-        <svg class="g-svg" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));border-radius:10px;border:1px solid rgba(118,166,190,.16);cursor:crosshair;">
+        <svg class="g-svg" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));border-radius:10px;border:1px solid rgba(118,166,190,.16);cursor:crosshair;touch-action:pan-y;">
           ${grid}
           ${paths}
           ${xLbl}
           <line class="g-hover-x" x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="rgba(238,247,255,.45)" stroke-dasharray="4 4" visibility="hidden"></line>
           <line class="g-hover-y" x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(238,247,255,.45)" stroke-dasharray="4 4" visibility="hidden"></line>
           ${hoverDots}
-          <rect class="g-capture" x="${padL}" y="${padT}" width="${w - padL - padR}" height="${h - padT - padB}" fill="transparent"></rect>
+          <rect class="g-capture" x="${padL}" y="${padT}" width="${w - padL - padR}" height="${h - padT - padB}" fill="transparent" pointer-events="all" style="touch-action:pan-y;"></rect>
         </svg>
         ${hoverReadout}
       </div>`;
+  }
+
+  // Linearly interpolate a sorted [timestamp, value] series at t, clamping
+  // to the first/last sample outside the sampled range. Binary search keeps
+  // hover O(log n) per series instead of scanning every point.
+  _interpolateSeriesAt(points, t) {
+    if (!Array.isArray(points) || !points.length) return null;
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (t <= first[0]) return first[1];
+    if (t >= last[0]) return last[1];
+    let lo = 0;
+    let hi = points.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (points[mid][0] <= t) lo = mid;
+      else hi = mid;
+    }
+    const [t0, v0] = points[lo];
+    const [t1, v1] = points[hi];
+    if (t1 === t0) return v1;
+    return v0 + (v1 - v0) * ((t - t0) / (t1 - t0));
+  }
+
+  _scheduleHoverFrame(fn) {
+    const id = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0);
+    if (this._hoverRafs) this._hoverRafs.add(id);
+    return id;
   }
 
   _attachChartHovers() {
@@ -340,29 +376,58 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
       const x = t => meta.padL + ((t - meta.minX) / (meta.maxX - meta.minX || 1)) * (meta.w - meta.padL - meta.padR);
       const y = v => meta.padT + (1 - (v - meta.minY) / (meta.maxY - meta.minY || 1)) * (meta.h - meta.padT - meta.padB);
       const xToT = px => meta.minX + ((px - meta.padL) / (meta.w - meta.padL - meta.padR || 1)) * (meta.maxX - meta.minX);
+      const dots = Array.from(wrap.querySelectorAll('.g-hover-dot'));
+      let rafId = null;
+      let pendingEvt = null;
+      let activePointerId = null;
+      let cachedRect = null;
+      let cachedRectAt = 0;
+      let readoutParts = null;
+      let lastReadoutKey = '';
+
+      const getRect = () => {
+        if (!cachedRect || Date.now() - cachedRectAt > 500) {
+          cachedRect = svg.getBoundingClientRect();
+          cachedRectAt = Date.now();
+        }
+        return cachedRect;
+      };
+
+      const buildReadout = () => {
+        if (!readout) return;
+        readout.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><span class="g-hover-time" style="color:#eef7ff;font-weight:600;"></span>${meta.series.map((s) => `<span class="g-hover-value" style="color:${this._esc(s.color)};white-space:nowrap;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${this._esc(s.color)};margin-right:4px;vertical-align:middle;"></span>${this._esc(s.label)}: <strong class="g-hover-num"></strong></span>`).join('')}</div>`;
+        readoutParts = {
+          time: readout.querySelector('.g-hover-time'),
+          nums: Array.from(readout.querySelectorAll('.g-hover-num')),
+        };
+      };
+
       const hide = () => {
+        if (rafId !== null) {
+          if (this._hoverRafs) this._hoverRafs.delete(rafId);
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+          else clearTimeout(rafId);
+          rafId = null;
+        }
+        pendingEvt = null;
+        activePointerId = null;
+        cachedRect = null;
+        lastReadoutKey = '';
         if (hx) hx.setAttribute('visibility', 'hidden');
         if (hy) hy.setAttribute('visibility', 'hidden');
-        wrap.querySelectorAll('.g-hover-dot').forEach(d => d.setAttribute('visibility', 'hidden'));
+        dots.forEach(d => d.setAttribute('visibility', 'hidden'));
+        readoutParts = null;
         if (readout) readout.innerHTML = 'Hover graph to see time and values';
       };
 
-      capture.addEventListener('mousemove', (evt) => {
-        const rect = svg.getBoundingClientRect();
+      const applyHover = (evt) => {
+        const rect = getRect();
         if (!rect.width || !rect.height) return;
         const sx = ((evt.clientX - rect.left) / rect.width) * meta.w;
         const sy = ((evt.clientY - rect.top) / rect.height) * meta.h;
-        const t = xToT(Math.min(meta.w - meta.padR, Math.max(meta.padL, sx)));
-        let nearestT = null;
-        let nearestDist = Infinity;
-        meta.series.forEach(s => {
-          s.points.forEach(p => {
-            const d = Math.abs(p[0] - t);
-            if (d < nearestDist) { nearestDist = d; nearestT = p[0]; }
-          });
-        });
-        if (nearestT == null) { hide(); return; }
-        const px = x(nearestT);
+        const clampedX = Math.min(meta.w - meta.padR, Math.max(meta.padL, sx));
+        const t = xToT(clampedX);
+        const px = x(t);
         if (hx) {
           hx.setAttribute('x1', px.toFixed(2));
           hx.setAttribute('x2', px.toFixed(2));
@@ -378,24 +443,64 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
           hy.setAttribute('y2', hoverY.toFixed(2));
           hy.setAttribute('visibility', 'visible');
         }
-        const values = [];
-        meta.series.forEach((s, idx) => {
-          let best = null, bestD = Infinity;
-          s.points.forEach(p => { const d = Math.abs(p[0] - nearestT); if (d < bestD) { bestD = d; best = p; } });
-          const dot = wrap.querySelector(`.g-hover-dot[data-series="${idx}"]`);
-          if (best) {
-            const py = y(best[1]);
-            if (dot) { dot.setAttribute('cx', px.toFixed(2)); dot.setAttribute('cy', py.toFixed(2)); dot.setAttribute('visibility', 'visible'); }
-            values.push(`<span style="color:${s.color};white-space:nowrap;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:4px;vertical-align:middle;"></span>${this._esc(s.label)}: <strong>${this._esc(best[1].toFixed(2))}${this._esc(meta.unit)}</strong></span>`);
-          } else if (dot) {
-            dot.setAttribute('visibility', 'hidden');
+        const values = meta.series.map((s, idx) => {
+          const value = this._interpolateSeriesAt(s.points, t);
+          const dot = dots[idx];
+          if (value === null) {
+            if (dot) dot.setAttribute('visibility', 'hidden');
+            return null;
           }
+          if (dot) {
+            dot.setAttribute('cx', px.toFixed(2));
+            dot.setAttribute('cy', y(value).toFixed(2));
+            dot.setAttribute('visibility', 'visible');
+          }
+          return value;
         });
-        if (readout) {
-          readout.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><span style="color:#eef7ff;font-weight:600;">${this._esc(this._powerFlowStamp(new Date(nearestT)) + " " + new Date(nearestT).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</span>${values.join('')}</div>`;
+        if (!readout) return;
+        const key = `${Math.round(t / 1000)}|${values.map(v => v === null ? '' : v.toFixed(2)).join(',')}`;
+        if (key === lastReadoutKey) return;
+        lastReadoutKey = key;
+        if (!readoutParts) buildReadout();
+        if (!readoutParts) return;
+        if (readoutParts.time) {
+          readoutParts.time.textContent = `${this._powerFlowStamp(new Date(t))} ${new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
         }
-      });
-      capture.addEventListener('mouseleave', hide);
+        readoutParts.nums.forEach((num, idx) => {
+          if (!num) return;
+          const value = values[idx];
+          num.textContent = value === null ? '' : `${value.toFixed(2)}${meta.unit}`;
+        });
+      };
+
+      const scheduleHover = (evt) => {
+        pendingEvt = evt;
+        if (rafId !== null) return;
+        rafId = this._scheduleHoverFrame(() => {
+          if (this._hoverRafs) this._hoverRafs.delete(rafId);
+          rafId = null;
+          const evtToApply = pendingEvt;
+          pendingEvt = null;
+          if (evtToApply) applyHover(evtToApply);
+        });
+      };
+
+      const isPrimaryPointer = (evt) => evt.pointerType !== 'touch' || evt.isPrimary !== false;
+
+      const handlePointer = (evt) => {
+        if (!isPrimaryPointer(evt)) return;
+        const pointerId = evt.pointerId ?? 0;
+        if (activePointerId !== null && pointerId !== activePointerId) return;
+        activePointerId = pointerId;
+        if (evt.type === 'pointerdown') cachedRect = null;
+        scheduleHover(evt);
+      };
+
+      capture.addEventListener('pointerdown', handlePointer);
+      capture.addEventListener('pointermove', handlePointer);
+      capture.addEventListener('pointerleave', hide);
+      capture.addEventListener('pointercancel', hide);
+      capture.addEventListener('pointerup', () => { activePointerId = null; });
     });
   }
 
@@ -404,7 +509,10 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     const groups = this._groupDefs();
     const activeGroup = groups.find(g => g.key === this._group) || groups[0];
     if (activeGroup && this._group !== activeGroup.key) this._group = activeGroup.key;
-    const sig = JSON.stringify({ r: this._range, g: this._group, c: this._customRange, cf: this._customFrom, ct: this._customTo, l: this._loading, e: this._error, lf: this._lastFetch, ids: this._allEntityIds().map(id => this._hass.states[id]?.last_updated || '') });
+    // History charts refresh only on range/group/custom/loading/error or a
+    // completed fetch (_lastFetch). Live entity last_updated must not rebuild
+    // the card mid-hover, so it is deliberately not part of this signature.
+    const sig = JSON.stringify({ r: this._range, g: this._group, c: this._customRange, cf: this._customFrom, ct: this._customTo, l: this._loading, e: this._error, lf: this._lastFetch });
     if (sig === this._lastSig && this.querySelector('.graphs-root')) return;
     this._lastSig = sig;
 

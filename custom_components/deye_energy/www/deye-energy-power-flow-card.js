@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.21
-const PF_RESOURCE_REVISION = "0.8.3.21";
+// Resource revision: v=0.8.3.22
+const PF_RESOURCE_REVISION = "0.8.3.22";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();

@@ -63,17 +63,16 @@ class ConfigurationSnapshotTests(unittest.TestCase):
             },
         )
 
-    def test_snapshot_excludes_tariff_owned_values(self):
+    def test_snapshot_excludes_non_wiring_keys(self):
         snapshot = config_backup.configuration_snapshot(
             {
-                const.CONF_PRICE_SOURCE: "octopus_energy",
                 "tariff_plan": "intelligent_go",
                 "distribution_peak_rate": 25.0,
+                "power_flow_signs": {"grid_positive_is_import": False},
+                const.CONF_BATTERY_SOC_SENSOR: "sensor.battery_soc",
             }
         )
-        self.assertIn(const.CONF_PRICE_SOURCE, snapshot)
-        self.assertNotIn("tariff_plan", snapshot)
-        self.assertNotIn("distribution_peak_rate", snapshot)
+        self.assertEqual(snapshot, {const.CONF_BATTERY_SOC_SENSOR: "sensor.battery_soc"})
 
     def test_every_tou_row_is_exportable(self):
         snapshot = config_backup.configuration_snapshot(

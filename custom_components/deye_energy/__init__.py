@@ -13,11 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 from . import entity_map
 from .const import (
     ABSOLUTE_INVERTER_MAX_POWER_W,
-    CONF_BUY_SELLER_ID,
-    CONF_BUY_SELLER_TARIFF_ID,
     CONF_INVERTER_PROVIDER,
-    DEFAULT_BUY_SELLER_ID,
-    DEFAULT_BUY_SELLER_TARIFF_ID,
     DEFAULT_INVERTER_PROVIDER,
     DOMAIN,
     PHYSICAL_NORMAL_MODES,
@@ -32,13 +28,6 @@ from .entity_migration import migrate_dashboard_state_entity_id
 from .frontend import async_setup_frontend, cancel_frontend_followup
 from .inverter_config import INVERTER_CONFIG_GROUP_KEYS
 from .manager import DeyeEnergyRuntime
-from .price_sources import (
-    contract_mapping_matches,
-    detect_source_adapter,
-    migrate_legacy_price_contracts,
-    rebuild_price_contract,
-    resolve_contract_schemas,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,7 +50,7 @@ DEFAULT_SETTINGS_SCHEMA = vol.Schema(
         vol.Required("sell_power"): vol.All(vol.Coerce(float), vol.Range(min=0, max=ABSOLUTE_INVERTER_MAX_POWER_W)),
     }
 )
-TARIFF_SETTINGS_SCHEMA = vol.Schema(
+POWER_FLOW_SIGNS_SCHEMA = vol.Schema(
     {vol.Required("data"): vol.All(cv.string, vol.Length(max=50000))}
 )
 CHARGE_PROFILE_SCHEMA = vol.Schema(
@@ -119,11 +108,10 @@ SERVICE_NAMES = (
     "restore_defaults",
     "resume_manager",
     "emergency_stop",
-    "save_tariff_settings",
+    "save_power_flow_signs",
     "save_charge_profile",
     "save_normal_profile",
     "save_default_settings",
-    "refresh_tariff_catalog",
     "set_tou_slot",
     "save_manual_schedule",
     "init_manual_schedule_from_tou",
@@ -255,10 +243,6 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = dict(entry.data)
     options = dict(entry.options)
     if entry.minor_version >= 23:
-        if CONF_BUY_SELLER_ID not in data and CONF_BUY_SELLER_ID not in options:
-            options[CONF_BUY_SELLER_ID] = DEFAULT_BUY_SELLER_ID
-        if CONF_BUY_SELLER_TARIFF_ID not in data and CONF_BUY_SELLER_TARIFF_ID not in options:
-            options[CONF_BUY_SELLER_TARIFF_ID] = DEFAULT_BUY_SELLER_TARIFF_ID
         hass.config_entries.async_update_entry(
             entry,
             data=data,
@@ -268,98 +252,6 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return True
     if CONF_INVERTER_PROVIDER not in data and CONF_INVERTER_PROVIDER not in options:
         data[CONF_INVERTER_PROVIDER] = PROVIDER_LEWA_REKA
-    merged = migrate_legacy_price_contracts({**data, **options})
-    definitions = {
-        "buy_price_contract": ("buy_price_today_sensor", "buy_price_tomorrow_sensor"),
-        "sell_price_contract": ("price_sensor", "sell_price_tomorrow_sensor"),
-    }
-    for key, mapping_keys in definitions.items():
-        saved_contract = dict(merged.get(key) or {})
-        entities = {
-            day_name: str(
-                merged.get(mapping_key) or ""
-                if mapping_key in merged
-                else saved_contract.get(f"{day_name}_entity") or ""
-            )
-            for day_name, mapping_key in zip(("today", "tomorrow"), mapping_keys)
-        }
-        try:
-            from homeassistant.helpers import entity_registry as er
-
-            registry = er.async_get(hass)
-        except (AttributeError, ImportError, TypeError):
-            registry = None
-        states = []
-        bindings: dict[str, dict[str, str]] = {}
-        adapters: dict[str, str] = {}
-        for day_name in ("today", "tomorrow"):
-            entity_id = entities[day_name]
-            registry_entry = registry.async_get(entity_id) if registry is not None and hasattr(registry, "async_get") else None
-            if registry_entry is None and registry is not None:
-                registry_entry = getattr(registry, "entities", {}).get(entity_id)
-            binding = {"entity_id": entity_id} if entity_id else {}
-            if registry_entry is not None:
-                binding.update({
-                    "registry_entry_id": str(getattr(registry_entry, "id", "") or ""),
-                    "platform": str(getattr(registry_entry, "platform", "") or ""),
-                    "config_entry_id": str(getattr(registry_entry, "config_entry_id", "") or ""),
-                    "unique_id": str(getattr(registry_entry, "unique_id", "") or ""),
-                    "device_id": str(getattr(registry_entry, "device_id", "") or ""),
-                })
-            bindings[day_name] = binding
-            detected = detect_source_adapter(
-                entity_id,
-                platform=str(getattr(registry_entry, "platform", "") or "") or None,
-            )
-            saved_adapter = str(
-                saved_contract.get(f"resolved_adapter_{day_name}")
-                or saved_contract.get("source_adapter")
-                or ""
-            )
-            adapters[day_name] = (
-                saved_adapter
-                if detected == "generic"
-                and contract_mapping_matches(saved_contract, entities["today"], entities["tomorrow"])
-                and saved_adapter in {"octopus_energy", "custom"}
-                else detected
-            )
-            states.append(hass.states.get(entity_id) if entity_id else None)
-        contract = rebuild_price_contract(
-            saved_contract,
-            "buy" if key == "buy_price_contract" else "sell",
-            entities["today"],
-            entities["tomorrow"],
-            adapters["today"],
-            adapters["tomorrow"],
-        )
-        for day_name in ("today", "tomorrow"):
-            entity_id = entities[day_name]
-            binding = bindings[day_name]
-            contract[f"{day_name}_binding"] = binding
-            contract[f"resolved_{day_name}_entity"] = entity_id
-            contract[f"stable_identity_{day_name}_status"] = "unmapped" if not entity_id else "bound" if binding.get("registry_entry_id") else "entity_id_only"
-            contract[f"stable_identity_{day_name}_reason"] = "user_unmapped" if not entity_id else ""
-            if not entity_id:
-                contract[f"resolved_schema_{day_name}"] = {}
-        contract, _diagnostics = resolve_contract_schemas(contract, states[0], states[1])
-        if key in data:
-            data[key] = contract
-        else:
-            options[key] = contract
-        for mapping_key, entity_field in zip(mapping_keys, ("today_entity", "tomorrow_entity")):
-            value = entities["today" if entity_field == "today_entity" else "tomorrow"]
-            if mapping_key in data:
-                data[mapping_key] = value
-            elif mapping_key in options:
-                options[mapping_key] = value
-            elif key in data:
-                data[mapping_key] = value
-            else:
-                options[mapping_key] = value
-    if CONF_BUY_SELLER_ID not in data and CONF_BUY_SELLER_ID not in options:
-        options[CONF_BUY_SELLER_ID] = DEFAULT_BUY_SELLER_ID
-    if CONF_BUY_SELLER_TARIFF_ID not in data and CONF_BUY_SELLER_TARIFF_ID not in options:
-        options[CONF_BUY_SELLER_TARIFF_ID] = DEFAULT_BUY_SELLER_TARIFF_ID
     hass.config_entries.async_update_entry(
         entry,
         data=data,
@@ -448,16 +340,17 @@ def _register_services(hass: HomeAssistant) -> None:
     async def handle_emergency_stop(call: ServiceCall) -> None:
         await _active_runtime().async_emergency_stop()
 
-    async def handle_save_tariff_settings(call: ServiceCall) -> None:
+    async def handle_save_power_flow_signs(call: ServiceCall) -> None:
         runtime = _active_runtime()
         settings = _parse_json_payload(call.data["data"], dict)
-        normalized = await runtime.async_update_tariff_settings(settings)
+        normalized = await runtime.async_update_power_flow_signs(settings)
         entry = hass.config_entries.async_get_entry(runtime.entry_id)
         if entry is not None:
             hass.config_entries.async_update_entry(
                 entry,
                 options={**entry.options, **normalized},
             )
+
 
     async def handle_save_charge_profile(call: ServiceCall) -> None:
         await _active_runtime().async_save_charge_profile(dict(call.data))
@@ -468,8 +361,6 @@ def _register_services(hass: HomeAssistant) -> None:
     async def handle_save_default_settings(call: ServiceCall) -> None:
         await _active_runtime().async_save_default_settings(dict(call.data))
 
-    async def handle_refresh_tariff_catalog(call: ServiceCall) -> None:
-        await _active_runtime().async_refresh_tariff_catalog()
 
     async def handle_set_tou_slot(call: ServiceCall) -> None:
         await _active_runtime().async_set_physical_tou_slot(
@@ -590,9 +481,9 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "emergency_stop", handle_emergency_stop)
     hass.services.async_register(
         DOMAIN,
-        "save_tariff_settings",
-        handle_save_tariff_settings,
-        schema=TARIFF_SETTINGS_SCHEMA,
+        "save_power_flow_signs",
+        handle_save_power_flow_signs,
+        schema=POWER_FLOW_SIGNS_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN,
@@ -611,11 +502,6 @@ def _register_services(hass: HomeAssistant) -> None:
         "save_default_settings",
         handle_save_default_settings,
         schema=DEFAULT_SETTINGS_SCHEMA,
-    )
-    hass.services.async_register(
-        DOMAIN,
-        "refresh_tariff_catalog",
-        handle_refresh_tariff_catalog,
     )
     hass.services.async_register(
         DOMAIN,

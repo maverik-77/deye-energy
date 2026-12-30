@@ -73,7 +73,7 @@ function makeCard() {
         manual_schedule: { schema_version: 1, active: true, rows: [MANUAL_ROW], valid: true },
         power_flow_display: POWER_FLOW,
         graphs_display: GRAPHS,
-        tariff: { mode: "automatic", provider: "octopus", plan: "intelligent_go" },
+        power_flow_signs: { grid_positive_is_import: true, battery_positive_is_discharge: true },
       },
     },
     "sensor.deye_energy_diagnostics": {
@@ -105,7 +105,6 @@ function makeCard() {
     if (domain === "switch" && suffix === "charge_scheduler") return "switch.deye_energy_charge_scheduler";
     return `${domain}.deye_energy_${suffix}`;
   };
-  card.tariffData = () => ({ mode: "automatic", provider: "octopus", plan: "intelligent_go", custom_offpeak_windows: "13:00-15:00,22:00-06:00", peak_rate: 0, offpeak_rate: 0, price_includes_distribution: false, grid_positive_is_import: true, battery_positive_is_discharge: true });
   card.hasService = () => true;
   card.calls = [];
   card.responses = [];
@@ -127,6 +126,7 @@ async function test_snapshot_captures_every_restorable_block() {
   assertEqual(snapshot.power_flow, POWER_FLOW, "power flow display exported");
   assertEqual(snapshot.graphs, GRAPHS, "graphs display exported");
   assertEqual(snapshot.configuration, CONFIGURATION, "configuration wiring exported");
+  assertEqual(snapshot.power_flow_signs, { grid_positive_is_import: true, battery_positive_is_discharge: true }, "power-flow signs exported");
   assertEqual(snapshot.values["number.deye_energy_default_sell_power"], "4000", "editable entities still exported");
 }
 
@@ -148,7 +148,7 @@ async function test_restore_applies_new_blocks_and_reports_skips() {
   const entityServices = card.calls.filter((call) => call.domain !== "deye_energy");
   assertTrue(entityServices.some((call) => call.domain === "number" && call.data.entity_id === "number.deye_energy_default_sell_power" && call.data.value === 4000), "number entity restored");
   assertTrue(entityServices.some((call) => call.domain === "select" && call.data.option === "Selling First"), "select entity restored");
-  assertTrue(card.calls.some((call) => call.service === "save_tariff_settings"), "tariff settings restored");
+  assertTrue(card.calls.some((call) => call.service === "save_power_flow_signs"), "power-flow signs restored");
 
   const responseServices = card.responses.map((call) => call.service);
   assertTrue(responseServices.includes("save_power_flow_display"), "power flow display restored");
@@ -187,7 +187,7 @@ async function test_restore_accepts_legacy_version_and_rejects_unknown() {
   delete snapshot.graphs;
   delete snapshot.configuration;
   await card.applyConfigurationSnapshot(snapshot);
-  assertTrue(card.calls.some((call) => call.service === "save_tariff_settings"), "legacy 0.8.0 backup still restores");
+  assertTrue(card.calls.some((call) => call.service === "save_power_flow_signs"), "legacy 0.8.0 backup still restores power-flow signs");
 
   const bad = card.configurationSnapshot();
   bad.version = "1.0.0";

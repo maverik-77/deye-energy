@@ -44,9 +44,9 @@ resume_manager:
 emergency_stop:
   name: Emergency stop
   description: Immediately latch manager control and apply the complete 1:1 set of the user's default settings, including the selected mode.
-save_tariff_settings:
-  name: Save tariff and distribution settings
-  description: Validate and save the DSO provider, tariff, price sources and power-flow signs passed by the card.
+save_power_flow_signs:
+  name: Save power-flow sign settings
+  description: Validate and save the grid and battery power-sign conventions passed by the card.
   fields:
     data:
       required: true
@@ -126,9 +126,6 @@ save_default_settings:
           max: 30000
           step: 1
           unit_of_measurement: W
-refresh_tariff_catalog:
-  name: Refresh DSO tariff catalog
-  description: Check the versioned tariff catalog. On error the last valid or bundled version is kept.
 set_tou_slot:
   name: Set physical Deye Time Of Use slot
   description: Directly write and confirm only the supplied fields of one physical Deye TOU slot through the selected communication adapter. Physical TOU is direct inverter editing and is not auto-triggered by integration schedule logic. At least one field must be provided. Start and End accept whole-minute HH:MM boundaries; half-hour alignment is not required.
@@ -291,7 +288,7 @@ save_graphs_display:
 
 save_configuration:
   name: Restore configuration wiring
-  description: Restore the non-secret configuration-entry wiring exported by the card — entity mappings, inverter provider, mapping mode, inverter power ceiling, work-mode and TOU option labels, price contracts, catalog URL and seller identifiers. A mapped entity that does not exist here is skipped and reported instead of being applied. The config entry reloads when anything changes.
+  description: Restore the non-secret configuration-entry wiring exported by the card — entity mappings, inverter provider, mapping mode, inverter power ceiling, work-mode and TOU option labels. A mapped entity that does not exist here is skipped and reported instead of being applied. The config entry reloads when anything changes.
   fields:
     data:
       name: Configuration JSON

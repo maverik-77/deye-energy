@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.21
+// Resource revision: v=0.8.3.22
 const FORECAST_PALETTE = ["#5bc0ff", "#bc63ff", "#f6a619", "#7ee22d", "#ff7a45", "#42d4c4"];
 const FORECAST_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 

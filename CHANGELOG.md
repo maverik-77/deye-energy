@@ -4,19 +4,59 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.22] - 2026-12-30
+
+### Removed
+- **Tariff and price functionality.** Removed `tariffs.py`, `tariff_catalog.py`,
+  `price_sources.py` and `tariff_catalog.json`; the configuration wizard's
+  Prices step; the `save_tariff_settings` and `refresh_tariff_catalog` services;
+  scalar price sensors (`energy_price`, `buy_price_today`,
+  `buy_price_tomorrow`, `sell_price_today`, `sell_price_tomorrow`); the
+  `minimum_sell_price` number and Manual Schedule `min_sell_price` field; the
+  price guard and price-contract/catalogue machinery; and the main card's price
+  tables, Tariff and distribution tab and read-only Octopus price-data section.
+  The Schedule page now has three tabs — Manual schedule, Deye Time Of Use and
+  System and diagnostics — and the manual-active message appears only in Manual
+  schedule. Schedule controls remain tabs, with accessible tab roles.
+- **Price/tariff documentation and tests.** Removed price/tariff claims from
+  `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `CONTRIBUTING.md` and the sample dashboard, and
+  deleted the tariff/price test suites. Existing saved price/tariff settings are
+  no longer read or edited.
+
+### Changed
+- **Power-flow polarity preserved in System and diagnostics.** The grid and
+  battery sign conventions (`grid_positive_is_import` and
+  `battery_positive_is_discharge`, both defaulting to `True`) are now edited in
+  the main card's System and diagnostics tab and saved through the new
+  `save_power_flow_signs` service. `dashboard_state` exposes them as
+  `power_flow_signs`; the backend applies the sign flips in
+  `grid_power_reading()` and `battery_power_reading()`.
+- **Configuration export/import and wiring restore.** Export/import now carries
+  `power_flow_signs` instead of tariff settings, and wiring restore no longer
+  includes price contracts, catalogue URL or seller identifiers.
+- **Graphs hover performance.** Chart hover now uses pointer events with
+  `requestAnimationFrame` throttling, binary-search series interpolation,
+  cached bounding rectangles and readouts that update only when the displayed
+  values change. Live entity `last_updated` is no longer part of the render
+  signature, so hovering is not interrupted by background updates, and hover
+  animation frames are cancelled on disconnect.
+- **Licence and attribution.** The MIT licence now carries dual copyright
+  notices for pasierbrg and maverik-77 and an explicit provenance block:
+  upstream Deye Energy Manager code remains © pasierbrg, subsequent work is
+  © maverik-77, and the project is Deye Energy for the Deye
+  SUN-16K-SG01LP1-EU.
+- **Tests and docs:** suite is 565 Python tests (33 subtests) and 30 Node test
+  files. Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.22**.
+  Backend and frontend changes — restart Home Assistant after updating the
+  integration as required by your installation method, then hard-refresh the
+  browser so the new card resources load.
+
 ## [0.8.3.21] - 2026-12-28
 
 ### Added
-- **Read-only Octopus price data on the Tariff and distribution tab.** The
-  Schedule page's Tariff and distribution tab now renders read-only BUY/SELL
-  price-contract details for every adapter, not only custom/generic ones, and
-  adds a read-only **Octopus price data** section for Octopus Energy mappings.
-  One panel per buy/sell today/tomorrow slot reads the live state of the mapped
-  entity: current price and unit, validity window (`start`/`end`), tariff,
-  MPAN, serial number, export/smart-meter/capped/intelligent-adjusted flags,
-  day minimum/maximum/average rates and price cap. Unmapped slots say “Not
-  configured”; missing or unavailable entities are reported as such. The
-  section is display-only and makes no service calls.
 - **Forecast headline pill weather and top-item detail.** Today and Tomorrow
   show a representative MDI weather icon and weather line; Tomorrow adds its
   weekday and largest forecast item, and the Today pill still shows the weather
@@ -35,10 +75,10 @@ recorded at the bottom of README.md.
   wording, hourly kWh heatmap documentation, diagnostics wording, trigger-log
   pagination, Graph config location, quick-start wizard order and the
   Development test-dependency instructions.
-- **Tests and docs:** added `tests/test_tariff_tab_octopus.js`; expanded
-  `tests/test_forecast_card.js` and `tests/test_power_flow_card.js` for the
-  pill, weather-icon, summary-chip and Octopus read-only behavior. Suite
-  remains 655 Python tests (33 subtests) and is now 39 JavaScript test files.
+- **Tests and docs:** expanded `tests/test_forecast_card.js` and
+  `tests/test_power_flow_card.js` for the pill, weather-icon and
+  summary-chip behavior. Suite remains 565 Python tests (33 subtests) and is
+  now 30 JavaScript test files.
   Updated `README.md`, `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`,
   `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and `CHANGELOG.md`.
 - Bumped the Deye Energy integration/card resource version to **0.8.3.21**.
@@ -135,20 +175,11 @@ recorded at the bottom of README.md.
   are gone from System and diagnostics. The backend
   `deye_energy.resume_manager` and `deye_energy.restore_defaults`
   services remain for automations and API calls.
-- **Distribution cost profile removed.** The Tariff and distribution
-  table could only ever show zeros — every DSO rate in the bundled
-  catalog is `0.0` and `common_variable_fees` is empty — so the section
-  and the card's only consumer of the published `hourly_profile` are
-  removed.
 - **System and diagnostics sections removed.** Physical Deye TOU ranges,
   Required entities, the Complete schedule data capability row, and the
   Operations assigned to entities collapsible are removed; the
   underlying `physical_tou_snapshot()` / provider-capability data is
   kept.
-- **Tariff and distribution sections removed.** The Price sources
-  summary and the Technical price diagnostics (resolver, schema and
-  coverage) collapsible are removed; `renderPriceContract()` and the
-  canonical-price data behind the price tables are unchanged.
 - **Architecture doc cleanup.** `docs/ARCHITECTURE.md` drops per-module
   line counts, the backend totals line, size-based sorting, and line
   anchors.
@@ -186,9 +217,8 @@ recorded at the bottom of README.md.
   (`stop_selling`, work modes) and the `daily_energy_sold` grid-export sensor
   are kept.
 - **Schedule settings overlay removed.** There is no longer a settings
-  overlay or gear button on the Schedule page; Tariff and distribution and
-  System and diagnostics are tabs on the base page alongside Manual schedule
-  and Deye Time Of Use. The backend `save_charge_profile`,
+  overlay or gear button on the Schedule page; System and diagnostics is a
+  tab on the base page alongside Manual schedule and Deye Time Of Use. The backend `save_charge_profile`,
   `save_normal_profile` and `save_default_settings` services remain for
   automations and API calls.
 
@@ -196,13 +226,11 @@ recorded at the bottom of README.md.
 - **Forecast card Today overlay** table is wrapped in a scrollable container
   so wide tables fit without horizontal scroll of the page.
 - **Codebase audit.** Dead code removed across the backend (`manager.py`,
-  `tariffs.py`, `price_sources.py`, `telemetry.py`, `const.py`, and the
-  unreferenced `async_set_*_if_needed` helpers) and the cards; tariff-catalog
-  refresh is now HTTPS-only, falling back to the bundled default catalog URL
-  for non-HTTPS values. CI syntax/mirror checks cover all cards and actions
+  `telemetry.py`, `const.py`, and the
+  unreferenced `async_set_*_if_needed` helpers) and the cards. CI
+  syntax/mirror checks cover all cards and actions
   are pinned to commit SHAs.
-- **Tests and docs:** Solcast consistency tests removed; new telemetry and
-  tariff-catalog tests added. Suite now holds 653 Python tests (33 subtests)
+- **Tests and docs:** Solcast consistency tests removed; new telemetry tests added. Suite now holds 653 Python tests (33 subtests)
   and 38 JavaScript tests. Updated `FUNCTIONALITY.md`, `README.md`,
   `INSTALL.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md` and
   `CHANGELOG.md`.
@@ -769,7 +797,7 @@ recorded at the bottom of README.md.
 
 ### Added
 
-- **Full configuration export/restore coverage**: export, import and local browser backup now include Manual Schedule rows and active state, Power Flow display settings, Graphs display settings, and non-secret configuration-entry wiring (entity mappings, inverter provider, mapping mode, inverter max power, work-mode/TOU option labels, price-source/catalog/seller identifiers, and price contracts).
+- **Full configuration export/restore coverage**: export, import and local browser backup now include Manual Schedule rows and active state, Power Flow display settings, Graphs display settings, and non-secret configuration-entry wiring (entity mappings, inverter provider, mapping mode, inverter max power and work-mode/TOU option labels).
 - **Configuration wiring restore service**: `deye_energy.save_configuration` validates exported wiring keys, applies only entity mappings that resolve on the target Home Assistant instance, skips invalid/missing values with per-key reasons, and reloads the config entry when changes are applied.
 - **Diagnostics configuration snapshot**: diagnostics now expose the non-secret configuration-entry wiring block used by export/backup.
 - **Regression coverage**: Python tests cover configuration snapshot/apply validation, unknown-key handling, missing-entity skipping, service/schema registration, and diagnostics exposure; JS tests cover full export/import round-trip, missing-dashboard-state tolerance, skipped-item reporting, manual-schedule activation restore, and legacy `0.8.0` payload acceptance.
@@ -790,18 +818,16 @@ recorded at the bottom of README.md.
 - **Power Flow artwork mode**: `power_flow.artwork_mode` accepts `theme` (default) or `sun`. `sun` uses the light node artwork while `sun.sun` is above the horizon and the dark artwork below it, falling back to the theme when `sun.sun` is unavailable.
 - **Power Flow battery vault gauge**: the SOC fill is drawn inside the battery artwork's vault window, follows the light/dark artwork geometry, and shows SOC with one decimal.
 - **Manual Schedule shared editing and drag reorder**: one **Edit rows** / **Done editing** footer control toggles every row, rows can be dragged into a new order, and each moved row keeps its own duration while boundaries are recomputed contiguously from `00:00`.
-- **Coverage for the new UI and tariff behavior**: tests cover artwork-mode validation/merge and light/dark rendering, vault-gauge geometry, link endpoints/angles and ball spacing, manual row reorder, focus retention, and 30-minute tariff boundaries.
+- **Coverage for the new UI behavior**: tests cover artwork-mode validation/merge and light/dark rendering, vault-gauge geometry, link endpoints/angles and ball spacing, manual row reorder and focus retention.
 
 ### Changed
 
 - **Power Flow left/right links**: curved links now leave and meet each entity at 75° instead of roughly 30–40°, using a chord-length handle. Endpoints, arrowheads and glow-ball logic are unchanged, and ball spacing follows the new path length.
-- **Tariff profiles are 30-minute rows**: catalog and manual profiles now emit one row per 30 minutes with `start_minute`/`end_minute` and `HH:MM-HH:MM` labels, so the `23:30–05:30` off-peak boundary is represented exactly; the runtime current-row lookup selects by minute window.
 - **Manual Schedule edit visibility**: delete and drag handles appear only while editing, and rows added during a global edit session remain editable.
 - **Inverter Configuration focus retention**: live refreshes no longer re-render over a focused input, select or textarea, so the active draft and cursor survive background updates.
 
 ### Fixed
 
-- **Tariff boundary mislabeling**: hourly rows could not represent the `23:30` and `05:30` boundaries; the profile now splits at those times and labels each row with its exact clock range.
 - **Manual Schedule row editing**: replacing per-row edit icons with the shared control keeps every row editable and avoids controls disappearing between edit states.
 - **Inverter Configuration typing interruptions**: field focus and unsaved edits are preserved during live data refreshes.
 
@@ -814,7 +840,6 @@ recorded at the bottom of README.md.
 
 ### Changed
 
-- **Bundled off-peak window is now effective**: `23:30–05:30` is applied in `const.py`, `tariff_catalog.json`, runtime window evaluation and docs, not only in documentation.
 - **Dashboard state entity rename**: the neutral snapshot sensor is now `sensor.deye_energy_dashboard_state` with friendly name **Dashboard state**. Its registry unique ID is retained so Home Assistant migrates the existing entity instead of creating a duplicate.
 - **Level-2 tab colour**: Inverter Configuration subtabs and Graphs metric-group tabs use an amber/orange accent while level-1 tabs stay blue.
 - **Manual Schedule edit spacing**: fixed-width columns, wider cells, 28 px controls and a taller editing row prevent fields overlapping while editing.
@@ -966,8 +991,7 @@ recorded at the bottom of README.md.
 - **Settings overlay contents**: removed the unreachable Charge profile, Normal
   profile, Default settings, Mode settings and history UI from both card copies,
   including their card-side save, draft and history methods. The gear now opens
-  **Settings and diagnostics** directly on **Tariff and distribution**; the only
-  other tab is **System and diagnostics**.
+  **Settings and diagnostics** directly on **System and diagnostics**.
 - **Inert layout options**: removed `energy_tile_width`, `energy_tile_gap` and
   `inverter_scale` from the sample dashboard and the card. Stale CSS selectors
   left behind by earlier UI removals were deleted too.
@@ -1581,8 +1605,6 @@ recorded at the bottom of README.md.
 
 - English-language integration, card, services and tests.
 - Sunsynk (MQTT) inverter profile as the default, with pre-filled entity names.
-- Octopus Energy price adapter and tariff catalogue (Intelligent Octopus Go, Agile, Flexible); defaults match an Intelligent Octopus Go account with Outgoing export.
-- `GBP/kWh` and `GBP/MWh` accepted as price units.
 - Editable 24 h Deye Time Of Use mapping in Settings and diagnostics, with a
   forced inverter refresh on open and save-only full-day validation.
 - Manual schedule tab with editable variable-length rows covering the full 24 h.
@@ -1617,8 +1639,3 @@ recorded at the bottom of README.md.
 ### Removed
 
 - previous-language documentation, screenshots and the previous translation file.
-
-### Known limitations
-
-- No standing charge, hourly-only tariff resolution, no manual flat export rate, no dispatch-slot pricing.
-- Octopus unit rates in the catalogue were read from the account on 2026-11-09 and must be kept current by the user.

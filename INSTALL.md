@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.21 — installation and upgrade
+## Deye Energy 0.8.3.22 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.21.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.22.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -33,7 +33,7 @@ and restart Home Assistant.
 2. **Inverter communication type** — choose **Sunsynk** for MQTT.
 3. Select the inverter's Home Assistant device. Automatic mapping then uses only
    entities that belong to this device.
-4. Review each step (inverter, prices, weather, TOU ranges). Every field
+4. Review each step (inverter, weather, TOU ranges). Every field
    is optional; a missing entity only limits the related capability.
 5. Read the capability test, set the inverter's maximum AC power and confirm.
 
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.21
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.22
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.21`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.22`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -67,8 +67,8 @@ cache) so that the new card revision is loaded.
    reviewed the schedule.
 2. Check the mapped physical TOU ranges in the Deye Energy integration
    configuration under **Settings → Devices & services**.
-3. Check that the tariff under **Tariff and distribution** is **Octopus Energy →
-   Intelligent Octopus Go** (or enter your own rates).
+3. Check the power-flow sign conventions under **System and diagnostics** if
+   your grid or battery sensor reports the opposite sign.
 4. Switch **Deye control** on and watch the active manual row or physical TOU
    range take effect in the schedule panel.
 
@@ -77,20 +77,28 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.21`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.22`.
 
-**0.8.3.21 behavior update — compact Forecast pills, compact Power Flow
-summary chips, and read-only Octopus price data.** The Forecast card's four
+**0.8.3.22 behavior update — tariff and price removal, power-flow signs in
+System and diagnostics.** Price and tariff handling has been removed: the
+configuration wizard no longer has a Prices step, the Schedule page no longer
+has a Tariff and distribution tab, and the `save_tariff_settings` and
+`refresh_tariff_catalog` services, scalar price sensors, price guard and
+tariff catalogue are gone. Power-flow sign conventions are preserved and are
+now edited in **System and diagnostics**, saving with
+`save_power_flow_signs`. Graphs hover now uses pointer events, animation-frame
+throttling and interpolated series values. This is a backend and front-end
+change: restart Home Assistant after updating the integration, then
+hard-refresh the browser so the new card resources load.
+
+**0.8.3.21 behavior update — compact Forecast pills and compact Power Flow
+summary chips.** The Forecast card's four
 headline pills now use a compact label/value header row with condensed
 secondary lines: Today and Tomorrow show weather condition icons and
 temperature context, Tomorrow adds its weekday and largest forecast item, and
 Next 7 days shows average kWh/day plus the week's temperature range/mean
 instead of P10–P90/confidence text. Power Flow summary widgets are now compact
-single-row title/value chips. The Schedule page's **Tariff and distribution**
-tab now shows read-only BUY/SELL price-contract details for every adapter and a
-read-only **Octopus price data** section for each mapped buy/sell
-today/tomorrow entity, including current price, validity window, tariff, MPAN,
-serial number, flags and day min/max/average rates. This is a front-end
+single-row title/value chips. This is a front-end
 behavior change: restart Home Assistant after updating the integration, then
 hard-refresh the browser so the new card resources load.
 
@@ -125,10 +133,9 @@ transpose, larger schedule tables.** On narrow screens the 7-day forecast
 heatmap now shows hours as rows and days as columns. The Manual schedule and
 Deye Time Of Use tables use larger type. Power Flow artwork URLs carry a
 `?v=` cache-buster so updated artwork replaces cached copies. Display-only
-sections are removed: Control and read-back, the Distribution cost profile,
-Physical Deye TOU ranges, Required entities, the Complete schedule data row
-and Operations assigned to entities (System and diagnostics), and Price
-sources plus Technical price diagnostics (Tariff and distribution). Backend
+sections are removed: Control and read-back, Physical Deye TOU ranges,
+Required entities, the Complete schedule data row and Operations assigned to
+entities (System and diagnostics). Backend
 services `resume_manager` and `restore_defaults` remain available to
 automations and API calls. Restart Home Assistant and hard-refresh the
 browser after upgrading.
@@ -138,10 +145,9 @@ Solcast forecast ingestion and its sensors/history are removed, as are the
 Sales statistics section and its sold-energy/value sensors (the
 `daily_energy_sold` grid-export sensor and the Selling-mode controls are
 kept). The Schedule page no longer has a settings overlay or gear button:
-Tariff and distribution and System and diagnostics are tabs on the base
-Schedule page alongside Manual schedule and Deye Time Of Use. The Forecast
-card's Today overlay table is now scrollable. This release also removes dead
-code across the backend and cards and makes tariff-catalog refresh HTTPS-only.
+System and diagnostics is a tab on the base Schedule page alongside Manual
+schedule and Deye Time Of Use. The Forecast card's Today overlay table is now
+scrollable. This release also removes dead code across the backend and cards.
 Restart Home Assistant and hard-refresh the browser after upgrading.
 
 **0.8.3.16 behavior update — white light-mode temperature, taller SOC bar,
@@ -314,7 +320,7 @@ Inverter configuration tab now shows the section heading `Inverter config`, the
 `Load limit` field and the `Apply to Inverter` button. On screens 640 px wide or
 narrower the Power Flow Power/Today pills flow above the diagram and are no
 longer clipped. The 0.8.1.14 Manual Schedule messaging/refresh, 0.8.1.13
-export/restore coverage and 0.8.1.12 Power Flow/tariff improvements remain
+export/restore coverage and 0.8.1.12 Power Flow improvements remain
 included.
 
 ## 7. Uninstall

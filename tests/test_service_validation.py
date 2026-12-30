@@ -228,9 +228,6 @@ class ConfigFlowRequiredEntitiesTests(unittest.TestCase):
         self.assertIn(const.CONF_GRID_CHARGE_CURRENT_NUMBER, required)
         self.assertIn(const.CONF_BATTERY_SOC_SENSOR, required)
 
-    def test_price_sensors_are_not_required_globally(self):
-        self.assertNotIn(const.CONF_PRICE_SENSOR, config_flow.REQUIRED_FIELDS)
-        self.assertNotIn(const.CONF_SELL_PRICE_TOMORROW_SENSOR, config_flow.REQUIRED_FIELDS)
 
     def test_new_pv3_and_battery_soh_mappings_are_optional_and_empty(self):
         self.assertNotIn(const.CONF_PV3_POWER_SENSOR, config_flow.REQUIRED_FIELDS)
@@ -238,64 +235,6 @@ class ConfigFlowRequiredEntitiesTests(unittest.TestCase):
         self.assertEqual(config_flow.ENTITY_SPECS[const.CONF_PV3_POWER_SENSOR][0], const.DEFAULT_PV3_POWER_SENSOR)
         self.assertEqual(config_flow.ENTITY_SPECS[const.CONF_BATTERY_SOH_SENSOR][0], "")
 
-    def test_issue_6_vendor_name_alone_never_discovers_unrelated_wifi_sensor(self):
-        wifi = types.SimpleNamespace(
-            entity_id="sensor.deye_wifi_signal",
-            attributes={
-                "friendly_name": "Deye WiFi signal",
-                "device_class": "signal_strength",
-                "unit_of_measurement": "dBm",
-            },
-        )
-        self.assertEqual(
-            config_flow.discover_entity(
-                [wifi],
-                "sensor",
-                "",
-                ("current electricity market price", "sell price"),
-                semantic_key=const.CONF_PRICE_SENSOR,
-            ),
-            "",
-        )
-
-    def test_issue_6_price_discovery_rejects_impossible_signal_metadata(self):
-        wifi_named_price = types.SimpleNamespace(
-            entity_id="sensor.deye_sell_price_wifi",
-            attributes={
-                "friendly_name": "Deye sell price wifi",
-                "device_class": "signal_strength",
-                "unit_of_measurement": "dBm",
-            },
-        )
-        self.assertEqual(
-            config_flow.discover_entity(
-                [wifi_named_price],
-                "sensor",
-                "",
-                ("sell price",),
-                semantic_key=const.CONF_PRICE_SENSOR,
-            ),
-            "",
-        )
-
-    def test_issue_6_semantically_valid_price_candidate_is_discovered(self):
-        price = types.SimpleNamespace(
-            entity_id="sensor.market_sell_price",
-            attributes={
-                "friendly_name": "Sell price",
-                "unit_of_measurement": "GBP/kWh",
-            },
-        )
-        self.assertEqual(
-            config_flow.discover_entity(
-                [price],
-                "sensor",
-                "",
-                ("sell price",),
-                semantic_key=const.CONF_PRICE_SENSOR,
-            ),
-            price.entity_id,
-        )
 
     def test_issue_3_optional_pv3_and_soh_require_compatible_semantics(self):
         pv_bad = types.SimpleNamespace(
@@ -440,10 +379,10 @@ class ServiceJsonValidationTests(unittest.TestCase):
         self.assertNotIn("apply_schedule_patch", services)
         self.assertNotIn("apply_schedule_patch", init.SERVICE_NAMES)
 
-    def test_tariff_settings_schema_rejects_non_string(self):
+    def test_power_flow_signs_schema_rejects_non_string(self):
+        self.assertEqual(init.POWER_FLOW_SIGNS_SCHEMA({"data": "{}"}), {"data": "{}"})
         with self.assertRaises(Exception):
-            init.TARIFF_SETTINGS_SCHEMA({"data": {"provider": "octopus"}})
-
+            init.POWER_FLOW_SIGNS_SCHEMA({"data": 123})
 
 
     @staticmethod
@@ -757,7 +696,6 @@ class EntityRegistrySafetyTests(unittest.TestCase):
         self.assertIn("data[CONF_INVERTER_PROVIDER] = PROVIDER_LEWA_REKA", init_source)
         migration = init_source.split("async def async_migrate_entry")[1].split("def _parse_json_payload")[0]
         self.assertNotIn("data[CONF_PRICE_SENSOR]", migration)
-        self.assertIn("registry_entry_id", migration)
         self.assertNotIn("async_update_entity", migration)
         self.assertNotIn("disabled_by", init_source)
         self.assertNotIn("async_update_entity", init_source)
@@ -775,8 +713,8 @@ class EntityRegistrySafetyTests(unittest.TestCase):
         self.assertNotIn("tou_enable_entity", setup_entry)
         self.assertNotIn("tou_enable_option", setup_entry)
         self.assertNotIn("tou_disable_option", setup_entry)
-        # async_update_entry is used for unrelated features (AI API, tariff
-        # settings), never to clean obsolete global TOU keys during startup.
+        # async_update_entry is used for unrelated features (AI API, power-flow
+        # signs), never to clean obsolete global TOU keys during startup.
         self.assertNotIn("_REMOVED_GLOBAL_TOU_KEYS", setup_entry)
 
     def test_domain_setup_hook_exists_and_is_side_effect_free(self):
@@ -787,103 +725,6 @@ class EntityRegistrySafetyTests(unittest.TestCase):
         self.assertIn("return True", domain_setup)
         self.assertNotIn("DeyeEnergyRuntime(", domain_setup)
         self.assertNotIn("async_register", domain_setup)
-
-
-class PriceContractMigrationTests(unittest.IsolatedAsyncioTestCase):
-    """Exercise durable source-contract migrations against central mappings."""
-
-
-
-    async def test_minor_22_to_23_adds_known_roles_without_guessing_custom(self):
-        buy_today = "sensor.octopus_energy_buy_today"
-        buy_tomorrow = "sensor.octopus_energy_buy_tomorrow"
-        custom_sell = "sensor.custom_sell"
-        entry = types.SimpleNamespace(
-            version=1,
-            minor_version=22,
-            data={
-                const.CONF_BUY_PRICE_TODAY_SENSOR: buy_today,
-                const.CONF_BUY_PRICE_TOMORROW_SENSOR: buy_tomorrow,
-                const.CONF_BUY_PRICE_CONTRACT: {
-                    "source_adapter": "octopus_energy",
-                    "today_entity": buy_today,
-                    "tomorrow_entity": buy_tomorrow,
-                },
-                const.CONF_PRICE_SENSOR: custom_sell,
-                const.CONF_SELL_PRICE_TOMORROW_SENSOR: "",
-                const.CONF_SELL_PRICE_CONTRACT: {
-                    "source_adapter": "custom",
-                    "today_entity": custom_sell,
-                    "tomorrow_entity": "",
-                    "semantic_scope": "energy_only",
-                    "includes_distribution_variable": False,
-                    "price_basis": "gross",
-                    "unit": "GBP/kWh",
-                    "list_attribute": "hourly",
-                    "value_field": "amount",
-                },
-            },
-            options={},
-        )
-        registry_entries = {
-            buy_today: types.SimpleNamespace(id="octopus_energy-today", platform="octopus_energy", config_entry_id="p", unique_id="bt", device_id=None),
-            buy_tomorrow: types.SimpleNamespace(id="octopus_energy-tomorrow", platform="octopus_energy", config_entry_id="p", unique_id="bm", device_id=None),
-            custom_sell: types.SimpleNamespace(id="custom-sell", platform="other_prices", config_entry_id="c", unique_id="cs", device_id=None),
-        }
-        registry = types.SimpleNamespace(entities=registry_entries, async_get=lambda entity_id: registry_entries.get(entity_id))
-        er_module = sys.modules["homeassistant.helpers.entity_registry"]
-        old_async_get = er_module.async_get
-        er_module.async_get = lambda _hass: registry
-        updates = []
-        hass = types.SimpleNamespace(
-            states=types.SimpleNamespace(get=lambda _entity_id: None),
-            config_entries=types.SimpleNamespace(async_update_entry=lambda migrated_entry, **kwargs: updates.append(kwargs)),
-        )
-        try:
-            self.assertTrue(await init.async_migrate_entry(hass, entry))
-        finally:
-            er_module.async_get = old_async_get
-
-        payload = updates[0]
-        self.assertEqual(payload["minor_version"], 24)
-        self.assertEqual(payload["data"][const.CONF_BUY_PRICE_TODAY_SENSOR], buy_today)
-        self.assertEqual(payload["data"][const.CONF_BUY_PRICE_TOMORROW_SENSOR], buy_tomorrow)
-        self.assertEqual(payload["data"][const.CONF_BUY_PRICE_CONTRACT]["economic_role"], "retail_buy_all_in")
-        self.assertEqual(payload["data"][const.CONF_SELL_PRICE_CONTRACT]["economic_role"], "")
-        self.assertEqual(payload["data"][const.CONF_SELL_PRICE_TOMORROW_SENSOR], "")
-
-    async def test_minor_23_to_24_adds_explicit_empty_seller_without_touching_mappings(self):
-        buy_today = "sensor.octopus_energy_buy_today"
-        entry = types.SimpleNamespace(
-            version=1,
-            minor_version=23,
-            data={
-                const.CONF_BUY_PRICE_TODAY_SENSOR: buy_today,
-                const.CONF_BUY_PRICE_TOMORROW_SENSOR: "",
-                const.CONF_BUY_PRICE_CONTRACT: {
-                    "source_adapter": "octopus_energy",
-                    "today_entity": buy_today,
-                    "tomorrow_entity": "",
-                },
-            },
-            options={"preserved": "yes"},
-        )
-        updates = []
-        hass = types.SimpleNamespace(
-            config_entries=types.SimpleNamespace(
-                async_update_entry=lambda migrated_entry, **kwargs: updates.append(kwargs)
-            )
-        )
-
-        self.assertTrue(await init.async_migrate_entry(hass, entry))
-
-        self.assertEqual(len(updates), 1)
-        payload = updates[0]
-        self.assertEqual(payload["minor_version"], 24)
-        self.assertEqual(payload["data"], entry.data)
-        self.assertEqual(payload["options"]["preserved"], "yes")
-        self.assertEqual(payload["options"][const.CONF_BUY_SELLER_ID], "")
-        self.assertEqual(payload["options"][const.CONF_BUY_SELLER_TARIFF_ID], "")
 
 
 class InverterMaxPowerConfigFlowTests(unittest.IsolatedAsyncioTestCase):
@@ -951,146 +792,6 @@ class InverterMaxPowerConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         }
         wizard = self._make_wizard({const.CONF_MAX_SELL_POWER_NUMBER: const.DEFAULT_MAX_SELL_POWER}, states)
         self.assertIsNone(wizard._detected_entity_max_power_w())
-
-
-class PriceMappingConfigFlowTests(unittest.TestCase):
-    """Exercise schema validation performed when mapped price entities are saved."""
-
-    def _wizard(self, values, states, entries):
-        wizard = object.__new__(config_flow.MappingWizardMixin)
-        wizard._values = dict(values)
-
-        registry = types.SimpleNamespace(entities=entries)
-        config_flow.er.async_get = lambda _hass: registry
-        wizard.hass = types.SimpleNamespace(
-            states=types.SimpleNamespace(get=lambda entity_id: states.get(entity_id)),
-            config_entries=types.SimpleNamespace(
-                async_get_entry=lambda entry_id: types.SimpleNamespace(domain="octopus_energy")
-                if entry_id == "prices-entry" else None
-            ),
-        )
-        return wizard
-
-    def test_octopus_energy_metadata_binds_entity_and_resolves_real_today_schema(self):
-        entity_id = "sensor.any_user_name"
-        state = _SimpleState("unknown", {"rates": [
-            {"start": "2026-08-23T00:00:00+02:00", "end": "2026-08-23T01:00:00+02:00", "value_inc_vat": 0.4}
-        ]})
-        entry = types.SimpleNamespace(
-            id="registry-price", platform="octopus_energy", config_entry_id="prices-entry",
-            unique_id="buy-today", device_id="price-device",
-        )
-        wizard = self._wizard(
-            {const.CONF_BUY_PRICE_TODAY_SENSOR: entity_id},
-            {entity_id: state},
-            {entity_id: entry},
-        )
-        contracts, errors = wizard._resolve_price_mapping_contracts()
-        buy = contracts["buy"]
-        self.assertEqual(errors, {})
-        self.assertEqual(buy["source_adapter"], "octopus_energy")
-        self.assertEqual(buy["today_binding"]["registry_entry_id"], "registry-price")
-        self.assertEqual(buy["resolved_schema_today"]["schema_id"], "octopus_rates_v1")
-        self.assertEqual(buy["resolved_schema_today"]["list_attribute"], "rates")
-
-    def test_unsupported_mapped_series_is_rejected_on_the_selected_field(self):
-        entity_id = "sensor.unsupported_user_price"
-        entry = types.SimpleNamespace(
-            id="registry-custom", platform="other_prices", config_entry_id="other-entry",
-            unique_id="unsupported", device_id="price-device",
-        )
-        wizard = self._wizard(
-            {const.CONF_BUY_PRICE_TODAY_SENSOR: entity_id},
-            {entity_id: _SimpleState("0.50", {"not_a_series": [{"foo": "bar"}]})},
-            {entity_id: entry},
-        )
-        _contracts, errors = wizard._resolve_price_mapping_contracts()
-        self.assertEqual(errors[const.CONF_BUY_PRICE_TODAY_SENSOR], "unsupported_price_schema")
-
-    def test_price_step_persists_omitted_cleared_fields_and_reload_stays_empty(self):
-        sell_today = "sensor.octopus_sell_today"
-        sell_tomorrow = "sensor.octopus_sell_tomorrow"
-        entries = {
-            sell_today: types.SimpleNamespace(id="sell-today", platform="octopus_energy", config_entry_id="octopus", unique_id="st", device_id=None),
-            sell_tomorrow: types.SimpleNamespace(id="sell-tomorrow", platform="octopus_energy", config_entry_id="octopus", unique_id="stm", device_id=None),
-        }
-        state = _SimpleState("unknown", {"rates": [{
-            "start": "2026-08-23T00:00:00+01:00", "end": "2026-08-23T00:30:00+01:00",
-            "value_inc_vat": 0.8,
-        }]})
-        wizard = self._wizard(
-            {
-                const.CONF_PRICE_SENSOR: "sensor.previous_sell",
-                const.CONF_SELL_PRICE_TOMORROW_SENSOR: "sensor.previous_sell_tomorrow",
-                const.CONF_BUY_PRICE_TODAY_SENSOR: "sensor.previous_buy",
-                const.CONF_BUY_PRICE_TOMORROW_SENSOR: "sensor.previous_buy_tomorrow",
-            },
-            {sell_today: state, sell_tomorrow: state},
-            entries,
-        )
-
-        async def next_step(user_input=None):
-            return {"next": True}
-
-        wizard.async_step_weather = next_step
-        schema = wizard._entity_schema(config_flow.PRICE_FIELDS)
-        submitted = schema({
-            const.CONF_PRICE_SENSOR: sell_today,
-            const.CONF_SELL_PRICE_TOMORROW_SENSOR: sell_tomorrow,
-            # BUY fields are deliberately omitted by cleared optional selectors.
-        })
-        self.assertNotIn(const.CONF_BUY_PRICE_TODAY_SENSOR, submitted)
-        self.assertNotIn(const.CONF_BUY_PRICE_TOMORROW_SENSOR, submitted)
-        markers = {marker.key: marker for marker in schema.schema if hasattr(marker, "key")}
-        self.assertIsNone(markers[const.CONF_BUY_PRICE_TODAY_SENSOR].default)
-        self.assertEqual(
-            markers[const.CONF_BUY_PRICE_TODAY_SENSOR].description["suggested_value"],
-            "sensor.previous_buy",
-        )
-        result = asyncio.run(wizard.async_step_prices(submitted))
-        self.assertEqual(result, {"next": True})
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_TODAY_SENSOR], "")
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_TOMORROW_SENSOR], "")
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_CONTRACT]["today_entity"], "")
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_CONTRACT]["stable_identity_today_status"], "unmapped")
-
-        reloaded = self._wizard(dict(wizard._values), {sell_today: state, sell_tomorrow: state}, entries)
-        self.assertEqual(reloaded._entity_default(const.CONF_BUY_PRICE_TODAY_SENSOR), "")
-        schema = reloaded._entity_schema(config_flow.PRICE_FIELDS)
-        defaults = {
-            key.key: key.default
-            for key in schema.schema
-            if hasattr(key, "key")
-        }
-        self.assertIsNone(defaults[const.CONF_BUY_PRICE_TODAY_SENSOR])
-        self.assertIsNone(defaults[const.CONF_BUY_PRICE_TOMORROW_SENSOR])
-
-    def test_each_of_four_price_fields_can_be_cleared_independently(self):
-        for cleared_key in config_flow.PRICE_FIELDS:
-            values = {key: f"sensor.{key}" for key in config_flow.PRICE_FIELDS}
-            values[cleared_key] = ""
-            wizard = self._wizard(values, {}, {})
-            self.assertEqual(wizard._entity_default(cleared_key), "")
-            for other_key in config_flow.PRICE_FIELDS:
-                if other_key != cleared_key:
-                    self.assertEqual(wizard._entity_default(other_key), values[other_key])
-
-    def test_options_prepare_promotes_empty_contract_entity_without_provider_default(self):
-        wizard = object.__new__(config_flow.MappingWizardMixin)
-        wizard._is_options = True
-        wizard.config_entry = types.SimpleNamespace(
-            data={},
-            options={
-                const.CONF_BUY_PRICE_CONTRACT: {
-                    "source_adapter": "octopus_energy", "today_entity": "", "tomorrow_entity": "",
-                },
-            },
-        )
-        wizard._prepare_values()
-        self.assertIn(const.CONF_BUY_PRICE_TODAY_SENSOR, wizard._values)
-        self.assertIn(const.CONF_BUY_PRICE_TOMORROW_SENSOR, wizard._values)
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_TODAY_SENSOR], "")
-        self.assertEqual(wizard._values[const.CONF_BUY_PRICE_TOMORROW_SENSOR], "")
 
 
 class ServicesYamlContractTests(unittest.TestCase):

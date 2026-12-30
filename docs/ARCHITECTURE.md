@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.21` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.22` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.
@@ -23,7 +23,7 @@ repo so you don't have to re-derive the module map.
 | --- | --- |
 | `custom_components/deye_energy/` | The integration as installed into HA (backend + packaged `www/`). |
 | `www/` | Top-level copies of card JS used by tests/dev. **Must stay byte-identical** to `custom_components/deye_energy/www/` for the same card files. (The packaged copy additionally carries `pf-*.svg` power-flow assets.) |
-| `tests/` | 42 Python (`unittest`/pytest-style) + 39 JS (plain Node scripts) test files. |
+| `tests/` | 33 Python (`unittest`/pytest-style) + 30 JS (plain Node scripts) test files. |
 | `dashboard/energy_manager.yaml` | Sample dashboard. |
 | `docs/` | Assets (`banner.svg`) and this file. |
 | `brand/` | 8 PNG assets (dark_icon, dark_logo, icon, logo variants + `@2x`). |
@@ -51,20 +51,17 @@ repo so you don't have to re-derive the module map.
 | `history.py` | History handling. |
 | `inverter_config.py` | Inverter config metadata/provider-specific behavior. |
 | `inverter_provider.py` | Provider-specific behavior. |
-| `manager.py` | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, price/forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
+| `manager.py` | Central runtime / state machine: control gates, TOU/schedule decisions, sell-power gating, forecast orchestration, inverter reads/writes, caching. Largest and most sensitive file. |
 | `number.py` | Number platform. |
 | `performance.py` | Performance helpers. |
-| `price_sources.py` | Price contract v1 (`PRICE_CONTRACT_VERSION = 1`): adapter detection, per-day contract rebuild, interval helpers, canonical direction. |
 | `schedule_helpers.py` | Schedule helpers. |
 | `select.py` | Select platform. |
 | `sensor.py` | Forecast/schedule/status sensors exposing runtime payloads. |
 | `switch.py` | Switch platform. |
-| `tariff_catalog.py` | Tariff catalog loader/refresh (data: `tariff_catalog.json`); HTTPS-only remote refresh, 1 MB cap. |
-| `tariffs.py` | Tariff engine and 30-minute profile handling. |
 | `telemetry.py` | Pure telemetry quality helpers (no HA imports). |
 
 Data/config assets under `custom_components/deye_energy/`:
-`manifest.json`, `mqtt_entity_map.json`, `services.yaml`, `strings.json`, `tariff_catalog.json`.
+`manifest.json`, `mqtt_entity_map.json`, `services.yaml`, `strings.json`.
 
 ---
 
@@ -77,7 +74,7 @@ Data/config assets under `custom_components/deye_energy/`:
 2. **Setup** — `__init__.py`: `async_setup`, migrations `_migrate_24_to_25`,
    `async_migrate_entry`, `async_setup_entry`.
 3. **Runtime** — `manager.py` owns live state, schedules/TOU logic, safety gates,
-   price/forecast inputs, writes to inverter entities, and cached payloads.
+   forecast inputs, writes to inverter entities, and cached payloads.
 4. **HA entities/services** — `sensor.py`, `binary_sensor.py`, `switch.py`, `select.py`,
    `number.py`, `button.py` expose runtime state/actions. Sensors reflect runtime payloads;
    avoid heavy recomputation in entity properties.
@@ -155,7 +152,7 @@ Key rules:
 
 - **Deye control master gate:** no physical write path may bypass `_guard_physical_write` / `_control_operation`.
 - **Manual Schedule vs Physical TOU separation** (see §3.4).
-- **Fail-closed** on missing/invalid critical data (SOC/price/physical readback/link state).
+- **Fail-closed** on missing/invalid critical data (SOC/physical readback/link state).
   Never guess unsafe control actions.
 - **TOU/manual-schedule writes:** diff-only, confirmed, rollback on failure.
 - **Inverter config writes:** confirmed, sequential, stop at first failure (no rollback).
@@ -169,7 +166,6 @@ Key rules:
 
 - `control_mode = "Schedule"`
 - `min_sell_soc = 30` (field `min_sell_soc` / `minimum_sell_soc`)
-- `price_sell_threshold = 0`
 - `manual_sell_power = 3000`
 - `default_sell_power = MIRRORED_MAX_SELL_POWER_W`
 - `normal_profile_sell_power = 0`
@@ -183,17 +179,10 @@ Key rules:
 
 ---
 
-## 5. Price/tariff layer
+## 5. Power-flow sign conventions
 
-- `price_sources.py` — price contract version 1 (`PRICE_CONTRACT_VERSION = 1`),
-  `PriceInterval`, `detect_source_adapter`, `default_price_contract`,
-  `normalize_price_contract`, `rebuild_price_contract`,
-  `migrate_legacy_price_contracts`, `resolve_price_schema`,
-  `aggregate_hourly`.
-- `tariffs.py` + `tariff_catalog.py` + `tariff_catalog.json` — tariff catalog and
-  30-minute profile engine.
-
----
+- Grid and battery power readings are sign-flipped from the raw sensor values when the stored `grid_positive_is_import` / `battery_positive_is_discharge` settings say the sensor's positive direction means the opposite of import/discharge. Defaults are `True`/`True` (positive = import for grid, positive = discharge for battery).
+- The settings live in `const.py` (`CONF_GRID_POSITIVE_IS_IMPORT`, `CONF_BATTERY_POSITIVE_IS_DISCHARGE`), are exposed in `dashboard_state` as `power_flow_signs`, are edited in the main card's **System and diagnostics** tab, and are saved with the `save_power_flow_signs` service (`POWER_FLOW_SIGNS_SCHEMA` in `__init__.py`).
 
 ## 6. Forecast pipeline
 
@@ -314,12 +303,10 @@ for f in tests/test_*.js; do node "$f"; done
 ```
 
 Notes:
-- `pytest` may not be installed; 8 test modules are pytest-style and fail under
+- `pytest` may not be installed; 5 test modules are pytest-style and fail under
   `unittest` discovery without it: `test_power_forecast.py`,
   `test_stage5g3b1_performance.py`, `test_stage5g3c_runtime_diagnostics.py`,
-  `test_stage5g4i_soc_health.py`, `test_stage5g4k3_price_sources.py`,
-  `test_stage5g4k3a_price_mapping.py`, `test_stage5g4k3e_v2_seller_tariffs.py`,
-  `test_stage5g4k5_open_issues.py`.
+  `test_stage5g4i_soc_health.py`, `test_stage5g4k5_open_issues.py`.
 - No live Home Assistant runtime/integration harness exists in this environment;
   never claim HA runtime/integration tests passed unless actually run.
 - Tests must use local fixtures/mocks; never depend on live Home Assistant, real APIs,

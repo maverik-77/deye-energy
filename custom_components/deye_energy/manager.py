@@ -67,10 +67,6 @@ from .const import (
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_POSITIVE_IS_DISCHARGE,
     CONF_BATTERY_TEMPERATURE_SENSOR,
-    CONF_BUY_PRICE_TODAY_SENSOR,
-    CONF_BUY_PRICE_TOMORROW_SENSOR,
-    CONF_BUY_SELLER_ID,
-    CONF_BUY_SELLER_TARIFF_ID,
     CONF_DAILY_BATTERY_CHARGE_SENSOR,
     CONF_DAILY_BATTERY_DISCHARGE_SENSOR,
     CONF_DAILY_ENERGY_BOUGHT_SENSOR,
@@ -104,22 +100,9 @@ from .const import (
     CONF_PV2_VOLTAGE_SENSOR,
     CONF_PV3_POWER_SENSOR,
     CONF_PV_POWER_SENSOR,
-    CONF_PRICE_SENSOR,
-    CONF_SELL_PRICE_TOMORROW_SENSOR,
     CONF_WORK_MODE_SELECT,
     CONF_WORK_MODE_AUX_ENTITY,
     CONF_WEATHER_ENTITY,
-    CONF_PRICE_SOURCE,
-    CONF_DSO_PROVIDER,
-    CONF_TARIFF_PLAN,
-    CONF_DISTRIBUTION_PEAK_RATE,
-    CONF_DISTRIBUTION_OFFPEAK_RATE,
-    CONF_CUSTOM_OFFPEAK_WINDOWS,
-    CONF_TARIFF_MODE,
-    CONF_PRICE_INCLUDES_DISTRIBUTION,
-    CONF_BUY_PRICE_CONTRACT,
-    CONF_SELL_PRICE_CONTRACT,
-    CONF_TARIFF_CATALOG_URL,
     ACCEPTED_MANAGER_MODES,
     CONTROL_MODES,
     DOMAIN,
@@ -169,17 +152,7 @@ from .const import (
     DEFAULT_PV2_VOLTAGE_SENSOR,
     DEFAULT_PV3_POWER_SENSOR,
     DEFAULT_PV_POWER_SENSOR,
-    DEFAULT_PRICE_SENSOR,
     DEFAULT_WEATHER_ENTITY,
-    DEFAULT_DSO_PROVIDER,
-    DEFAULT_TARIFF_PLAN,
-    DEFAULT_DISTRIBUTION_PEAK_RATE,
-    DEFAULT_DISTRIBUTION_OFFPEAK_RATE,
-    DEFAULT_CUSTOM_OFFPEAK_WINDOWS,
-    DEFAULT_TARIFF_MODE,
-    DEFAULT_TARIFF_CATALOG_URL,
-    DEFAULT_BUY_SELLER_ID,
-    DEFAULT_BUY_SELLER_TARIFF_ID,
     DEFAULT_GRID_POSITIVE_IS_IMPORT,
     DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE,
     DEFAULT_MAX_SELL_POWER,
@@ -198,15 +171,6 @@ from .const import (
 )
 
 from .config_backup import configuration_snapshot
-from .price_sources import (
-    SUPPORTED_ECONOMIC_ROLES,
-    build_canonical_direction,
-    detect_source_adapter,
-    effective_contract_for_day,
-    price_mapping_fingerprint,
-    rebuild_price_contract,
-    resolve_contract_schemas,
-)
 from .inverter_config import (
     INVERTER_CONFIG_GROUPS,
     INVERTER_CONFIG_GROUP_KEYS,
@@ -232,7 +196,6 @@ from .inverter_provider import (
     select_option_matches,
     state_matches_boolean,
 )
-from .tariff_catalog import TariffCatalogManager
 from .performance import RuntimePerformanceMonitor
 from .schedule_helpers import quantize_power_w, snapshot_id
 from .history import (
@@ -246,29 +209,12 @@ from .history import (
     update_energy_counter,
 )
 from .telemetry import channel_summary, new_channel, record_channel, split_directional_power
-from .tariffs import (
-    available_tariffs,
-    catalog_hourly_profile,
-    catalog_tariff_row,
-    get_tariff,
-    hourly_tariff_profile,
-    parse_window_minutes,
-    resolve_seller_tariff,
-    seller_catalog_canonical_buy,
-    seller_catalog_options,
-    seller_support_entry,
-    seller_tariff_options,
-    tariff_availability,
-    tariff_zone,
-)
 
 
 _CONTROL_TRANSACTION_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "control_transaction_id", default=None
 )
 
-_PRICE_RESOLUTION_CACHE_LIMIT = 256
-_PRICE_ADAPTER_CACHE_LIMIT = 256
 _SOC_OBSERVATION_MAX_AGE_SECONDS = 24 * 60 * 60
 
 
@@ -350,7 +296,6 @@ class ActiveDecision:
     charge_enabled: bool
     minimum_sell_soc: float
     tou_soc: float | None
-    min_sell_price: float
     battery_charge_enabled: bool = False
 
 
@@ -360,7 +305,7 @@ class TouMappingSlot:
 
     The model holds only the fields the inverter stores per range: start/end,
     SOC and the Grid Charge permission.  Manager logical modes, sell power,
-    prices and physical work mode variants are runtime overlays.
+    sell power and physical work mode variants are runtime overlays.
     """
 
     index: int
@@ -411,11 +356,9 @@ class DeyeEnergyRuntime:
     _source_mapping_signature: dict[str, Any] = field(default_factory=dict)
     scheduler_enabled: bool = False
     soc_guard_enabled: bool = True
-    price_guard_enabled: bool = False
     emergency_stop: bool = False
     control_mode: str = "Schedule"
     min_sell_soc: float = 30
-    price_sell_threshold: float = 0
     manual_sell_power: float = 3000
     default_work_mode: str = MODE_NORMAL_OPERATION
     default_physical_work_mode: str | None = None
@@ -476,11 +419,6 @@ class DeyeEnergyRuntime:
     _platform_publish_pending: bool = False
     _unloading: bool = False
     _samples_store: Store | None = None
-    _tariff_catalog_manager: TariffCatalogManager | None = None
-    _tariff_refresh_task: Any = None
-    _price_adapter_cache: dict[str, dict[str, Any]] = field(default_factory=dict)
-    _price_resolution_cache: dict[str, dict[str, Any]] = field(default_factory=dict)
-    _canonical_price_snapshot: dict[str, Any] = field(default_factory=dict)
     _sensor_snapshot_task: Any = None
     _sensor_snapshot_pending: bool = False
     _sensor_snapshot_requested_keys: set[str] = field(default_factory=set)
@@ -1112,58 +1050,13 @@ class DeyeEnergyRuntime:
             return default_entity
         return configured or default_entity
 
-    @property
-    def price_sensor(self) -> str | None:
-        return str(self.data.get(CONF_PRICE_SENSOR) or "") or None
 
-    @property
-    def sell_price_tomorrow_sensor(self) -> str | None:
-        return str(self.data.get(CONF_SELL_PRICE_TOMORROW_SENSOR) or "") or None
 
-    @property
-    def buy_price_today_sensor(self) -> str | None:
-        return str(self.data.get(CONF_BUY_PRICE_TODAY_SENSOR) or "") or None
 
-    @property
-    def buy_price_tomorrow_sensor(self) -> str | None:
-        return str(self.data.get(CONF_BUY_PRICE_TOMORROW_SENSOR) or "") or None
 
-    @property
-    def buy_seller_id(self) -> str:
-        return str(self.data.get(CONF_BUY_SELLER_ID, DEFAULT_BUY_SELLER_ID) or "")
 
-    @property
-    def buy_seller_tariff_id(self) -> str:
-        return str(self.data.get(CONF_BUY_SELLER_TARIFF_ID, DEFAULT_BUY_SELLER_TARIFF_ID) or "")
 
-    def _price_registry_entry(self, entity_id: str | None) -> Any:
-        if not entity_id:
-            return None
-        try:
-            from homeassistant.helpers import entity_registry as er
 
-            registry = er.async_get(self.hass)
-            if registry is None:
-                return None
-            return registry.async_get(entity_id) if hasattr(registry, "async_get") else getattr(registry, "entities", {}).get(entity_id)
-        except (AttributeError, ImportError, KeyError, TypeError):
-            return None
-
-    def capture_price_binding(self, entity_id: str | None) -> dict[str, Any]:
-        """Capture stable registry identity without selecting any other entity."""
-        mapped = str(entity_id or "")
-        entry = self._price_registry_entry(mapped)
-        binding: dict[str, Any] = {"entity_id": mapped}
-        if entry is None:
-            return binding
-        binding.update({
-            "registry_entry_id": str(getattr(entry, "id", "") or ""),
-            "platform": str(getattr(entry, "platform", "") or ""),
-            "config_entry_id": str(getattr(entry, "config_entry_id", "") or ""),
-            "unique_id": str(getattr(entry, "unique_id", "") or ""),
-            "device_id": str(getattr(entry, "device_id", "") or ""),
-        })
-        return binding
 
     @staticmethod
     def _cache_bounded(
@@ -1176,240 +1069,8 @@ class DeyeEnergyRuntime:
                 del cache[oldest]
         cache[key] = value
 
-    def resolve_price_binding(
-        self,
-        mapped_entity: str | None,
-        binding: dict[str, Any] | None,
-    ) -> tuple[str, str, str]:
-        """Resolve a rename by stable identity, never by provider defaults."""
-        mapped = str(mapped_entity or "")
-        saved = dict(binding or {}) if isinstance(binding, dict) else {}
-        if not mapped:
-            return "", "unmapped", "user_unmapped"
-        saved_registry_id = str(saved.get("registry_entry_id") or "")
-        cache_key = repr((mapped, sorted(saved.items())))
-        cached = self._price_resolution_cache.get(cache_key)
-        if cached and self.hass.states.get(str(cached.get("resolved") or "")) is not None:
-            cached_entry = self._price_registry_entry(str(cached.get("resolved") or ""))
-            if (
-                not saved_registry_id
-                or cached_entry is None
-                or str(getattr(cached_entry, "id", "") or "") == saved_registry_id
-            ):
-                return str(cached["resolved"]), str(cached["status"]), str(cached.get("reason") or "")
-        if mapped and self.hass.states.get(mapped) is not None:
-            mapped_entry = self._price_registry_entry(mapped)
-            if (
-                not saved_registry_id
-                or (
-                    mapped_entry is not None
-                    and str(getattr(mapped_entry, "id", "") or "") == saved_registry_id
-                )
-            ):
-                result = (mapped, "mapped_entity", "")
-                self._cache_bounded(
-                    self._price_resolution_cache,
-                    cache_key,
-                    {"resolved": result[0], "status": result[1], "reason": result[2]},
-                    _PRICE_RESOLUTION_CACHE_LIMIT,
-                )
-                return result
-        candidates: list[Any] = []
-        try:
-            from homeassistant.helpers import entity_registry as er
 
-            registry = er.async_get(self.hass)
-            entries = list(getattr(registry, "entities", {}).values()) if registry is not None else []
-            if saved_registry_id:
-                candidates = [entry for entry in entries if str(getattr(entry, "id", "") or "") == saved_registry_id]
-            if not candidates and saved.get("unique_id") and saved.get("platform"):
-                candidates = [
-                    entry for entry in entries
-                    if str(getattr(entry, "unique_id", "") or "") == str(saved.get("unique_id"))
-                    and str(getattr(entry, "platform", "") or "") == str(saved.get("platform"))
-                    and (
-                        not saved.get("config_entry_id")
-                        or str(getattr(entry, "config_entry_id", "") or "") == str(saved.get("config_entry_id"))
-                    )
-                ]
-        except (AttributeError, ImportError, KeyError, TypeError):
-            candidates = []
-        if len(candidates) == 1:
-            resolved = str(getattr(candidates[0], "entity_id", "") or "")
-            if resolved:
-                status = "renamed_resolved" if resolved != mapped else "mapped_entity"
-                reason = "resolved_by_stable_identity" if status == "renamed_resolved" else ""
-                self._cache_bounded(
-                    self._price_resolution_cache,
-                    cache_key,
-                    {"resolved": resolved, "status": status, "reason": reason},
-                    _PRICE_RESOLUTION_CACHE_LIMIT,
-                )
-                return resolved, status, reason
-        reason = "ambiguous_stable_identity" if len(candidates) > 1 else "mapped_entity_missing"
-        return mapped, "mapped_entity_missing", reason
 
-    def _price_source_metadata(self, entity_id: str | None) -> dict[str, str | None]:
-        """Return cached registry/config-entry metadata for adapter detection."""
-        key = str(entity_id or "")
-        if not key:
-            return {"platform": None, "config_entry_domain": None, "device_metadata": None}
-        if key in self._price_adapter_cache:
-            return self._price_adapter_cache[key]
-        platform: str | None = None
-        config_entry_domain: str | None = None
-        device_metadata: str | None = None
-        try:
-            from homeassistant.helpers import entity_registry as er
-
-            registry = er.async_get(self.hass)
-            entry = registry.async_get(key) if registry is not None and hasattr(registry, "async_get") else None
-            if entry is None and registry is not None:
-                entry = getattr(registry, "entities", {}).get(key)
-            platform = str(getattr(entry, "platform", "") or "") or None
-            config_entry_id = getattr(entry, "config_entry_id", None)
-            config_entries = getattr(self.hass, "config_entries", None)
-            source_entry = (
-                config_entries.async_get_entry(config_entry_id)
-                if config_entry_id and config_entries is not None and hasattr(config_entries, "async_get_entry")
-                else None
-            )
-            config_entry_domain = str(getattr(source_entry, "domain", "") or "") or None
-            device_id = getattr(entry, "device_id", None)
-            if device_id:
-                from homeassistant.helpers import device_registry as dr
-
-                device_registry = dr.async_get(self.hass)
-                device = device_registry.async_get(device_id) if device_registry is not None else None
-                if device is not None:
-                    identifiers = " ".join(
-                        f"{domain} {identifier}"
-                        for domain, identifier in (getattr(device, "identifiers", set()) or set())
-                    )
-                    device_metadata = " ".join(
-                        str(value or "")
-                        for value in (
-                            getattr(device, "manufacturer", None),
-                            getattr(device, "model", None),
-                            getattr(device, "name", None),
-                            identifiers,
-                        )
-                    ).strip() or None
-        except (AttributeError, KeyError, TypeError):
-            pass
-        metadata = {
-            "platform": platform,
-            "config_entry_domain": config_entry_domain,
-            "device_metadata": device_metadata,
-        }
-        self._cache_bounded(
-            self._price_adapter_cache, key, metadata, _PRICE_ADAPTER_CACHE_LIMIT
-        )
-        return metadata
-
-    def price_contract(self, direction: str) -> dict[str, Any]:
-        """Resolve one independent, versioned BUY or SELL source contract."""
-        is_sell = direction == "sell"
-        legacy_today_key = CONF_PRICE_SENSOR if is_sell else CONF_BUY_PRICE_TODAY_SENSOR
-        legacy_tomorrow_key = CONF_SELL_PRICE_TOMORROW_SENSOR if is_sell else CONF_BUY_PRICE_TOMORROW_SENSOR
-        key = CONF_SELL_PRICE_CONTRACT if is_sell else CONF_BUY_PRICE_CONTRACT
-        explicit_contract = self.data.get(key) if isinstance(self.data.get(key), dict) else {}
-        # Minor 23 guarantees presence-aware central mappings. Runtime never
-        # consults provider defaults or price_source; those remain migration-only.
-        today_entity = str(self.data.get(legacy_today_key) or "")
-        tomorrow_entity = str(self.data.get(legacy_tomorrow_key) or "")
-        slot_identity_matches: dict[str, bool] = {}
-        bindings: dict[str, dict[str, Any]] = {}
-        for day_name, entity_id in (("today", today_entity), ("tomorrow", tomorrow_entity)):
-            saved_binding = explicit_contract.get(f"{day_name}_binding")
-            saved_binding = dict(saved_binding) if isinstance(saved_binding, dict) else {}
-            captured = self.capture_price_binding(entity_id) if entity_id else {}
-            saved_entity = str(explicit_contract.get(f"{day_name}_entity") or saved_binding.get("entity_id") or "")
-            saved_registry_id = str(saved_binding.get("registry_entry_id") or "")
-            captured_registry_id = str(captured.get("registry_entry_id") or "")
-            same_identity = bool(
-                saved_entity == entity_id
-                or (
-                    entity_id
-                    and saved_registry_id
-                    and captured_registry_id
-                    and saved_registry_id == captured_registry_id
-                )
-            )
-            slot_identity_matches[day_name] = same_identity
-            bindings[day_name] = saved_binding if same_identity and saved_binding else captured
-        today_binding = bindings["today"]
-        tomorrow_binding = bindings["tomorrow"]
-        resolved_today, today_status, today_reason = self.resolve_price_binding(today_entity, today_binding)
-        resolved_tomorrow, tomorrow_status, tomorrow_reason = self.resolve_price_binding(tomorrow_entity, tomorrow_binding)
-        reusable_contract = dict(explicit_contract)
-        if all(slot_identity_matches.values()):
-            # A registry-backed rename is the same source. Move its fingerprint
-            # forward so custom metadata and stable schema may be retained.
-            reusable_contract.update({
-                "today_entity": today_entity,
-                "tomorrow_entity": tomorrow_entity,
-                "mapping_fingerprint": price_mapping_fingerprint(today_entity, tomorrow_entity),
-            })
-        adapters: dict[str, str] = {}
-        for day_name, entity_id, resolved in (
-            ("today", today_entity, resolved_today),
-            ("tomorrow", tomorrow_entity, resolved_tomorrow),
-        ):
-            metadata = self._price_source_metadata(resolved or entity_id)
-            saved_adapter = str(
-                explicit_contract.get(f"resolved_adapter_{day_name}")
-                or explicit_contract.get("source_adapter")
-                or ""
-            )
-            detected_adapter = detect_source_adapter(
-                resolved or entity_id,
-                platform=metadata.get("platform"),
-                config_entry_domain=metadata.get("config_entry_domain"),
-                device_metadata=metadata.get("device_metadata"),
-            )
-            adapters[day_name] = (
-                saved_adapter
-                if detected_adapter == "generic"
-                and slot_identity_matches[day_name]
-                and saved_adapter in ("octopus_energy", "generic", "custom")
-                else detected_adapter
-            )
-        contract = rebuild_price_contract(
-            reusable_contract,
-            "sell" if is_sell else "buy",
-            today_entity,
-            tomorrow_entity,
-            adapters["today"],
-            adapters["tomorrow"],
-        )
-        contract.update({
-            "today_entity": today_entity,
-            "tomorrow_entity": tomorrow_entity,
-            "resolved_today_entity": resolved_today,
-            "resolved_tomorrow_entity": resolved_tomorrow,
-            "today_binding": today_binding,
-            "tomorrow_binding": tomorrow_binding,
-            "stable_identity_today_status": today_status,
-            "stable_identity_tomorrow_status": tomorrow_status,
-            "stable_identity_today_reason": today_reason,
-            "stable_identity_tomorrow_reason": tomorrow_reason,
-        })
-        if not today_entity:
-            contract["today_binding"] = {}
-            contract["resolved_schema_today"] = {}
-        if not tomorrow_entity:
-            contract["tomorrow_binding"] = {}
-            contract["resolved_schema_tomorrow"] = {}
-        contract, _schema_diagnostics = resolve_contract_schemas(
-            contract,
-            self.hass.states.get(resolved_today) if resolved_today else None,
-            self.hass.states.get(resolved_tomorrow) if resolved_tomorrow else None,
-        )
-        # Runtime cache is stored on the contract itself. It is persisted on the
-        # next settings save and avoids rediscovery during normal operation.
-        self.data[key] = contract
-        return contract
 
     @property
     def daily_pv_production_sensor(self) -> str | None:
@@ -1528,36 +1189,12 @@ class DeyeEnergyRuntime:
     def weather_entity(self) -> str | None:
         return self.data.get(CONF_WEATHER_ENTITY) or DEFAULT_WEATHER_ENTITY
 
-    @property
-    def dso_provider(self) -> str:
-        return str(self.data.get(CONF_DSO_PROVIDER, DEFAULT_DSO_PROVIDER)).lower()
 
-    @property
-    def tariff_plan(self) -> str:
-        return str(self.data.get(CONF_TARIFF_PLAN, DEFAULT_TARIFF_PLAN)).lower()
 
-    @property
-    def distribution_peak_rate(self) -> float:
-        return max(0.0, self.safe_float(self.data.get(CONF_DISTRIBUTION_PEAK_RATE), DEFAULT_DISTRIBUTION_PEAK_RATE))
 
-    @property
-    def distribution_offpeak_rate(self) -> float:
-        return max(0.0, self.safe_float(self.data.get(CONF_DISTRIBUTION_OFFPEAK_RATE), DEFAULT_DISTRIBUTION_OFFPEAK_RATE))
 
-    @property
-    def custom_offpeak_windows(self) -> str:
-        return str(self.data.get(CONF_CUSTOM_OFFPEAK_WINDOWS, DEFAULT_CUSTOM_OFFPEAK_WINDOWS))
 
-    @property
-    def tariff_mode(self) -> str:
-        value = str(self.data.get(CONF_TARIFF_MODE, DEFAULT_TARIFF_MODE)).lower()
-        return value if value in ("automatic", "manual") else DEFAULT_TARIFF_MODE
 
-    @property
-    def tariff_catalog(self) -> dict[str, Any]:
-        if self._tariff_catalog_manager is not None:
-            return self._tariff_catalog_manager.catalog
-        return {}
 
     def normalized_grid_power(self) -> float:
         value = self.grid_power_reading().get("value")
@@ -1567,361 +1204,36 @@ class DeyeEnergyRuntime:
         value = self.battery_power_reading().get("value")
         return float(value) if value is not None else 0.0
 
-    def tariff_context(self, moment: datetime | None = None) -> dict[str, Any]:
-        current = moment or ha_now()
-        catalog = self.tariff_catalog
-        tariff = get_tariff(catalog, self.dso_provider, self.tariff_plan)
-        tariff_available, tariff_error = tariff_availability(tariff, current.date()) if tariff else (False, "missing tariff in the catalog")
-        automatic = self.tariff_mode == "automatic" and tariff is not None and tariff_available
-        if automatic:
-            profile = catalog_hourly_profile(current, catalog, self.dso_provider, self.tariff_plan, 48)
-        elif self.tariff_mode == "manual":
-            today = hourly_tariff_profile(
-                current,
-                "custom",
-                self.distribution_peak_rate,
-                self.distribution_offpeak_rate,
-                self.custom_offpeak_windows,
-                "other",
-            )
-            tomorrow = hourly_tariff_profile(
-                current + timedelta(days=1),
-                "custom",
-                self.distribution_peak_rate,
-                self.distribution_offpeak_rate,
-                self.custom_offpeak_windows,
-                "other",
-            )
-            profile = [*today, *tomorrow]
-        else:
-            profile = []
-        current_minute = current.hour * 60 + current.minute
-        current_row = next(
-            (
-                row
-                for row in profile
-                if row.get("date") == current.date().isoformat()
-                and int(row.get("start_minute", row.get("hour", 0) * 60)) <= current_minute
-                < int(row.get("end_minute", row.get("hour", 0) * 60 + 60))
-            ),
-            {},
-        )
-        if automatic:
-            exact_row = catalog_tariff_row(current, catalog, self.dso_provider, self.tariff_plan)
-        elif self.tariff_mode == "manual":
-            exact_zone = tariff_zone(current, "custom", self.custom_offpeak_windows, "other")
-            exact_rate = self.distribution_peak_rate if exact_zone in ("all_day", "peak") else self.distribution_offpeak_rate
-            exact_row = {
-                "zone": exact_zone,
-                "rate": exact_rate,
-                "common_rate": 0.0,
-                "total_distribution_rate": exact_rate,
-            }
-        else:
-            exact_row = {}
-        current_row = {**current_row, **exact_row}
-        catalog_rates = tariff.get("rates", {}) if automatic and tariff else {}
-        numeric_rates = [float(value) for value in catalog_rates.values() if isinstance(value, (int, float))]
-        display_peak_rate = max(numeric_rates) if numeric_rates else self.distribution_peak_rate
-        display_offpeak_rate = min(numeric_rates) if numeric_rates else self.distribution_offpeak_rate
-        providers = [
-            {
-                "id": key,
-                "name": str(value.get("name") or key),
-                "tariffs": available_tariffs(catalog, key),
-            }
-            for key, value in catalog.get("providers", {}).items()
-        ]
-        buy_contract = self.price_contract("buy")
-        sell_contract = self.price_contract("sell")
-        buy_entities_empty = not str(buy_contract.get("today_entity") or "") and not str(
-            buy_contract.get("tomorrow_entity") or ""
-        )
-        support = seller_support_entry(catalog, self.dso_provider, self.tariff_plan)
-        seller_options = seller_catalog_options(catalog)
-        selected_seller = self.buy_seller_id
-        selected_tariff = self.buy_seller_tariff_id
-        compatible_tariffs = (
-            seller_tariff_options(
-                catalog,
-                selected_seller,
-                self.dso_provider,
-                self.tariff_plan,
-                current.date(),
-            )
-            if selected_seller
-            else []
-        )
-        seller_tariff_options_by_scope: dict[str, list[dict[str, str]]] = {}
-        for provider_id, provider_item in catalog.get("providers", {}).items():
-            for plan_id in provider_item.get("tariffs", {}):
-                for seller_item in seller_options:
-                    scope_key = f"{provider_id}/{plan_id}/{seller_item['id']}"
-                    scoped_options = seller_tariff_options(
-                        catalog,
-                        seller_item["id"],
-                        provider_id,
-                        plan_id,
-                        current.date(),
-                    )
-                    if scoped_options:
-                        seller_tariff_options_by_scope[scope_key] = scoped_options
-        automatic_tariff_id = compatible_tariffs[0]["id"] if len(compatible_tariffs) == 1 else ""
-        if not buy_entities_empty:
-            fallback_status = "ignored_explicit_buy_mapping"
-            fallback_reason = "An explicit BUY mapping takes precedence over the retailer catalog."
-        elif not selected_seller:
-            fallback_status = "seller_not_selected"
-            fallback_reason = "Select an energy retailer to create standard BUY prices."
-        elif compatible_tariffs:
-            fallback_status = "ready" if automatic_tariff_id or selected_tariff else "tariff_selection_required"
-            fallback_reason = "" if fallback_status == "ready" else "Select the correct retailer tariff."
-        else:
-            fallback_status = str(support.get("status") or "no_valid_standard_tariff")
-            fallback_reason = str(support.get("reason") or "No valid matching retailer tariff.")
-        context = {
-            "provider": self.dso_provider,
-            "provider_name": str(
-                catalog.get("providers", {}).get(self.dso_provider, {}).get("name")
-                or self.dso_provider
-            ),
-            "plan": self.tariff_plan,
-            "plan_name": str(tariff.get("name")) if tariff else self.tariff_plan.upper(),
-            "mode": self.tariff_mode,
-            "configured": automatic or self.tariff_mode == "manual",
-            "tariff_error": "" if automatic or self.tariff_mode == "manual" else tariff_error,
-            "zone": current_row.get("zone"),
-            "season": current_row.get("season"),
-            "day_type": current_row.get("day_type"),
-            "distribution_rate": current_row.get("rate", 0),
-            "common_rate": current_row.get("common_rate", 0),
-            "total_distribution_rate": current_row.get("total_distribution_rate", current_row.get("rate", 0)),
-            "peak_rate": round(display_peak_rate, 5),
-            "offpeak_rate": round(display_offpeak_rate, 5),
-            "custom_offpeak_windows": self.custom_offpeak_windows,
-            "price_includes_distribution": buy_contract.get("includes_distribution_variable") is True,
-            "price_contracts": {"buy": buy_contract, "sell": sell_contract},
-            "seller_fallback": {
-                "show": buy_entities_empty,
-                "enabled": buy_entities_empty,
-                "selected_seller_id": selected_seller,
-                "selected_seller_tariff_id": selected_tariff,
-                "automatic_seller_tariff_id": automatic_tariff_id,
-                "suggested_seller_id": str(support.get("suggested_seller_id") or ""),
-                "support_status": str(support.get("status") or "UNKNOWN_REQUIRES_RESEARCH"),
-                "support_reason": str(support.get("reason") or ""),
-                "status": fallback_status,
-                "reason": fallback_reason,
-                "seller_options": seller_options,
-                "tariff_options": compatible_tariffs,
-                "tariff_options_by_scope": seller_tariff_options_by_scope,
-                "support_matrix": deepcopy(catalog.get("seller_support_matrix", {})),
-                "tariff_selector_required": len(compatible_tariffs) > 1,
-            },
-            "price_diagnostics": deepcopy(self._canonical_price_snapshot),
-            "grid_positive_is_import": bool(self.data.get(CONF_GRID_POSITIVE_IS_IMPORT, DEFAULT_GRID_POSITIVE_IS_IMPORT)),
-            "battery_positive_is_discharge": bool(self.data.get(CONF_BATTERY_POSITIVE_IS_DISCHARGE, DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE)),
-            "providers": providers,
-            "tariffs": available_tariffs(catalog, self.dso_provider),
-        }
-        if self._tariff_catalog_manager is not None:
-            context.update(self._tariff_catalog_manager.status())
-        return context
-
-    def validate_and_bind_price_contract(
-        self,
-        contract: dict[str, Any],
-        *,
-        strict: bool = True,
-    ) -> dict[str, Any]:
-        """Validate mapped entities/schema and attach stable registry bindings."""
-        prepared = dict(contract)
-        states: list[Any] = []
-        for day_name in ("today", "tomorrow"):
-            mapped = str(prepared.get(f"{day_name}_entity") or "")
-            saved_binding = prepared.get(f"{day_name}_binding")
-            if not isinstance(saved_binding, dict) or str(saved_binding.get("entity_id") or "") != mapped:
-                saved_binding = self.capture_price_binding(mapped)
-            resolved, status, reason = self.resolve_price_binding(mapped, saved_binding)
-            prepared[f"{day_name}_binding"] = saved_binding
-            prepared[f"resolved_{day_name}_entity"] = resolved
-            prepared[f"stable_identity_{day_name}_status"] = status
-            prepared[f"stable_identity_{day_name}_reason"] = reason
-            if not mapped:
-                prepared[f"{day_name}_binding"] = {}
-                prepared[f"resolved_schema_{day_name}"] = {}
-            state = self.hass.states.get(resolved) if resolved else None
-            states.append(state)
-            if strict and mapped and state is None:
-                raise ValueError(f"{day_name.upper()}: mapped_entity_missing ({mapped})")
-        prepared, schema_diagnostics = resolve_contract_schemas(prepared, states[0], states[1])
-        for day_name, state in zip(("today", "tomorrow"), states):
-            if state is None:
-                continue
-            status = str(schema_diagnostics.get(day_name, {}).get("status") or "")
-            if strict and status == "unsupported_price_schema":
-                raise ValueError(f"{day_name.upper()}: unsupported_price_schema")
-        return prepared
-
-    def validate_tariff_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
-        """Return a safe, normalized tariff configuration from the card."""
-        if not isinstance(settings, dict):
-            raise ValueError("Tariff settings must be an object")
-        mode = str(settings.get(CONF_TARIFF_MODE, self.tariff_mode)).lower()
-        if mode not in ("automatic", "manual"):
-            raise ValueError("Unknown tariff mode")
-        provider = str(settings.get(CONF_DSO_PROVIDER, self.dso_provider)).lower()
-        plan = str(settings.get(CONF_TARIFF_PLAN, self.tariff_plan)).lower()
-        selected_tariff = get_tariff(self.tariff_catalog, provider, plan)
-        if mode == "automatic" and selected_tariff is None:
-            raise ValueError("The selected tariff is not in the operator catalog")
-        if mode == "automatic" and selected_tariff is not None:
-            available, unavailable_reason = tariff_availability(selected_tariff, ha_now().date())
-            if not available:
-                raise ValueError(f"The selected tariff cannot be used yet: {unavailable_reason}")
-        if provider not in self.tariff_catalog.get("providers", {}):
-            raise ValueError("Unknown DSO operator")
-        peak = self.safe_float(settings.get(CONF_DISTRIBUTION_PEAK_RATE), self.distribution_peak_rate)
-        offpeak = self.safe_float(settings.get(CONF_DISTRIBUTION_OFFPEAK_RATE), self.distribution_offpeak_rate)
-        if not 0 <= peak <= 10 or not 0 <= offpeak <= 10:
-            raise ValueError("The distribution rate must be between 0 and 10 per kWh")
-        windows = str(settings.get(CONF_CUSTOM_OFFPEAK_WINDOWS, self.custom_offpeak_windows)).strip()
-        if mode == "manual" and not parse_window_minutes(windows):
-            raise ValueError("The manual profile requires valid time windows")
-        buy_input = settings.get(CONF_BUY_PRICE_CONTRACT)
-        sell_input = settings.get(CONF_SELL_PRICE_CONTRACT)
-        if buy_input is not None and not isinstance(buy_input, dict):
-            raise ValueError("The BUY contract must be an object")
-        if sell_input is not None and not isinstance(sell_input, dict):
-            raise ValueError("The SELL contract must be an object")
-        custom_fields = {
-            "source_adapter", "economic_role", "semantic_scope", "includes_distribution_variable",
-            "price_basis", "includes_excise", "includes_service_margin", "unit",
-            "granularity", "current_price_only", "list_attribute",
-            "today_list_attribute", "tomorrow_list_attribute", "value_field",
-            "start_field", "end_field", "period_field", "timestamp_field",
-            "timestamp_role", "business_date_field", "vat_rate",
-        }
-
-        def editable_contract(direction: str, submitted: dict[str, Any] | None) -> dict[str, Any]:
-            current = self.price_contract(direction)
-            if not isinstance(submitted, dict):
-                return current
-            current_adapters = {
-                str(current.get(f"resolved_adapter_{day_name}") or "unmapped")
-                for day_name in ("today", "tomorrow")
-                if str(current.get(f"{day_name}_entity") or "")
-            }
-            requested_adapter = str(submitted.get("source_adapter") or current.get("source_adapter") or "")
-            # Known integrations own their schema and semantics.  The tariff
-            # editor may only author a Custom contract for generic/custom
-            # mappings; mapped entity fields always come from Options Flow.
-            if requested_adapter != "custom" or any(
-                adapter == "octopus_energy" for adapter in current_adapters
-            ):
-                return current
-            candidate = dict(current)
-            for field in custom_fields:
-                if field in submitted:
-                    candidate[field] = submitted[field]
-            candidate.update({
-                "source_adapter": "custom",
-                "today_entity": str(current.get("today_entity") or ""),
-                "tomorrow_entity": str(current.get("tomorrow_entity") or ""),
-                "mapping_fingerprint": price_mapping_fingerprint(
-                    current.get("today_entity"), current.get("tomorrow_entity")
-                ),
-            })
-            return rebuild_price_contract(
-                candidate,
-                direction,
-                candidate["today_entity"],
-                candidate["tomorrow_entity"],
-                "custom",
-                "custom",
-            )
-
-        buy_contract = editable_contract("buy", buy_input)
-        sell_contract = editable_contract("sell", sell_input)
-        for direction, contract in (("BUY", buy_contract), ("SELL", sell_contract)):
-            if (
-                contract.get("source_adapter") == "custom"
-                and contract.get("economic_role") not in SUPPORTED_ECONOMIC_ROLES
-            ):
-                raise ValueError(f"{direction}: select the economic role of the custom source")
-        buy_contract = self.validate_and_bind_price_contract(
-            buy_contract, strict=isinstance(buy_input, dict) and buy_contract.get("source_adapter") == "custom"
-        )
-        sell_contract = self.validate_and_bind_price_contract(
-            sell_contract, strict=isinstance(sell_input, dict) and sell_contract.get("source_adapter") == "custom"
-        )
-        seller_id = str(settings.get(CONF_BUY_SELLER_ID, self.buy_seller_id) or "")
-        seller_tariff_id = str(
-            settings.get(CONF_BUY_SELLER_TARIFF_ID, self.buy_seller_tariff_id) or ""
-        )
-        buy_entities_empty = not str(buy_contract.get("today_entity") or "") and not str(
-            buy_contract.get("tomorrow_entity") or ""
-        )
-        if seller_id and seller_id not in self.tariff_catalog.get("seller_tariffs", {}):
-            raise ValueError("Unknown energy seller")
-        if buy_entities_empty and seller_tariff_id:
-            for target_day in (ha_now().date(), ha_now().date() + timedelta(days=1)):
-                _resolved_id, entry, reason = resolve_seller_tariff(
-                    self.tariff_catalog,
-                    seller_id,
-                    seller_tariff_id,
-                    provider,
-                    plan,
-                    target_day,
-                )
-                if entry is None:
-                    raise ValueError(f"The retailer tariff is not valid for {target_day.isoformat()}: {reason}")
-        mapped_adapters = {
-            str(contract.get(f"resolved_adapter_{day_name}") or "")
-            for contract in (buy_contract, sell_contract)
-            for day_name in ("today", "tomorrow")
-            if str(contract.get(f"{day_name}_entity") or "")
-        }
-        price_source = (
-            "none" if not mapped_adapters
-            else "octopus_energy" if mapped_adapters == {"octopus_energy"}
-            else "other"
-        )
+    def power_flow_signs(self) -> dict[str, bool]:
+        """Return the stored power-sign conventions used by the readings."""
         return {
-            CONF_TARIFF_MODE: mode,
-            CONF_DSO_PROVIDER: provider,
-            CONF_TARIFF_PLAN: plan,
-            CONF_DISTRIBUTION_PEAK_RATE: round(peak, 5),
-            CONF_DISTRIBUTION_OFFPEAK_RATE: round(offpeak, 5),
-            CONF_CUSTOM_OFFPEAK_WINDOWS: windows,
-            CONF_PRICE_SOURCE: price_source,
-            CONF_PRICE_INCLUDES_DISTRIBUTION: buy_contract.get("includes_distribution_variable") is True,
-            CONF_BUY_PRICE_CONTRACT: buy_contract,
-            CONF_SELL_PRICE_CONTRACT: sell_contract,
-            CONF_BUY_SELLER_ID: seller_id,
-            CONF_BUY_SELLER_TARIFF_ID: seller_tariff_id,
-            CONF_BUY_PRICE_TODAY_SENSOR: buy_contract.get("today_entity") or "",
-            CONF_BUY_PRICE_TOMORROW_SENSOR: buy_contract.get("tomorrow_entity") or "",
-            CONF_PRICE_SENSOR: sell_contract.get("today_entity") or "",
-            CONF_SELL_PRICE_TOMORROW_SENSOR: sell_contract.get("tomorrow_entity") or "",
-            CONF_GRID_POSITIVE_IS_IMPORT: bool(settings.get(CONF_GRID_POSITIVE_IS_IMPORT, self.data.get(CONF_GRID_POSITIVE_IS_IMPORT, DEFAULT_GRID_POSITIVE_IS_IMPORT))),
-            CONF_BATTERY_POSITIVE_IS_DISCHARGE: bool(settings.get(CONF_BATTERY_POSITIVE_IS_DISCHARGE, self.data.get(CONF_BATTERY_POSITIVE_IS_DISCHARGE, DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE))),
+            "grid_positive_is_import": bool(
+                self.data.get(CONF_GRID_POSITIVE_IS_IMPORT, DEFAULT_GRID_POSITIVE_IS_IMPORT)
+            ),
+            "battery_positive_is_discharge": bool(
+                self.data.get(CONF_BATTERY_POSITIVE_IS_DISCHARGE, DEFAULT_BATTERY_POSITIVE_IS_DISCHARGE)
+            ),
         }
 
-    async def async_update_tariff_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
-        normalized = self.validate_tariff_settings(settings)
-        self.data.update(normalized)
-        self._sanitize_cached_price_plans()
+    async def async_update_power_flow_signs(self, settings: dict[str, Any]) -> dict[str, bool]:
+        """Save the power-sign conventions from the System tab."""
+        if not isinstance(settings, dict):
+            raise ValueError("Power flow sign settings must be an object")
+        current = self.power_flow_signs()
+        self.data[CONF_GRID_POSITIVE_IS_IMPORT] = bool(
+            settings.get("grid_positive_is_import", current["grid_positive_is_import"])
+        )
+        self.data[CONF_BATTERY_POSITIVE_IS_DISCHARGE] = bool(
+            settings.get("battery_positive_is_discharge", current["battery_positive_is_discharge"])
+        )
         self.request_sensor_snapshot_refresh({"dashboard_state", "diagnostics"})
         self.mark_config_saved()
-        return normalized
+        return self.power_flow_signs()
 
-    async def async_refresh_tariff_catalog(self) -> bool:
-        if self._tariff_catalog_manager is None:
-            return False
-        changed = await self._tariff_catalog_manager.async_refresh(force=True)
-        self._notify_update_for("tariff")
-        return changed
+
+
+
+
 
     def weather_context(self) -> dict[str, Any]:
         state = self.hass.states.get(self.weather_entity) if self.weather_entity else None
@@ -1957,341 +1269,29 @@ class DeyeEnergyRuntime:
             "last_error": self.weather_last_error,
         }
 
-    @staticmethod
-    def _price_from_object(item: Any) -> float | None:
-        if not isinstance(item, dict):
-            return None
-        for key in (
-            "price", "value", "state", "amount", "total", "net_price", "gross_price",
-            "energy_price", "unit_price", "price_with_tax", "gbp_kwh", "gbp_per_kwh",
-            "sell_price", "buy_price", "gbp", "rate", "rates",
-        ):
-            if key not in item:
-                continue
-            try:
-                value = float(item[key])
-            except (TypeError, ValueError):
-                continue
-            if math.isfinite(value):
-                return value
-        return None
 
-    def _price_slot_from_value(
-        self,
-        value: Any,
-        fallback: int | None = None,
-    ) -> tuple[date | None, int | None]:
-        """Return local calendar date/hour for a provider price label.
-
-        Offset-aware ISO values are converted to Home Assistant's local
-        timezone before either field is read. Naive ISO values retain their
-        existing local-wall-time meaning. Plain hourly labels remain undated.
-        """
-        if isinstance(value, (int, float)) and 0 <= int(value) <= 23:
-            return None, int(value)
-        text = str(value or "")
-        try:
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            if parsed.tzinfo is not None and parsed.utcoffset() is not None:
-                local_tz = ha_now().tzinfo
-                if local_tz is not None:
-                    parsed = parsed.astimezone(local_tz)
-            return parsed.date(), parsed.hour
-        except (TypeError, ValueError):
-            pass
-        import re
-
-        match = re.search(r"(?:^|\D)(\d{1,2})(?::\d{2})?", text)
-        if match and 0 <= int(match.group(1)) <= 23:
-            return None, int(match.group(1))
-        return (
-            None,
-            fallback if fallback is not None and 0 <= fallback <= 23 else None,
-        )
 
     def _hour_from_value(self, value: Any, fallback: int | None = None) -> int | None:
-        """Compatibility wrapper returning only the localized hour."""
-        return self._price_slot_from_value(value, fallback)[1]
+        """Return the hour of an ISO timestamp, datetime or HH:MM value."""
+        if isinstance(value, datetime):
+            return value.hour
+        text = str(value or "").strip()
+        if not text:
+            return fallback
+        try:
+            return datetime.fromisoformat(text).hour
+        except ValueError:
+            pass
+        try:
+            return int(text.split(":", 1)[0])
+        except (ValueError, IndexError):
+            return fallback
 
-    def _price_entries(
-        self,
-        entity_id: str | None,
-        allow_state_fallback: bool = True,
-    ) -> list[tuple[date | None, int, float]]:
-        """Read ordered, localized price entries without losing their date."""
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is None:
-            return []
-        result: list[tuple[date | None, int, float]] = []
 
-        def add(item: Any, fallback: int | None = None) -> None:
-            local_date: date | None = None
-            hour: int | None = fallback
-            value: float | None = None
-            if isinstance(item, (list, tuple)) and len(item) >= 2:
-                local_date, hour = self._price_slot_from_value(item[0], fallback)
-                try:
-                    value = float(item[1])
-                except (TypeError, ValueError):
-                    value = None
-            elif isinstance(item, dict):
-                for key in (
-                    "hour", "start", "from", "time", "date", "datetime", "timestamp",
-                    "period", "label", "name", "start_time", "starts_at", "valid_from", "begin", "od",
-                ):
-                    if key in item:
-                        local_date, hour = self._price_slot_from_value(item[key], fallback)
-                        break
-                value = self._price_from_object(item)
-            else:
-                try:
-                    value = float(item)
-                except (TypeError, ValueError):
-                    value = None
-            if hour is not None and value is not None and math.isfinite(value):
-                result.append((local_date, hour, value))
 
-        def parse(source: Any) -> None:
-            if isinstance(source, list):
-                for index, item in enumerate(source):
-                    add(item, index if index < 24 else None)
-            elif isinstance(source, dict):
-                for index, (key, value) in enumerate(source.items()):
-                    if isinstance(value, dict):
-                        add({**value, "hour": value.get("hour", key)}, index if index < 24 else None)
-                    else:
-                        add([key, value], index if index < 24 else None)
 
-        attrs = dict(state.attributes)
-        for key in (
-            "prices", "price", "today", "tomorrow", "hourly", "hours", "data", "values",
-            "items", "entries", "forecast", "raw_today", "raw_tomorrow", "source", "price_list",
-            "hourly_prices", "prices_today", "prices_tomorrow", "today_prices", "tomorrow_prices",
-            "sell_prices", "buy_prices", "ceny", "ceny_godzinowe", "energy_prices",
-        ):
-            parse(attrs.get(key))
-        if not result and allow_state_fallback:
-            for key, value in attrs.items():
-                if self._hour_from_value(key) is not None or isinstance(value, (list, dict)):
-                    parse({key: value})
-        if not result and allow_state_fallback:
-            value = self.state_float_or_none(entity_id)
-            if value is not None and math.isfinite(value):
-                current = ha_now()
-                result.append((current.date(), current.hour, value))
-        return result
 
-    def price_map(self, entity_id: str | None, allow_state_fallback: bool = True) -> dict[int, float]:
-        """Read common hourly-price attribute layouts used by price integrations."""
-        result: dict[int, float] = {}
-        for _local_date, hour, value in self._price_entries(entity_id, allow_state_fallback):
-            result.setdefault(hour, value)
-        return result
 
-    @staticmethod
-    def _canonical_price_day_signature(contract: dict[str, Any], day_name: str) -> tuple[Any, ...]:
-        """Return the source identity and economics owned by one mapping slot."""
-        binding = contract.get(f"{day_name}_binding")
-        binding = binding if isinstance(binding, dict) else {}
-        entity_id = str(contract.get(f"{day_name}_entity") or "")
-        identity = str(binding.get("registry_entry_id") or entity_id)
-        effective = effective_contract_for_day(contract, 0 if day_name == "today" else 1)
-        return (
-            identity,
-            str(contract.get(f"resolved_adapter_{day_name}") or effective.get("source_adapter") or ""),
-            str(effective.get("semantic_scope") or ""),
-            str(effective.get("economic_role") or ""),
-            effective.get("includes_distribution_variable"),
-            effective.get("includes_excise"),
-            effective.get("includes_service_margin"),
-            str(effective.get("price_basis") or ""),
-            str(effective.get("unit") or ""),
-            str(effective.get("value_field") or ""),
-            str(effective.get("list_attribute") or ""),
-            str(effective.get("today_list_attribute") or ""),
-            str(effective.get("tomorrow_list_attribute") or ""),
-            str(effective.get("granularity") or ""),
-        )
-
-    def _sanitize_canonical_price_snapshot(self, snapshot: Any) -> bool:
-        """Drop only cached direction/day rows that no longer match mappings.
-
-        Persisted optimizer output is presentation/cache state, never source
-        authority. This one-shot guard runs on load or an explicit tariff save;
-        it does not add polling, listeners or Core executions.
-        """
-        if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1:
-            return False
-        changed = False
-        for direction in ("buy", "sell"):
-            current = self.price_contract(direction)
-            branch = snapshot.get(direction)
-            if not isinstance(branch, dict):
-                continue
-            cached_contract = branch.get("contract")
-            cached_contract = cached_contract if isinstance(cached_contract, dict) else {}
-            rows = [row for row in branch.get("rows", []) if isinstance(row, dict)]
-            diagnostics = branch.get("diagnostics")
-            diagnostics = dict(diagnostics) if isinstance(diagnostics, dict) else {}
-            day_status = dict(diagnostics.get("day_status") or {})
-            resolver = dict(diagnostics.get("resolver") or {})
-            branch_changed = False
-            for day_name in ("today", "tomorrow"):
-                mapped = str(current.get(f"{day_name}_entity") or "")
-                current_signature = self._canonical_price_day_signature(current, day_name)
-                cached_signature = self._canonical_price_day_signature(cached_contract, day_name)
-                effective = effective_contract_for_day(current, 0 if day_name == "today" else 1)
-                current_adapter = str(
-                    current.get(f"resolved_adapter_{day_name}")
-                    or effective.get("source_adapter")
-                    or "unmapped"
-                )
-                incompatible_row = any(
-                    row.get("day") == day_name
-                    and (
-                        str(row.get("source_adapter") or "") != current_adapter
-                        or str(row.get("source_semantic_scope") or "")
-                        != str(effective.get("semantic_scope") or "")
-                        or str(row.get("source_economic_role") or "")
-                        != str(effective.get("economic_role") or "")
-                    )
-                    for row in rows
-                )
-                invalidate = not mapped or current_signature != cached_signature or incompatible_row
-                if not invalidate:
-                    continue
-                before = len(rows)
-                rows = [row for row in rows if row.get("day") != day_name]
-                branch_changed = branch_changed or len(rows) != before or current_signature != cached_signature
-                diagnostics[f"coverage_{day_name}"] = 0
-                day_status[day_name] = "unmapped" if not mapped else "waiting_data"
-                current_resolver = {
-                    "mapped_entity": mapped,
-                    "resolved_entity": str(current.get(f"resolved_{day_name}_entity") or mapped),
-                    "stable_identity_status": str(current.get(f"stable_identity_{day_name}_status") or ("unmapped" if not mapped else "unbound")),
-                    "detected_adapter": current_adapter,
-                    "resolved_schema": "unknown" if mapped else "missing",
-                    "coverage_hours": 0,
-                    "status": "waiting_data" if mapped else "unmapped",
-                    "reason": "cache_invalidated" if mapped else "user_unmapped",
-                }
-                if mapped:
-                    current_resolver.update({
-                        "unit": effective.get("unit"),
-                        "economic_role": effective.get("economic_role"),
-                        "semantic_scope": effective.get("semantic_scope"),
-                    })
-                resolver[day_name] = current_resolver
-            branch["rows"] = rows
-            branch["contract"] = deepcopy(current)
-            diagnostics["day_status"] = day_status
-            diagnostics["resolver"] = resolver
-            if not str(current.get("today_entity") or "") and not str(current.get("tomorrow_entity") or ""):
-                diagnostics["status"] = "price_source_not_configured"
-            elif branch_changed and not rows:
-                diagnostics["status"] = "waiting_data"
-            branch["diagnostics"] = diagnostics
-            snapshot[direction] = branch
-            changed = changed or branch_changed
-        return changed
-
-    def _sanitize_cached_price_plans(self) -> bool:
-        """Sanitize the live canonical price cache without touching history."""
-        return self._sanitize_canonical_price_snapshot(self._canonical_price_snapshot)
-
-    def canonical_price_context(
-        self,
-        current: datetime,
-        tariff_rows: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Build the single backend price truth consumed by Core and the card."""
-        distribution_by_slot: dict[tuple[date, int], float] = {}
-        for row in tariff_rows:
-            if not isinstance(row, dict) or row.get("available", True) is False:
-                continue
-            try:
-                row_date = date.fromisoformat(str(row.get("date") or ""))
-                row_hour = int(row.get("hour"))
-            except (TypeError, ValueError):
-                continue
-            if 0 <= row_hour <= 23:
-                distribution_by_slot[(row_date, row_hour)] = self.safe_float(
-                    row.get("total_distribution_rate", row.get("rate")), 0
-                )
-        results: dict[str, Any] = {"schema_version": 1}
-        for direction in ("buy", "sell"):
-            contract = self.price_contract(direction)
-            today_entity = str(contract.get("resolved_today_entity") or contract.get("today_entity") or "")
-            tomorrow_entity = str(contract.get("resolved_tomorrow_entity") or contract.get("tomorrow_entity") or "")
-            today_state = self.hass.states.get(today_entity) if today_entity else None
-            tomorrow_state = self.hass.states.get(tomorrow_entity) if tomorrow_entity else None
-            use_seller_catalog = (
-                direction == "buy"
-                and not str(contract.get("today_entity") or "")
-                and not str(contract.get("tomorrow_entity") or "")
-                and bool(self.buy_seller_id)
-            )
-            result = (
-                seller_catalog_canonical_buy(
-                    current,
-                    self.tariff_catalog,
-                    self.buy_seller_id,
-                    self.buy_seller_tariff_id,
-                    self.dso_provider,
-                    self.tariff_plan,
-                    distribution_by_slot,
-                )
-                if use_seller_catalog
-                else build_canonical_direction(
-                    contract,
-                    today_state,
-                    tomorrow_state,
-                    current,
-                    distribution_by_slot,
-                )
-            )
-            resolver = result.setdefault("diagnostics", {}).setdefault("resolver", {})
-            if use_seller_catalog:
-                results[direction] = result
-                continue
-            for day_name in ("today", "tomorrow"):
-                mapped = str(contract.get(f"{day_name}_entity") or "")
-                resolved = str(contract.get(f"resolved_{day_name}_entity") or mapped)
-                stable_status = str(contract.get(f"stable_identity_{day_name}_status") or "unbound")
-                stable_reason = str(contract.get(f"stable_identity_{day_name}_reason") or "")
-                branch = resolver.setdefault(day_name, {})
-                schema = branch.get("resolved_schema") if isinstance(branch.get("resolved_schema"), dict) else {}
-                day_contract = effective_contract_for_day(contract, 0 if day_name == "today" else 1)
-                branch.update({
-                    "mapped_entity": mapped,
-                    "resolved_entity": resolved,
-                    "stable_identity_status": stable_status,
-                    "detected_adapter": contract.get(f"resolved_adapter_{day_name}") or day_contract.get("source_adapter"),
-                    "resolved_schema": schema.get("schema_id") or "unknown",
-                    "list_attribute": schema.get("list_attribute") or "",
-                    "value_field": schema.get("value_field") or "",
-                    "unit": day_contract.get("unit"),
-                    "economic_role": day_contract.get("economic_role"),
-                    "semantic_scope": day_contract.get("semantic_scope"),
-                    "coverage_hours": sum(
-                        1 for row in result.get("rows", []) if row.get("day") == day_name
-                    ),
-                    "reason": stable_reason or branch.get("status") or "",
-                })
-                if stable_status == "mapped_entity_missing":
-                    branch["status"] = "mapped_entity_missing"
-                elif stable_status == "unmapped":
-                    branch["status"] = "unmapped"
-                    branch["reason"] = "user_unmapped"
-                    result.setdefault("diagnostics", {}).setdefault("day_status", {})[day_name] = "unmapped"
-            if all(
-                str(contract.get(f"stable_identity_{day_name}_status") or "") == "unmapped"
-                for day_name in ("today", "tomorrow")
-            ):
-                result["diagnostics"]["status"] = "price_source_not_configured"
-            results[direction] = result
-        self._canonical_price_snapshot = deepcopy(results)
-        return results
 
 
 
@@ -2445,7 +1445,7 @@ class DeyeEnergyRuntime:
             "power_flow_display": entity_map.power_flow_display(),
             "graphs_display": entity_map.graphs_display(),
             "weather": self.weather_context(),
-            "tariff": self.tariff_context(),
+            "power_flow_signs": self.power_flow_signs(),
             "daily_summary": self.history_daily_summary(),
             "monthly_summary": self.history_monthly_summary(),
             "energy_samples": (
@@ -2574,7 +1574,6 @@ class DeyeEnergyRuntime:
             charge_enabled=bool(row.get("charge_enabled", False)),
             minimum_sell_soc=float(row.get("minimum_sell_soc", 0) or 0),
             tou_soc=self._physical_tou_soc_at_minute(minute),
-            min_sell_price=self.price_sell_threshold if self.price_guard_enabled else 0,
             battery_charge_enabled=bool(row.get("battery_charge_enabled", False)),
         )
 
@@ -2599,8 +1598,7 @@ class DeyeEnergyRuntime:
                 charge_enabled=False,
                 minimum_sell_soc=self.min_sell_soc,
                 tou_soc=None,
-                min_sell_price=self.price_sell_threshold if self.price_guard_enabled else 0,
-            )
+                )
         index, start, end = selected
         slot_text = self.state_text(self._tou_entity(index + 1, "mode"))
         normalized_mode = str(slot_text or "").strip().lower()
@@ -2633,7 +1631,6 @@ class DeyeEnergyRuntime:
             charge_enabled=grid_charge,
             minimum_sell_soc=self.min_sell_soc,
             tou_soc=soc if math.isfinite(soc) and 0 <= soc <= 100 else None,
-            min_sell_price=self.price_sell_threshold if self.price_guard_enabled else 0,
         )
 
     def active_decision_at_minute(self, minute_of_day: int) -> ActiveDecision:
@@ -3243,8 +2240,6 @@ class DeyeEnergyRuntime:
             "grid": grid,
             "battery": battery,
             "soc": self.soc_diagnostics(),
-            "sell_price": self._measurement(self.price_sensor, kind="raw"),
-            "buy_price": self._measurement(self.buy_price_today_sensor, kind="raw"),
         }
 
     def live_state_context(
@@ -3283,8 +2278,6 @@ class DeyeEnergyRuntime:
                 else "idle" if battery is not None
                 else "unknown"
             ),
-            "sell_price": value("sell_price"),
-            "buy_price": value("buy_price"),
             "active_mode": decision.mode if decision.enabled else MODE_NORMAL_OPERATION,
             "active_power_w": max(0.0, float(decision.sell_power or 0.0)),
             "slot_key": decision.key,
@@ -3317,7 +2310,7 @@ class DeyeEnergyRuntime:
                 samples.append(source)
 
         channel_names = (
-            "pv", "load", "grid", "battery", "soc", "sell_price", "buy_price",
+            "pv", "load", "grid", "battery", "soc",
         )
         channels = {name: new_channel() for name in channel_names}
         for sample in samples:
@@ -3400,9 +2393,8 @@ class DeyeEnergyRuntime:
     def data_available(self) -> bool:
         """Check only entities required to write a complete Deye control plan.
 
-        SOC and price are conditions of Selling First, not a global data
-        interlock.  A Zero Export slot must therefore remain executable when
-        price data is absent.
+        SOC is a condition of Selling First, not a global data interlock.
+        A Zero Export slot must therefore remain executable when SOC is absent.
         """
         if not provider_profile(self.data).basic_control:
             return False
@@ -3489,9 +2481,6 @@ class DeyeEnergyRuntime:
         if status == "SELLING BLOCKED":
             issue = self._selling_slot_guard_issue()
             return issue[1] if issue else "Selling suspended by the active slot condition"
-        if status == "PRICE TOO LOW":
-            price = self.state_float(self.price_sensor, 0)
-            return f"Price {price:.2f} per kWh is below the {self.active_min_sell_price:.2f} per kWh threshold"
         if status == "SOC TOO LOW":
             soc = self.state_float(self.battery_soc_sensor, 0)
             return f"SOC {soc:.0f}% reached or fell below the {self.active_min_sell_soc:.0f}% limit"
@@ -3683,7 +2672,6 @@ class DeyeEnergyRuntime:
             "pv_power": self.pv_power_sensor,
             "load_power": self.load_power_sensor,
             "battery_power": self.battery_power_sensor,
-            "sell_price": self.price_sensor,
         }
         for idx in range(1, 7):
             for kind in ("start", "soc", "grid", "mode", "charge", "sell", "power", "voltage"):
@@ -3892,7 +2880,6 @@ class DeyeEnergyRuntime:
             self.data.get(CONF_WORK_MODE_SELECT): DEFAULT_WORK_MODE_SELECT,
             self.data.get(CONF_MAX_SELL_POWER_NUMBER): DEFAULT_MAX_SELL_POWER,
             self.data.get(CONF_BATTERY_SOC_SENSOR): DEFAULT_BATTERY_SOC,
-            self.data.get(CONF_PRICE_SENSOR): DEFAULT_PRICE_SENSOR,
             self.data.get(CONF_GRID_POWER_SENSOR): DEFAULT_GRID_POWER_SENSOR,
             self.data.get(CONF_PV_POWER_SENSOR): DEFAULT_PV_POWER_SENSOR,
             self.data.get(CONF_LOAD_POWER_SENSOR): DEFAULT_LOAD_POWER_SENSOR,
@@ -3900,7 +2887,7 @@ class DeyeEnergyRuntime:
             self.data.get(CONF_WEATHER_ENTITY): DEFAULT_WEATHER_ENTITY,
         }
         entity_ids = [self.work_mode_select, self.max_sell_power_number, self.battery_soc_sensor,
-                      self.price_sensor, self.grid_power_sensor, self.pv_power_sensor, self.load_power_sensor,
+                      self.grid_power_sensor, self.pv_power_sensor, self.load_power_sensor,
                       self.battery_power_sensor, self.weather_entity]
         entities = []
         for entity_id in entity_ids:
@@ -3951,7 +2938,7 @@ class DeyeEnergyRuntime:
             if not tou["ok"]
             else "OK"
         )
-        return {"integration_version": "0.8.3.21", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
+        return {"integration_version": "0.8.3.22", "connected": self.data_available, "required_entities_complete": self.required_entities_complete, "entities": entities,
                 "configuration": configuration_snapshot(self.data),
                 "inverter_provider": self.inverter_provider,
                 "inverter_device_id": self.data.get(CONF_INVERTER_DEVICE_ID),
@@ -4028,7 +3015,7 @@ class DeyeEnergyRuntime:
                 "optional_entities": optional_entities,
                 "data_quality": quality_context,
                 "energy_counters": self.data_quality.get("energy_counters", {}),
-                "energy_samples": len(self.energy_samples), "weather": self.weather_context(), "tariff": self.tariff_context()}
+                "energy_samples": len(self.energy_samples), "weather": self.weather_context()}
 
     def _prune_trigger_log(self) -> None:
         cutoff = ha_now() - timedelta(days=TRIGGER_LOG_RETENTION_DAYS)
@@ -4417,7 +3404,7 @@ class DeyeEnergyRuntime:
         existing = {str(row.get("date")): row for row in self.daily_archive}
         for day, samples in grouped.items():
             row: dict[str, Any] = {"date": day, "samples": len(samples)}
-            for key in ("pv_power", "load_power", "grid_power", "battery_power", "soc", "sell_price", "buy_price"):
+            for key in ("pv_power", "load_power", "grid_power", "battery_power", "soc"):
                 values = [self.safe_float(item.get(key), 0) for item in samples if item.get(key) is not None]
                 row[f"{key}_avg"] = round(sum(values) / len(values), 3) if values else None
             def integrated(key: str, direction: int = 1) -> float | None:
@@ -4556,8 +3543,6 @@ class DeyeEnergyRuntime:
             "grid_power": readings["grid"].get("value"),
             "battery_power": battery.get("value"),
             "soc": readings["soc"].get("value"),
-            "sell_price": readings["sell_price"].get("value"),
-            "buy_price": readings["buy_price"].get("value"),
             "daily_pv": self.state_float_or_none(self.daily_pv_production_sensor),
         }
         fields.update(split_directional_power(
@@ -4570,7 +3555,6 @@ class DeyeEnergyRuntime:
                 interval_seconds = max(0.0, min(120.0, (now - self._last_energy_sample_at).total_seconds()))
             except TypeError:
                 interval_seconds = 60.0
-        tariff = self.tariff_context(now)
         weather = self.weather_context()
         live_state = self.live_state_context(readings, now)
         sample = {
@@ -4607,10 +3591,6 @@ class DeyeEnergyRuntime:
                 )
             },
             "energy_counters": self._energy_counter_measurements(now),
-            "tariff": {
-                key: tariff.get(key)
-                for key in ("provider", "plan", "zone", "season", "day_type", "distribution_rate", "catalog_version")
-            },
         }
         self.energy_samples.append(compact_energy_sample(sample))
         self._energy_recent_details = [*self._energy_recent_details[-287:], sample]
@@ -6436,11 +5416,6 @@ class DeyeEnergyRuntime:
             return self.min_sell_soc
         return 0.0
 
-    @property
-    def active_min_sell_price(self) -> float:
-        if self.control_mode == "Schedule" and self.active_decision.enabled and self.active_decision.min_sell_price > 0:
-            return self.active_decision.min_sell_price
-        return self.price_sell_threshold if self.price_guard_enabled else 0
 
     @property
     def soc_ok(self) -> bool:
@@ -6451,12 +5426,6 @@ class DeyeEnergyRuntime:
             return True
         return soc > self.active_min_sell_soc
 
-    @property
-    def price_ok(self) -> bool:
-        if self.active_min_sell_price <= 0:
-            return True
-        price = self.state_float_or_none(self.price_sensor)
-        return price is not None and price >= self.active_min_sell_price
 
     @property
     def sell_allowed(self) -> bool:
@@ -6464,16 +5433,15 @@ class DeyeEnergyRuntime:
             not self.emergency_stop
             and self.data_available
             and self.soc_ok
-            and self.price_ok
             and self.control_mode != "Protect Battery"
         )
 
     def _selling_slot_guard_issue(self) -> tuple[str, str] | None:
         """Classify a Selling First guard as a normal block or a data error.
 
-        A valid SOC or price below the slot threshold is an expected runtime
+        A valid SOC below the slot threshold is an expected runtime
         condition, not a failed Deye transaction.  An absent or malformed
-        source remains an error because the manager cannot make a safe
+        SOC source remains an error because the manager cannot make a safe
         selling decision from it.
         """
         if not (
@@ -6494,16 +5462,6 @@ class DeyeEnergyRuntime:
                     f"{self.active_min_sell_soc:.0f}%",
                 )
 
-        if self.active_min_sell_price > 0:
-            price = self.state_float_or_none(self.price_sensor)
-            if price is None:
-                return ("error", "No valid sell price reading")
-            if price < self.active_min_sell_price:
-                return (
-                    "blocked",
-                    f"Selling suspended: price {price:.2f} per kWh is below the threshold "
-                    f"{self.active_min_sell_price:.2f} per kWh",
-                )
         return None
 
     def _selling_slot_is_blocked(self) -> bool:
@@ -6686,8 +5644,6 @@ class DeyeEnergyRuntime:
                 return "SCHEDULE APPLY ERROR"
             if decision.mode == MODE_SELLING_FIRST and not self.soc_ok:
                 return "SOC TOO LOW"
-            if decision.mode == MODE_SELLING_FIRST and not self.price_ok:
-                return "PRICE TOO LOW"
             if self.active_charge_slot:
                 return "GRID CHARGING" if decision.charge_enabled else "PV CHARGING"
             if decision.mode == MODE_SELLING_FIRST:
@@ -7114,8 +6070,6 @@ class DeyeEnergyRuntime:
             )
         reason_groups = (
             ("soc", (self.battery_soc_sensor,)),
-            ("price_today", (self.price_sensor, self.buy_price_today_sensor)),
-            ("price_tomorrow", (self.sell_price_tomorrow_sensor, self.buy_price_tomorrow_sensor)),
             ("pv", (self.pv_power_sensor,)),
             ("load", (self.load_power_sensor,)),
             ("grid", (self.grid_power_sensor,)),
@@ -7178,8 +6132,6 @@ class DeyeEnergyRuntime:
         async with self._operation_lock:
             self.data.update(config)
             self._source_mapping_signature = snapshot
-            self._price_resolution_cache.clear()
-            self._price_adapter_cache.clear()
             self._prune_soc_source_observations()
             if self.unsub_input_listener:
                 self.unsub_input_listener()
@@ -8866,7 +7818,7 @@ class DeyeEnergyRuntime:
         # older version still load without rejecting the whole schedule.
         obsolete = {
             "physical_work_mode", "discharge_current", "charge_current",
-            "grid_charge_current", "min_sell_price", "tou_soc",
+            "grid_charge_current", "tou_soc",
         }
         unknown = set(raw) - {
             "from", "to", "enabled", "mode", "sell_power",
@@ -9872,7 +8824,7 @@ class DeyeEnergyRuntime:
                 if mode == MODE_SELLING_FIRST and not self.sell_allowed:
                     if self.emergency_stop:
                         raise RuntimeError("Interrupted by emergency stop")
-                    await self.async_apply_safe_defaults("Selling blocked by SOC or price protection")
+                    await self.async_apply_safe_defaults("Selling blocked by SOC protection")
                     raise ValueError(self.decision_reason)
                 try:
                     self._validate_control_plan(
@@ -9946,7 +8898,6 @@ class DeyeEnergyRuntime:
             f"{entity_id}:{self.state_text(entity_id)}"
             for entity_id in (
                 self.battery_soc_sensor if decision.mode == MODE_SELLING_FIRST else None,
-                self.price_sensor if decision.mode == MODE_SELLING_FIRST and decision.min_sell_price > 0 else None,
             )
             if entity_id
         ]
@@ -9957,7 +8908,7 @@ class DeyeEnergyRuntime:
         )
         decision_data = (
             decision.key, decision.enabled, decision.mode, decision.sell_power,
-            self.min_sell_soc, decision.tou_soc, decision.min_sell_price,
+            self.min_sell_soc, decision.tou_soc,
             decision.charge_enabled,
         )
         return repr((
@@ -10041,7 +8992,7 @@ class DeyeEnergyRuntime:
             if guard_issue and guard_issue[0] == "blocked":
                 sell_block_reason = guard_issue[1]
             elif not self.sell_allowed:
-                reason = "Price error" if not self.price_ok else "SOC error or missing reading"
+                reason = "SOC error or missing reading"
                 return await self._async_handle_slot_failure(reason, "selling conditions", {})
         target_mode = self.target_mode
         target_sell_power = self.target_sell_power
@@ -10472,9 +9423,6 @@ class DeyeEnergyRuntime:
 
     async def async_tick(self, *_args: Any) -> None:
         async with self._operation_lock:
-            if self._tariff_catalog_manager is not None and self._tariff_catalog_manager.refresh_due():
-                await self._tariff_catalog_manager.async_refresh()
-                self._notify_update_for("tariff")
             try:
                 await self.async_check_inverter_datetime_sync()
             except Exception as err:  # noqa: BLE001 - datetime sync must not break tick
@@ -10555,12 +9503,6 @@ class DeyeEnergyRuntime:
         self._unloading = False
         started = False
         try:
-            self._tariff_catalog_manager = TariffCatalogManager(
-                self.hass,
-                self.entry_id,
-                str(self.data.get(CONF_TARIFF_CATALOG_URL, DEFAULT_TARIFF_CATALOG_URL)),
-            )
-            await self._tariff_catalog_manager.async_load()
             await self.async_load_trigger_log()
             await self.async_load_ai_data()
             await self.async_load_energy_history()
@@ -10580,10 +9522,6 @@ class DeyeEnergyRuntime:
             else:
                 self.unsub_timer = async_track_time_interval(
                     self.hass, self.async_tick, timedelta(minutes=1)
-                )
-            if self._tariff_catalog_manager.refresh_due():
-                self._tariff_refresh_task = self.hass.async_create_task(
-                    self.async_refresh_tariff_catalog()
                 )
             started = True
         finally:
@@ -10627,7 +9565,6 @@ class DeyeEnergyRuntime:
                 self._sensor_snapshot_task,
                 self._ai_save_task,
                 self._energy_save_task,
-                self._tariff_refresh_task,
                 self._schedule_reconcile_task,
                 self._rollback_task,
                 *control_tasks,
@@ -10652,7 +9589,6 @@ class DeyeEnergyRuntime:
         self._sensor_snapshot_requested_keys.clear()
         self._ai_save_task = None
         self._energy_save_task = None
-        self._tariff_refresh_task = None
         self._schedule_reconcile_task = None
         self._schedule_reconcile_requested = False
         self._rollback_task = None

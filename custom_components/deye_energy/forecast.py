@@ -314,7 +314,7 @@ def hourly_usage_profile(
             known_weights.append(w)
         elif fit.weather_sensitive and temp is None:
             # Unknown temperature: fill with the mean of known-temp weights so
-            # partial forecast temperature coverage does not skew distribution.
+            # partial forecast temperature coverage does not skew the spread.
             weights.append(None)
         else:
             # Not weather-sensitive: flat baseline (time_of_use may shape it later).

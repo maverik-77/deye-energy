@@ -23,8 +23,6 @@ ENERGY_COMPACT_FIELDS = (
     "grid_power",
     "battery_power",
     "soc",
-    "sell_price",
-    "buy_price",
 )
 
 UNKNOWN_STATES = {"", "unknown", "unavailable", "none", "nan", "inf", "-inf"}

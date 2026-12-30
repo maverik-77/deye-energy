@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.21
+// Resource revision: v=0.8.3.22
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -41,10 +41,9 @@ export class DeyeEnergyCard extends HTMLElement {
     this._defaultsStatus = "idle";
     this._defaultsMessage = "";
     this._scheduleTab = "manual";
+    this._powerFlowSignsStatus = "";
     this._updateFrame = null;
     this._lastSlowSignature = "";
-    this._tariffDraft = null;
-    this._tariffSaveStatus = "";
     this._manualScheduleDraft = null;
     this._manualScheduleSaving = false;
     this._manualScheduleStatus = "";
@@ -82,7 +81,6 @@ export class DeyeEnergyCard extends HTMLElement {
       grid_gap: 16,
       section: null,
       sections: {
-        prices: true,
         schedule: true,
       },
       mobile: {
@@ -93,8 +91,6 @@ export class DeyeEnergyCard extends HTMLElement {
         grid_columns: 1,
         mobile_breakpoint: 768,
       },
-      prices_ratio: 0.80,
-      buy_prices_ratio: 0.80,
       flow_animation_speed: 6,
     };
     const phaseCount = asNumber(cfg.phase_count, defaults.phase_count, 1, 3);
@@ -116,14 +112,11 @@ export class DeyeEnergyCard extends HTMLElement {
       allow_horizontal_scroll: asBool(cfg.allow_horizontal_scroll, defaults.allow_horizontal_scroll),
       grid_columns: cfg.grid_columns === null || cfg.grid_columns === undefined ? defaults.grid_columns : asNumber(cfg.grid_columns, defaults.grid_columns, 1, 6),
       grid_gap: asNumber(cfg.grid_gap, defaults.grid_gap, 0, 64),
-      section: asString(cfg.section, defaults.section, ["prices", "schedule"]),
+      section: asString(cfg.section, defaults.section, ["schedule"]),
       sections: {
-        prices: asBool(cfg.sections?.prices, defaults.sections.prices),
         schedule: asBool(cfg.sections?.schedule, defaults.sections.schedule),
       },
       mobile,
-      prices_ratio: asNumber(cfg.prices_ratio, defaults.prices_ratio, 0.1, 5),
-      buy_prices_ratio: asNumber(cfg.buy_prices_ratio, defaults.buy_prices_ratio, 0.1, 5),
       flow_animation_speed: asNumber(cfg.flow_animation_speed, defaults.flow_animation_speed, 1, 20),
     };
   }
@@ -419,12 +412,6 @@ export class DeyeEnergyCard extends HTMLElement {
     const rawStatus = this.state(statusEntity);
     const [modeText, modeClass] = this.readMode(rawStatus);
     const batterySoc = this.entity("sensor", "battery_soc");
-    const sellPriceToday = this.entity("sensor", ["sell_price_today", "energy_price"]);
-    const sellPriceTomorrow = this.entity("sensor", "sell_price_tomorrow");
-    const buyPriceToday = this.entity("sensor", "buy_price_today");
-    const buyPriceTomorrow = this.entity("sensor", "buy_price_tomorrow");
-    const minSellPrice = this.entity("number", "minimum_sell_price");
-    const priceThreshold = this.asNumber(this.numberState(minSellPrice, 0)) || 0;
     const scheduler = this.entity("switch", "scheduler");
     const controlMode = this.entity("select", "control_mode");
     const lastAction = this.state(this.entity("sensor", "last_action"), "");
@@ -432,7 +419,7 @@ export class DeyeEnergyCard extends HTMLElement {
     const statusUpper = String(rawStatus || "").toUpperCase();
     const lastActionUpper = String(lastAction || "").toUpperCase();
     const schedulerOn = this.state(scheduler) === "on";
-    const defaultsActive = statusUpper.includes("DEFAULT") || statusUpper.includes("PRICE") || statusUpper.includes("SOC") || (!schedulerOn && lastActionUpper.includes("DEFAULT"));
+    const defaultsActive = statusUpper.includes("DEFAULT") || statusUpper.includes("SOC") || (!schedulerOn && lastActionUpper.includes("DEFAULT"));
     const sellActive = schedulerOn && statusUpper.includes("SCHEDULE") && !defaultsActive;
     const stopActive = statusUpper.includes("STOP") || this.state(controlMode) === "Stop Sell" || (!schedulerOn && (statusUpper.includes("IDLE") || lastActionUpper.includes("RESTORED") || lastActionUpper.includes("STOP")));
     const defaultButtonActive = defaultsActive && !stopActive;
@@ -524,37 +511,9 @@ export class DeyeEnergyCard extends HTMLElement {
     this.setText("[data-live='current-mode']", this.state(this.entity("sensor", "current_work_mode")));
     this.setText("[data-live='current-sell-power']", `${this.state(this.entity("sensor", "current_sell_power"))} W`);
 
-    const slowEntities = [sellPriceToday, sellPriceTomorrow, buyPriceToday, buyPriceTomorrow, this.entity("sensor", "dashboard_state")];
-    const slowSignature = slowEntities.map((entityId) => {
-      const entity = this._hass?.states?.[entityId];
-      return `${entityId}:${entity?.state}:${entity?.last_updated || ""}`;
-    }).join("|");
-    if (slowSignature === this._lastSlowSignature) {
-      this.updateToggleButtons();
-      return;
-    }
-    this._lastSlowSignature = slowSignature;
-
-    const currentHour = this.localDateTimeParts()?.hour ?? new Date().getHours();
-    const canonicalSellNow = this.canonicalPriceMaps("sell")[0].get(currentHour);
-    this.setText("[data-live='sell-now']", `${this.formatPrice(canonicalSellNow)} GBP/kWh`);
-    this.updatePriceTable("sell-prices", sellPriceToday, sellPriceTomorrow, priceThreshold, true);
-
-    const canonicalBuyNow = this.canonicalPriceMaps("buy")[0].get(currentHour);
-    this.setText("[data-live='buy-now']", `${this.formatPrice(canonicalBuyNow)} GBP/kWh`);
-    this.updatePriceTable("buy-prices", buyPriceToday, buyPriceTomorrow, 0, false);
     this.updateToggleButtons();
   }
 
-  updatePriceTable(scrollKey, todayEntity, tomorrowEntity, threshold = 0, highIsGood = true) {
-    const [today, tomorrow] = this.canonicalPriceMaps(scrollKey.startsWith("buy") ? "buy" : "sell");
-    const currentHour = new Date().getHours();
-    for (let hour = 0; hour < 24; hour += 1) {
-      this.setHtml(`[data-price='${scrollKey}:today:${hour}']`, this.priceCell(today.get(hour), threshold, highIsGood));
-      this.setHtml(`[data-price='${scrollKey}:tomorrow:${hour}']`, this.priceCell(tomorrow.get(hour), threshold, highIsGood));
-      this.querySelector(`[data-price-row='${scrollKey}:${hour}']`)?.classList.toggle("active", hour === currentHour);
-    }
-  }
 
   exists(entityId) {
     return Boolean(this._hass?.states?.[entityId]);
@@ -673,22 +632,12 @@ export class DeyeEnergyCard extends HTMLElement {
       : phaseValue;
   }
 
-  formatPrice(value) {
-    const number = this.asNumber(value);
-    if (number === null) return "missing";
-    return number.toFixed(2);
-  }
 
   formatNumber(value, digits = 2) {
     const number = this.asNumber(value);
     return number === null ? "missing" : number.toFixed(digits);
   }
 
-  hourLabel(hour) {
-    const start = String(hour).padStart(2, "0");
-    const end = String((hour + 1) % 24).padStart(2, "0");
-    return `${start}-${end}`;
-  }
 
   localDateTimeParts(value = new Date()) {
     const date = value instanceof Date ? value : new Date(value);
@@ -737,52 +686,8 @@ export class DeyeEnergyCard extends HTMLElement {
     }
   }
 
-  priceSlotFromValue(value, fallback = null) {
-    if (typeof value === "number" && value >= 0 && value < 24) {
-      return { date: null, hour: Math.floor(value) };
-    }
-    const text = String(value ?? "").trim();
-    const isoMatch = text.match(
-      /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i
-    );
-    if (isoMatch) {
-      if (isoMatch[5]) {
-        const localized = this.localDateTimeParts(text.replace(" ", "T"));
-        if (localized) return localized;
-      }
-      const hour = Number(isoMatch[4]);
-      if (hour >= 0 && hour < 24) {
-        return { date: `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`, hour };
-      }
-    }
-    const hourMatch = text.match(/(^|\D)(\d{1,2})(?::\d{2})?/);
-    if (hourMatch) {
-      const hour = Number(hourMatch[2]);
-      if (hour >= 0 && hour < 24) return { date: null, hour };
-    }
-    return { date: null, hour: fallback };
-  }
 
-  priceCell(value, threshold = 0, highIsGood = true) {
-    const number = this.asNumber(value);
-    if (number === null) return `<span class="price missing">missing</span>`;
-    let cls = "";
-    if (threshold > 0) cls = highIsGood ? (number >= threshold ? "good" : "warn") : (number <= threshold ? "good" : "warn");
-    return `<span class="price ${cls}">${this.formatPrice(number)}</span>`;
-  }
 
-  priceTable(todayEntity, tomorrowEntity, threshold = 0, highIsGood = true, scrollKey = "prices") {
-    const [today, tomorrow] = this.canonicalPriceMaps(scrollKey.startsWith("buy") ? "buy" : "sell");
-    const currentHour = this.localDateTimeParts()?.hour ?? new Date().getHours();
-    return `<div class="price-scroll" data-scroll-key="${scrollKey}"><table class="price-table">
-      <thead><tr><th>Hour</th><th>Today</th><th>Tomorrow</th></tr></thead>
-      <tbody>${Array.from({ length: 24 }, (_, hour) => `<tr class="${hour === currentHour ? "active" : ""}" data-price-row="${scrollKey}:${hour}">
-        <td>${this.hourLabel(hour)}</td>
-        <td data-price="${scrollKey}:today:${hour}">${this.priceCell(today.get(hour), threshold, highIsGood)}</td>
-        <td data-price="${scrollKey}:tomorrow:${hour}">${this.priceCell(tomorrow.get(hour), threshold, highIsGood)}</td>
-      </tr>`).join("")}</tbody>
-    </table></div>`;
-  }
 
   formatEnergyStatusPower(value) {
     const number = this.asNumber(value);
@@ -922,7 +827,7 @@ export class DeyeEnergyCard extends HTMLElement {
       if (typeof value === "string") return ["true", "on", "1", "yes", "yes"].includes(value.trim().toLowerCase());
       return Boolean(value);
     }
-    if (["sell_power", "minimum_sell_soc", "tou_soc", "min_sell_price"].includes(field)) {
+    if (["sell_power", "minimum_sell_soc", "tou_soc"].includes(field)) {
       if (value === null || value === undefined || String(value).trim() === "") return null;
       const numeric = Number(String(value).replace(",", "."));
       return Number.isFinite(numeric) ? numeric : value;
@@ -1205,7 +1110,7 @@ export class DeyeEnergyCard extends HTMLElement {
   configurationSnapshot() {
     const values = {};
     this.editableConfigEntities().forEach((entityId) => { values[entityId] = this.state(entityId); });
-    const tariff = this.tariffData();
+    const signs = this.dashboardStateAttributes().power_flow_signs || {};
     return {
       format: "deye-energy-config",
       version: "0.8.1",
@@ -1222,16 +1127,9 @@ export class DeyeEnergyCard extends HTMLElement {
         soc: this.asNumber(row.actual_soc),
         grid_charge: row.actual_grid_charge === true,
       })),
-      tariff_settings: {
-        tariff_mode: tariff.mode || "automatic",
-        dso_provider: tariff.provider || "other",
-        tariff_plan: tariff.plan || "intelligent_go",
-        distribution_peak_rate: tariff.peak_rate ?? 0,
-        distribution_offpeak_rate: tariff.offpeak_rate ?? 0,
-        custom_offpeak_windows: tariff.custom_offpeak_windows || "13:00-15:00,22:00-06:00",
-        price_includes_distribution: Boolean(tariff.price_includes_distribution),
-        grid_positive_is_import: tariff.grid_positive_is_import !== false,
-        battery_positive_is_discharge: tariff.battery_positive_is_discharge !== false,
+      power_flow_signs: {
+        grid_positive_is_import: signs.grid_positive_is_import !== false,
+        battery_positive_is_discharge: signs.battery_positive_is_discharge !== false,
       },
       card: { theme: this.config?.theme || "deye" },
     };
@@ -1260,8 +1158,8 @@ export class DeyeEnergyCard extends HTMLElement {
       else if (domain === "time") await this.callService(domain, "set_value", { entity_id: entityId, time: String(value).slice(0, 8) });
       else if (domain === "input_datetime") await this.callService(domain, "set_datetime", { entity_id: entityId, time: String(value).slice(0, 8) });
     }
-    if (snapshot.tariff_settings && typeof snapshot.tariff_settings === "object") {
-      await this.callService("deye_energy", "save_tariff_settings", { data: JSON.stringify(snapshot.tariff_settings) });
+    if (snapshot.power_flow_signs && typeof snapshot.power_flow_signs === "object") {
+      await this.callService("deye_energy", "save_power_flow_signs", { data: JSON.stringify(snapshot.power_flow_signs) });
     }
     for (const entityId of [chargeScheduler, scheduler]) {
       if (!entityId || !this.exists(entityId) || !(entityId in snapshot.values)) continue;
@@ -1388,6 +1286,7 @@ export class DeyeEnergyCard extends HTMLElement {
       return `<tr><td>${label}</td><td><span class="diag-badge ${item.ok ? "ok" : item.supported === false ? "" : "error"}">${this.escapeHtml(text)}</span></td></tr>`;
     }).join("");
     const capabilitySection = `<section class="diagnostic-section"><h3>Inverter connection capabilities</h3><div class="tou-diagnostics"><strong>${this.escapeHtml(provider.label || attrs.inverter_provider_label || "Unknown profile")}</strong><span>${this.escapeHtml(provider.note || "Feature range depends on the available Home Assistant entities.")}</span></div><div class="diagnostic-entities"><table class="settings-table"><tbody>${capabilityRows}</tbody></table></div></section>`;
+    const signs = this.dashboardStateAttributes().power_flow_signs || {};
     return `<div class="diagnostic-summary">
       <div><span>Inverter connection</span><strong class="${connected ? "good" : "bad"}">${connected ? "Connected" : "Problem"}</strong></div>
       <div><span>Manager state</span><strong class="${this.readMode(attrs.manager_status || "NO DATA")[1]}">${this.readMode(attrs.manager_status || "NO DATA")[0]}</strong></div>
@@ -1396,287 +1295,31 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.21")} \u00b7 card 0.8.3.21 (resource revision v=0.8.3.21)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.22")} \u00b7 card 0.8.3.22 (resource revision v=0.8.3.22)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
     ${activeControlSection}
     ${powerLimitsSection}
     ${touSection}
+    <section class="diagnostic-section"><h3>Power-flow signs</h3>
+      <div class="settings-row"><span>Positive grid power means import</span><input data-polarity-field="grid_positive_is_import" type="checkbox" ${signs.grid_positive_is_import !== false ? "checked" : ""}></div>
+      <div class="settings-row"><span>Positive battery power means discharge</span><input data-polarity-field="battery_positive_is_discharge" type="checkbox" ${signs.battery_positive_is_discharge !== false ? "checked" : ""}></div>
+      <div class="diagnostic-actions"><button class="wide-action" data-save-power-flow-signs="1">Save power-flow signs</button></div>
+      ${this._powerFlowSignsStatus ? `<div class="hint">${this.escapeHtml(this._powerFlowSignsStatus)}</div>` : ""}
+    </section>
     <section class="diagnostic-section"><h3>Configuration and backup</h3><div class="diagnostic-actions"><button data-export-config="1">Export configuration</button><button data-import-config-open="1">Import configuration</button><input type="file" accept="application/json,.json" data-import-config hidden><button data-create-backup="1">Create a backup</button><button data-restore-backup="1">Restore a backup</button><button class="danger" data-restore-defaults="1" data-default-action="1" data-default-label="Restore default settings" ${this._defaultsApplying ? "disabled" : ""}>${this._defaultsApplying ? "Applying default settings\u2026" : "Restore default settings"}</button></div><div class="hint defaults-status ${this._defaultsStatus}" data-defaults-status ${this._defaultsMessage ? "" : "hidden"}>${this.escapeHtml(this._defaultsMessage)}</div></section>`;
   }
 
-  tariffData() {
-    const tariffState = this._hass?.states?.[this.entity("sensor", "tariff_status")];
-    const dashboardState = this._hass?.states?.[this.entity("sensor", "dashboard_state")];
-    return tariffState?.attributes || dashboardState?.attributes?.tariff || {};
-  }
 
-  canonicalPriceData(planner = null) {
-    if (planner?.canonical_prices?.schema_version === 1) return planner.canonical_prices;
-    const backend = this.tariffData().price_diagnostics;
-    return backend?.schema_version === 1 ? backend : { schema_version: 1, buy: { rows: [] }, sell: { rows: [] } };
-  }
 
-  canonicalPriceRows(direction, planner = null) {
-    const branch = this.canonicalPriceData(planner)?.[direction];
-    return Array.isArray(branch?.rows)
-      ? branch.rows.filter((row) => row && row.quality === "ready")
-      : [];
-  }
 
-  canonicalPriceMaps(direction, field = "final_price_gbp_kwh", planner = null) {
-    const maps = [new Map(), new Map()];
-    this.canonicalPriceRows(direction, planner).forEach((row) => {
-      const day = row.day === "today" ? 0 : row.day === "tomorrow" ? 1 : -1;
-      const hour = Number(row.hour);
-      const value = this.asNumber(row[field]);
-      if (day >= 0 && Number.isInteger(hour) && hour >= 0 && hour < 24 && value !== null) maps[day].set(hour, value);
-    });
-    return maps;
-  }
 
-  tariffZoneLabel(zone) {
-    return {
-      all_day: "All day", peak: "Peak", offpeak: "Cheap / off-peak",
-      morning_peak: "Morning peak", afternoon_peak: "Afternoon peak",
-      day_peak: "Day peak", day_offpeak: "Day off-peak", night: "Night",
-      recommended: "Recommended import", restriction: "Recommended restriction", normal: "Other hours",
-      other: "Other hours", dynamic_unavailable: "No dynamic signal",
-    }[zone] || String(zone || "missing");
-  }
 
-  collectTariffDraft() {
-    const draft = { ...(this._tariffDraft || {}) };
-    this.querySelectorAll("[data-tariff-field]").forEach((el) => {
-      const key = el.dataset.tariffField;
-      if (el.type === "checkbox") draft[key] = el.checked;
-      else if (["distribution_peak_rate", "distribution_offpeak_rate"].includes(key)) draft[key] = this.asNumber(el.value) ?? el.value;
-      else draft[key] = el.value;
-    });
-    this.querySelectorAll("[data-price-contract]").forEach((el) => {
-      const direction = el.dataset.priceContract;
-      const key = el.dataset.contractField;
-      const targetKey = `${direction}_price_contract`;
-      const contract = { ...(draft[targetKey] || {}) };
-      let value = el.type === "checkbox" ? el.checked : el.value;
-      if (["includes_distribution_variable", "includes_excise", "includes_service_margin"].includes(key)) {
-        value = value === "true" ? true : value === "false" ? false : null;
-      } else if (key === "vat_rate") {
-        value = value === "" ? null : (this.asNumber(value) ?? value);
-      }
-      contract[key] = value;
-      draft[targetKey] = contract;
-    });
-    if (draft.dso_provider) {
-      draft.tariff_mode = draft.dso_provider === "other" || draft.tariff_plan === "custom"
-        ? "manual"
-        : "automatic";
-    }
-    this._tariffDraft = draft;
-    return draft;
-  }
 
-  renderPriceContract(direction, contract = {}) {
-    const label = direction === "buy" ? "BUY — purchase" : "SELL — selling";
-    const dayAdapters = [contract.resolved_adapter_today, contract.resolved_adapter_tomorrow].filter((value) => value && value !== "unmapped");
-    const known = dayAdapters.some((value) => ["octopus_energy"].includes(value));
-    const unmapped = !contract.today_entity && !contract.tomorrow_entity;
-    const adapterLabel = contract.adapter_summary || contract.source_adapter || (unmapped ? "unmapped" : "generic");
-    const mappingSummary = `<div class="diagnostic-summary"><div><span>Today — authoritative mapping</span><strong>${this.escapeHtml(contract.today_entity || "missing")}</strong></div><div><span>Tomorrow — authoritative mapping</span><strong>${this.escapeHtml(contract.tomorrow_entity || "missing")}</strong></div><div><span>Adapter</span><strong>${this.escapeHtml(adapterLabel)}</strong></div><div><span>Metadata source</span><strong>automatic from mapping</strong></div></div>`;
-    const yesNo = (value) => value === true ? "yes" : value === false ? "no" : "missing";
-    const readOnlyDay = (day, title) => {
-      const adapter = contract[`resolved_adapter_${day}`] || "unmapped";
-      if (adapter === "unmapped") return `<div><span>${title}</span><strong>not configured</strong></div>`;
-      const profile = contract[`resolved_source_${day}`] || contract;
-      const schema = contract[`resolved_schema_${day}`] || {};
-      return `<div><span>${title}</span><strong>${this.escapeHtml(adapter)} · ${this.escapeHtml(schema.schema_id || "schema awaiting data")}</strong><small>${this.escapeHtml(profile.economic_role || "missing role")} · ${this.escapeHtml(profile.semantic_scope || "missing semantics")} · distribution ${yesNo(profile.includes_distribution_variable)} · excise ${yesNo(profile.includes_excise)} · margin/service ${yesNo(profile.includes_service_margin)}</small></div>`;
-    };
-    const field = (name, title, values = null) => {
-      const value = contract[name] ?? "";
-      const control = values
-        ? `<select data-price-contract="${direction}" data-contract-field="${name}">${values.map(([key, text]) => `<option value="${this.escapeHtml(key)}" ${String(value) === String(key) ? "selected" : ""}>${this.escapeHtml(text)}</option>`).join("")}</select>`
-        : `<input data-price-contract="${direction}" data-contract-field="${name}" type="text" value="${this.escapeHtml(value)}">`;
-      return `<div class="settings-row"><span>${title}</span>${control}</div>`;
-    };
-    const tri = [["unknown", "unknown — fail closed"], ["true", "yes"], ["false", "no"]];
-    if (known || unmapped) {
-      return `<details class="diagnostic-section"><summary><b>${label}</b> · ${this.escapeHtml(adapterLabel)} · automatic / read-only</summary>
-        ${mappingSummary}
-        <div class="diagnostic-summary readonly-price-contract">${readOnlyDay("today", "Today — automatic contract")}${readOnlyDay("tomorrow", "Tomorrow — automatic contract")}</div>
-        <p class="hint">Entities are changed only in the "Energy price entities" step. The adapter, schema and semantics of known integrations are re-detected after a mapping change.</p>
-      </details>`;
-    }
-    return `<details class="diagnostic-section custom-price-contract"><summary><b>${label}</b> · ${this.escapeHtml(adapterLabel)} · Advanced / Custom — custom source settings</summary>
-      ${mappingSummary}
-      ${field("source_adapter", "Contract mode", [["generic", "Generic — fail closed"], ["custom", "Custom contract"]])}
-      ${field("economic_role", "Economic role", [["", "select — fail closed"], ["retail_buy_all_in", "retail BUY all-in"], ["energy_only", "energy only"], ["market_reference", "market reference"], ["prosumer_sell", "prosumer selling"], ["custom", "custom"]])}
-      ${field("semantic_scope", "Price meaning", [["energy_only", "energy only"], ["all_in_variable", "full variable"], ["partial", "partial / ambiguous"]])}
-      ${field("price_basis", "Basis", [["gross", "gross"], ["net", "net"], ["unknown", "unknown — fail closed"]])}
-      ${field("unit", "Unit", [["GBP/kWh", "GBP/kWh"], ["GBP/MWh", "GBP/MWh"], ["unknown", "unknown — fail closed"]])}
-      ${field("includes_distribution_variable", "Includes variable distribution", tri)}
-      ${field("includes_excise", "Includes excise", tri)}
-      ${field("includes_service_margin", "Includes margin/service", tri)}
-      ${field("list_attribute", "List attribute")}${field("today_list_attribute", "List attribute Today")}${field("tomorrow_list_attribute", "List attribute Tomorrow")}
-      ${field("value_field", "Value field")}${field("start_field", "Start field")}${field("end_field", "End field")}
-      ${field("period_field", "Period field")}${field("timestamp_field", "Time field")}
-      ${field("timestamp_role", "Time meaning", [["start", "start"], ["end", "end"]])}
-      ${field("business_date_field", "Business day field")}
-      ${field("granularity", "Resolution", [["15m", "15 min"], ["60m", "60 min"], ["timestamp_series", "timestamp series"], ["unknown", "unknown"]])}
-      ${field("vat_rate", "VAT as a fraction (e.g. 0.23)")}
-    </details>`;
-  }
 
-  renderOctopusPriceData() {
-    const tariff = this.tariffData();
-    const contracts = tariff.price_contracts || {};
-    const hasOctopus = Object.values(contracts).some((contract) => {
-      if (!contract || typeof contract !== "object") return false;
-      return contract.source_adapter === "octopus_energy"
-        || ["resolved_adapter_today", "resolved_adapter_tomorrow"].some((key) => contract[key] === "octopus_energy");
-    });
-    if (!hasOctopus) return "";
-    const yesNo = (value) => value === true ? "yes" : value === false ? "no" : "not reported";
-    const windowLabel = (attrs) => (!attrs.start || !attrs.end)
-      ? ""
-      : `${this.formatAppliedAt(attrs.start)} → ${this.formatAppliedAt(attrs.end)}`;
-    const slot = (direction, day, title) => {
-      const contract = contracts[direction] || {};
-      const entityId = String(contract[`${day}_entity`] || "").trim();
-      const heading = `<h4>${this.escapeHtml(title)}</h4>`;
-      if (!entityId) {
-        return `<div class="diagnostic-section octopus-price-data">${heading}<p class="hint">Not configured — no price entity is mapped for this slot.</p></div>`;
-      }
-      const state = this._hass?.states?.[entityId];
-      if (!state) {
-        return `<div class="diagnostic-section octopus-price-data">${heading}<p class="hint"><code>${this.escapeHtml(entityId)}</code> is missing from Home Assistant.</p></div>`;
-      }
-      const attrs = state.attributes || {};
-      const price = this.asNumber(state.state);
-      const items = [
-        ["Entity", entityId],
-        ["Friendly name", attrs.friendly_name || ""],
-        ["Current price", price === null ? state.state : `${this.formatNumber(price, 4)} ${attrs.unit_of_measurement || ""}`.trim()],
-        ["Validity window", windowLabel(attrs)],
-        ["Tariff", attrs.tariff || ""],
-        ["MPAN", attrs.mpan || ""],
-        ["Serial number", attrs.serial_number || ""],
-        ["Export", yesNo(attrs.is_export)],
-        ["Smart meter", yesNo(attrs.is_smart_meter)],
-        ["Price capped", yesNo(attrs.is_capped)],
-        ["Intelligent-adjusted", yesNo(attrs.is_intelligent_adjusted)],
-        ["Day min", this.formatNumber(attrs.current_day_min_rate, 4)],
-        ["Day max", this.formatNumber(attrs.current_day_max_rate, 4)],
-        ["Day average", this.formatNumber(attrs.current_day_average_rate, 4)],
-        ["Price cap", this.formatNumber(attrs.price_cap, 2)],
-      ].filter(([, value]) => value !== "" && value !== "missing");
-      const degraded = ["unavailable", "unknown"].includes(state.state);
-      return `<div class="diagnostic-section octopus-price-data">${heading}<div class="diagnostic-summary">${items.map(([label, value]) => `<div><span>${this.escapeHtml(label)}</span><strong>${this.escapeHtml(String(value))}</strong></div>`).join("")}</div>${degraded ? `<p class="hint">${this.escapeHtml(entityId)} is currently ${this.escapeHtml(state.state)}.</p>` : ""}</div>`;
-    };
-    return `<section class="diagnostic-section octopus-price-data-all"><h3>Octopus price data (read-only)</h3><p class="hint">Live data from the Octopus Energy integration entities mapped above. This section is display only; change the mappings in the configuration wizard.</p>${[
-      slot("buy", "today", "BUY — today (Octopus)"),
-      slot("buy", "tomorrow", "BUY — tomorrow (Octopus)"),
-      slot("sell", "today", "SELL — today (Octopus)"),
-      slot("sell", "tomorrow", "SELL — tomorrow (Octopus)"),
-    ].join("")}</section>`;
-  }
 
-  async saveTariffSettings() {
-    const button = this.querySelector("[data-save-tariff]");
-    if (button) button.disabled = true;
-    try {
-      const data = this.collectTariffDraft();
-      await this.callService("deye_energy", "save_tariff_settings", { data: JSON.stringify(data) });
-      this._tariffDraft = null;
-      this._tariffSaveStatus = "Saved. The schedule uses the new settings.";
-    } catch (error) {
-      this._tariffSaveStatus = `Save error: ${error?.message || error}`;
-    }
-    this.render();
-  }
 
-  renderTariffTab() {
-    const tariff = this.tariffData();
-    const draft = {
-      tariff_mode: tariff.mode || "automatic",
-      dso_provider: tariff.provider || "other",
-      tariff_plan: tariff.plan || "intelligent_go",
-      price_includes_distribution: Boolean(tariff.price_includes_distribution),
-      buy_price_contract: { ...(tariff.price_contracts?.buy || {}) },
-      sell_price_contract: { ...(tariff.price_contracts?.sell || {}) },
-      distribution_peak_rate: tariff.peak_rate ?? 0,
-      distribution_offpeak_rate: tariff.offpeak_rate ?? 0,
-      custom_offpeak_windows: tariff.custom_offpeak_windows || "13:00-15:00,22:00-06:00",
-      grid_positive_is_import: tariff.grid_positive_is_import !== false,
-      battery_positive_is_discharge: tariff.battery_positive_is_discharge !== false,
-      buy_seller_id: tariff.seller_fallback?.selected_seller_id || "",
-      buy_seller_tariff_id: tariff.seller_fallback?.selected_seller_tariff_id || "",
-      ...(this._tariffDraft || {}),
-    };
-    const providers = Array.isArray(tariff.providers) ? tariff.providers : [];
-    const selectedProvider = providers.find((item) => item.id === draft.dso_provider);
-    const tariffs = selectedProvider?.tariffs || (Array.isArray(tariff.tariffs) ? tariff.tariffs : []);
-    if (tariffs.length && !tariffs.some((item) => item.id === draft.tariff_plan)) draft.tariff_plan = tariffs[0].id;
-    const options = (rows, selected) => rows.map((item) => {
-      const reason = item.available === false && item.unavailable_reason ? ` — ${item.unavailable_reason}` : "";
-      const disabled = item.available === false && item.id !== selected ? "disabled" : "";
-      return `<option value="${this.escapeHtml(item.id)}" ${item.id === selected ? "selected" : ""} ${disabled}>${this.escapeHtml(`${item.name}${reason}`)}</option>`;
-    }).join("");
-    const statusClass = tariff.catalog_error ? "bad" : tariff.configured ? "good" : "warn";
-    const manual = draft.dso_provider === "other" || draft.tariff_plan === "custom";
-    draft.tariff_mode = manual ? "manual" : "automatic";
-    const isCustom = (contract) => {
-      const mapped = Boolean(contract?.today_entity || contract?.tomorrow_entity);
-      return mapped && (
-        ["custom", "generic"].includes(contract?.source_adapter)
-        || ["today", "tomorrow"].some((day) => ["custom", "generic"].includes(contract?.[`resolved_adapter_${day}`]))
-      );
-    };
-    const buyMapped = Boolean(draft.buy_price_contract?.today_entity || draft.buy_price_contract?.tomorrow_entity);
-    const fallback = tariff.seller_fallback || {};
-    const support = fallback.support_matrix?.[draft.dso_provider]?.[draft.tariff_plan] || {};
-    const sellerOptions = Array.isArray(fallback.seller_options) ? fallback.seller_options : [];
-    const sellerName = (id) => sellerOptions.find((item) => item.id === id)?.name || id || "missing";
-    const scopeKey = `${draft.dso_provider}/${draft.tariff_plan}/${draft.buy_seller_id || ""}`;
-    const sellerTariffs = Array.isArray(fallback.tariff_options_by_scope?.[scopeKey])
-      ? fallback.tariff_options_by_scope[scopeKey]
-      : [];
-    if (draft.buy_seller_tariff_id && !sellerTariffs.some((item) => item.id === draft.buy_seller_tariff_id)) {
-      draft.buy_seller_tariff_id = "";
-    }
-    const sellerChoices = `<option value="">— select —</option>${options(sellerOptions, draft.buy_seller_id)}`;
-    const suggestedSeller = support.suggested_seller_id || fallback.suggested_seller_id || "";
-    const unsupportedReason = draft.buy_seller_id && draft.buy_seller_id !== suggestedSeller
-      ? "No verified standard tariff for this supplier for the selected DSO tariff."
-      : support.reason || fallback.support_reason || "No valid, unambiguous standard tariff.";
-    const sellerFallbackUi = buyMapped ? "" : `<div class="seller-buy-fallback">
-      <h4>Standard energy purchase</h4>
-      <div class="settings-row"><span>Energy supplier (purchase)</span><select data-tariff-field="buy_seller_id">${sellerChoices}</select></div>
-      ${!draft.buy_seller_id && suggestedSeller ? `<p class="hint">Suggestion for this DSO: <b>${this.escapeHtml(sellerName(suggestedSeller))}</b>. The choice is not applied automatically.</p>` : ""}
-      ${draft.buy_seller_id && sellerTariffs.length === 1 ? `<p class="hint good">Matched supplier tariff: <b>${this.escapeHtml(sellerTariffs[0].name)}</b>.</p>` : ""}
-      ${draft.buy_seller_id && sellerTariffs.length > 1 ? `<div class="settings-row"><span>Supplier tariff</span><select data-tariff-field="buy_seller_tariff_id"><option value="">— select —</option>${options(sellerTariffs, draft.buy_seller_tariff_id)}</select></div>` : ""}
-      ${draft.buy_seller_id && sellerTariffs.length === 0 ? `<p class="hint bad">No standard BUY: ${this.escapeHtml(unsupportedReason)} The system remains fail-closed.</p>` : ""}
-    </div>`;
-    const catalogValidity = tariff.catalog_current_validity === "valid" ? "valid" : tariff.catalog_current_validity || "no data";
-    return `<div class="hint">The operator, tariff and rates are only saved with the <b>Save settings</b>. The profile covers today and tomorrow; weekends, holidays and seasons are calculated automatically.</div>
-      <div class="diagnostic-summary"><div><span>DSO operator</span><strong>${this.escapeHtml(tariff.provider_name || "missing")}</strong></div><div><span>Tariff / season</span><strong>${this.escapeHtml(tariff.plan_name || "missing")} · ${tariff.season === "summer" ? "summer" : tariff.season === "winter" ? "winter" : "missing"}</strong></div><div><span>Current zone</span><strong>${this.escapeHtml(this.tariffZoneLabel(tariff.zone))} · ${this.formatNumber(tariff.total_distribution_rate ?? tariff.distribution_rate, 4)} GBP/kWh</strong></div><div><span>Catalog</span><strong class="${statusClass}">${this.escapeHtml(tariff.catalog_version || "bundled")} · ${this.escapeHtml(tariff.catalog_source || "missing")}</strong></div></div>
-      <section class="diagnostic-section"><h3>Operator and tariff settings</h3>
-        <div class="settings-row"><span>DSO operator</span><select data-tariff-field="dso_provider">${options(providers, draft.dso_provider)}</select></div>
-        <div class="settings-row"><span>Tariff</span><select data-tariff-field="tariff_plan">${options(tariffs, draft.tariff_plan)}</select></div>
-        ${manual ? `<div class="manual-dso-profile"><h4>Manual DSO profile</h4><div class="settings-row"><span>Peak rate [GBP/kWh]</span><input data-tariff-field="distribution_peak_rate" type="text" inputmode="decimal" value="${this.escapeHtml(draft.distribution_peak_rate)}"></div><div class="settings-row"><span>Cheap rate [GBP/kWh]</span><input data-tariff-field="distribution_offpeak_rate" type="text" inputmode="decimal" value="${this.escapeHtml(draft.distribution_offpeak_rate)}"></div><div class="settings-row"><span>Custom cheap hours</span><input data-tariff-field="custom_offpeak_windows" type="text" value="${this.escapeHtml(draft.custom_offpeak_windows)}"></div></div>` : ""}
-        ${sellerFallbackUi}
-        <div class="diagnostic-actions"><button class="wide-action" data-save-tariff="1">Save settings</button><button data-refresh-tariff="1">Check catalog update</button></div>
-        <p class="hint">Local catalog: <b>${this.escapeHtml(tariff.catalog_local_version || tariff.catalog_version || "missing")}</b> · remote: <b>${this.escapeHtml(tariff.catalog_remote_version || "not checked")}</b> · checked: <b>${this.escapeHtml(tariff.catalog_last_checked || "never")}</b> · result: <b>${this.escapeHtml(tariff.catalog_update_result || "not checked")}</b> · validity: <b>${this.escapeHtml(catalogValidity)} (${this.escapeHtml(tariff.catalog_effective_from || "?")}–${this.escapeHtml(tariff.catalog_valid_to || "?")})</b></p>
-        ${this._tariffSaveStatus ? `<div class="hint">${this.escapeHtml(this._tariffSaveStatus)}</div>` : ""}
-        ${tariff.catalog_error ? `<div class="hint bad">${this.escapeHtml(tariff.catalog_error)}. The last valid catalog is used.</div>` : ""}
-        ${tariff.tariff_error ? `<div class="hint bad">The selected profile is unavailable: ${this.escapeHtml(tariff.tariff_error)}. The scheduler will not use it for charge planning.</div>` : ""}
-      </section>
-      ${this.renderPriceContract("buy", draft.buy_price_contract)}
-      ${this.renderPriceContract("sell", draft.sell_price_contract)}
-      ${this.renderOctopusPriceData()}
-      <details class="diagnostic-section tariff-advanced"><summary><b>Advanced</b> · flow polarity</summary><div class="settings-row"><span>Positive grid power means import</span><input data-tariff-field="grid_positive_is_import" type="checkbox" ${draft.grid_positive_is_import ? "checked" : ""}></div><div class="settings-row"><span>Positive battery power means discharge</span><input data-tariff-field="battery_positive_is_discharge" type="checkbox" ${draft.battery_positive_is_discharge ? "checked" : ""}></div></details>
-    `;
-  }
 
   physicalTouDiagnostics() {
     const attrs = this.diagnosticsAttributes();
@@ -1751,6 +1394,18 @@ export class DeyeEnergyCard extends HTMLElement {
       reverse: this.touReverseSyncDiagnostics(),
       control: this.diagnosticsAttributes()?.control || {},
     });
+  }
+
+  async savePowerFlowSigns() {
+    const settings = {};
+    this.querySelectorAll("[data-polarity-field]").forEach((el) => { settings[el.dataset.polarityField] = el.checked; });
+    try {
+      await this.callService("deye_energy", "save_power_flow_signs", { data: JSON.stringify(settings) });
+      this._powerFlowSignsStatus = "Saved. Power readings use the new sign conventions.";
+    } catch (error) {
+      this._powerFlowSignsStatus = `Save error: ${error?.message || error}`;
+    }
+    this.render();
   }
 
   diagnosticsAttributes() {
@@ -2577,19 +2232,14 @@ export class DeyeEnergyCard extends HTMLElement {
     );
   }
 
-  renderScheduleTabs(manualPanel, touPanel = "", tariffPanel = "", systemPanel = "") {
-    const tab = ["manual", "tou", "tariff", "system"].includes(this._scheduleTab) ? this._scheduleTab : "manual";
-    const scheduleTabButton = (key, label) => `<button type="button" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}">${label}</button>`;
-    const panel = (key, content) => `<div class="schedule-tab-panel" data-schedule-panel="${key}" ${tab === key ? "" : "hidden"}>${content}</div>`;
-    const sourceBanner = this.manualScheduleIsActive()
-      ? `<div class="good schedule-source-banner" data-schedule-source-banner>Manual schedule is active — its rows are applied to the inverter. Use Disable here to stop applying them.</div>`
-      : "";
+  renderScheduleTabs(manualPanel, touPanel = "", systemPanel = "") {
+    const tab = ["manual", "tou", "system"].includes(this._scheduleTab) ? this._scheduleTab : "manual";
+    const scheduleTabButton = (key, label) => `<button type="button" role="tab" id="schedule-tab-${key}" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}" aria-selected="${tab === key ? "true" : "false"}" aria-controls="schedule-panel-${key}">${label}</button>`;
+    const panel = (key, content) => `<div class="schedule-tab-panel" role="tabpanel" id="schedule-panel-${key}" aria-labelledby="schedule-tab-${key}" data-schedule-panel="${key}" ${tab === key ? "" : "hidden"}>${content}</div>`;
     return `<section class="schedule-shell">
-      <div class="schedule-tabs">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}${scheduleTabButton("tariff", "Tariff and distribution")}${scheduleTabButton("system", "System and diagnostics")}</div>
-      ${sourceBanner}
+      <div class="schedule-tabs" role="tablist" aria-label="Schedule">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}${scheduleTabButton("system", "System and diagnostics")}</div>
       ${panel("manual", manualPanel)}
       ${touPanel ? panel("tou", touPanel) : ""}
-      ${panel("tariff", tariffPanel)}
       ${panel("system", systemPanel)}
     </section>`;
   }
@@ -2656,7 +2306,10 @@ export class DeyeEnergyCard extends HTMLElement {
       : `<button type="button" class="tool-btn" data-manual-activate="1" ${this._manualScheduleSaving ? "disabled" : ""}>Manual schedule — Enable</button>`;
     const control = this.controlState();
     const controlButton = `<button class="tool-btn ${control.enabled ? "active" : ""}" data-control-toggle="1" ${control.pending ? "disabled" : ""}>Deye control — ${this.escapeHtml(control.status)}</button>`;
-    return `<div class="schedule-head manual-panel-head">
+    const sourceBanner = active
+      ? `<div class="good schedule-source-banner" data-schedule-source-banner>Manual schedule is active — its rows are applied to the inverter. Use Disable here to stop applying them.</div>`
+      : "";
+    return `${sourceBanner}<div class="schedule-head manual-panel-head">
         <div class="schedule-title">
           <h2>Manual schedule</h2>
           <p>Define time ranges for each row. Rows are applied to the inverter while the manual schedule is enabled.</p>
@@ -2826,7 +2479,6 @@ export class DeyeEnergyCard extends HTMLElement {
     if (status.includes("CHARGE")) return ["Manual charging", "charge"];
     if (status.includes("STOP")) return ["Stopped - default settings", "bad"];
     if (status.includes("SOC")) return ["Selling blocked by SOC", "warn"];
-    if (status.includes("PRICE")) return ["Selling blocked by price", "warn"];
     if (status.includes("WAITING")) return ["Waiting for a decision", "neutral"];
     if (status.includes("IDLE")) return ["Idle", ""];
     if (!rawStatus || rawStatus === "missing") return ["No data", "warn"];
@@ -2993,13 +2645,6 @@ export class DeyeEnergyCard extends HTMLElement {
     this._pendingRender = false;
     this.captureScrollPositions();
 
-    const sellPriceToday = this.entity("sensor", ["sell_price_today", "energy_price"]);
-    const sellPriceTomorrow = this.entity("sensor", "sell_price_tomorrow");
-    const buyPriceToday = this.entity("sensor", "buy_price_today");
-    const buyPriceTomorrow = this.entity("sensor", "buy_price_tomorrow");
-    const minSellPrice = this.entity("number", "minimum_sell_price");
-    const priceThreshold = this.asNumber(this.numberState(minSellPrice, 0)) || 0;
-
     const layout = this.effectiveLayout();
     const dashStyle = [];
     dashStyle.push(layout.is_mobile ? "max-width:100%" : `max-width:${layout.dashboard_width}px`);
@@ -3019,59 +2664,22 @@ export class DeyeEnergyCard extends HTMLElement {
       dashStyle.push(`gap:${layout.grid_gap}px`);
     }
     const demStyle = dashStyle.join(";");
-    const infoGridStyle = layout.layout_mode === "grid"
-      ? "display:contents"
-      : layout.layout_mode === "single"
-        ? (layout.section === "prices" && !layout.is_mobile ? "grid-template-columns:minmax(0,1fr) minmax(0,1fr)" : "grid-template-columns:minmax(0,1fr)")
-        : (layout.is_mobile ? "grid-template-columns:minmax(0,1fr)" : `grid-template-columns:${layout.prices_ratio}fr ${layout.buy_prices_ratio}fr`);
-
-    const isSingle = layout.layout_mode === "single";
-    const showPrices = isSingle ? layout.section === "prices" : layout.sections.prices;
-    const showBuyPrices = isSingle ? layout.section === "prices" : layout.sections.prices;
-    const showSchedule = isSingle ? layout.section === "schedule" : layout.sections.schedule;
-
-    const pricesSection = showPrices ? `
-             <section class="panel price-panel">
-               <h2 class="panel-title">Sell prices</h2>
-               <div class="price-summary single">
-                 ${this.stat("Now", `${this.formatPrice(this.state(sellPriceToday))} GBP/kWh`, "", "sell-now")}
-               </div>
-               ${this.priceTable(sellPriceToday, sellPriceTomorrow, priceThreshold, true, "sell-prices")}
-             </section>` : "";
-    const buyPricesSection = showBuyPrices ? `
-             <section class="panel price-panel">
-               <h2 class="panel-title">Purchase prices</h2>
-               <div class="price-summary single">
-                 ${this.stat("Now", `${this.formatPrice(this.state(buyPriceToday))} GBP/kWh`, "", "buy-now")}
-               </div>
-               ${this.priceTable(buyPriceToday, buyPriceTomorrow, 0, false, "buy-prices")}
-             </section>` : "";
-    const infoGridSection = (showPrices || showBuyPrices) ? `
-           <div class="info-grid" style="${infoGridStyle}">
-            ${pricesSection}
-            ${buyPricesSection}
-           </div>` : "";
-    const scheduleSection = showSchedule
-      ? this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderTariffTab(), this.renderDiagnostics())
-      : "";
+    const scheduleSection = this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderDiagnostics());
 
     this.innerHTML = `
       <ha-card class="theme-schedule-dark">
         <style>
           ha-card{--bg:#020b12;--panel:rgba(9,24,35,.92);--panel2:rgba(13,31,45,.88);--panel3:rgba(16,38,54,.72);--line:rgba(118,166,190,.22);--line2:rgba(80,169,226,.38);--text:#eef7ff;--muted:#9eb8c8;--blue:#159bff;--blue2:#0a6ad8;--green:#7ee22d;--green2:#35d66f;--purple:#bc63ff;--gold:#f6a619;--red:#ff4242;overflow:hidden;background:radial-gradient(circle at 18% 0%,rgba(26,106,164,.22),transparent 34%),linear-gradient(180deg,#020913,#06131c 54%,#050b10);color:var(--text);border:1px solid rgba(101,142,164,.32);box-shadow:0 18px 45px rgba(0,0,0,.35)}
- .dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;font-size:14px}.dem-v073>*,.info-grid>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}
+ .dem-v073{padding:18px;display:grid;gap:16px;margin:0 auto;max-width:1280px;min-width:0;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;font-size:14px}.dem-v073>*,.panel,.schedule-shell{min-width:0;max-width:100%;box-sizing:border-box}
            svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
           button{font:inherit}
            .panel,.schedule-shell{box-sizing:border-box;border:1px solid rgba(107,157,182,.34);border-radius:10px;background:radial-gradient(circle at 12% 8%,rgba(20,85,130,.16),transparent 32%),linear-gradient(180deg,rgba(5,16,26,.98),rgba(7,21,32,.98));box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.18)}
           .panel-title{margin:0;padding:12px 14px;background:linear-gradient(180deg,rgba(16,45,61,.92),rgba(6,20,31,.86));border-bottom:1px solid rgba(107,157,182,.24);font-size:18px;font-weight:800;color:#fff}
           .stat{border:1px solid rgba(111,154,178,.45);border-radius:7px;background:rgba(7,18,28,.74);padding:10px;min-width:0}
           .stat span{display:block;color:#a9c1d0;font-size:12px}.stat strong{display:block;margin-top:4px;color:#fff;font-size:18px;line-height:1.2}.stat.good strong,.good{color:#2dff95!important}.stat.warn strong,.warn{color:#ffd95c!important}.bad{color:#ff6b7a!important}
-           .info-grid{display:grid;grid-template-columns:0.85fr 0.85fr;gap:14px;align-items:stretch;width:100%;box-sizing:border-box}.info-grid>.panel{height:auto;min-height:470px;display:flex;flex-direction:column;min-width:0}
-          .price-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:9px}.price-summary.single{grid-template-columns:1fr}.price-summary .stat strong{font-size:14px}
-          .price-scroll{height:auto;flex:0 0 auto;min-height:0;overflow:visible;border-top:1px solid var(--line);overscroll-behavior:contain}.price-table{width:100%;border-collapse:collapse;table-layout:fixed}.price-table th,.price-table td{padding:3px 8px;border-top:1px solid var(--line);font-size:11px;line-height:14px}.price-table th{position:sticky;top:0;z-index:1;background:rgba(18,42,59,.96);color:#d8f4ff;text-align:left}.price-table tbody tr.active{background:rgba(37,105,151,.32);box-shadow:inset 3px 0 0 var(--blue)}.price-table tbody tr.active td:first-child{color:#fff;font-weight:900}.price{font-weight:900;color:#e9f7ff}.price.good{color:#2dff95}.price.warn{color:#ffd95c}.price.missing{opacity:.55}
-          .defaults-status{margin-top:10px}.defaults-status.saving{color:#ffd166}.defaults-status.saved{color:var(--green)}.defaults-status.error{color:#ff8b98}button[data-default-action]:disabled{opacity:.55;cursor:wait}
+                                         .defaults-status{margin-top:10px}.defaults-status.saving{color:#ffd166}.defaults-status.saved{color:var(--green)}.defaults-status.error{color:#ff8b98}button[data-default-action]:disabled{opacity:.55;cursor:wait}
            .schedule-shell{width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;padding:10px;background:radial-gradient(circle at 12% 8%,rgba(20,85,130,.22),transparent 30%),linear-gradient(180deg,rgba(5,16,26,.98),rgba(7,21,32,.98))}
-          .schedule-tabs{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--line);overflow-x:auto}.schedule-tabs button{border:1px solid var(--line2);border-radius:7px;background:rgba(255,255,255,.03);color:#dfeef6;padding:8px 12px;white-space:nowrap;cursor:pointer}.schedule-tabs button.active{border-color:var(--blue);color:#fff;background:rgba(21,155,255,.22)}.schedule-tab-panel[hidden]{display:none}.manual-save-actions{justify-content:flex-end;margin-top:10px}
+          .schedule-tabs{display:flex;gap:0;padding:10px 10px 0;border-bottom:1px solid var(--line);overflow-x:auto}.schedule-tabs button{appearance:none;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);padding:9px 14px;white-space:nowrap;cursor:pointer;margin-bottom:-1px;position:relative}.schedule-tabs button:hover{color:var(--text);background:rgba(255,255,255,.03)}.schedule-tabs button.active{color:#fff;background:rgba(13,31,45,.95);border-color:var(--line2);border-bottom-color:rgba(13,31,45,.95);font-weight:600}.schedule-tabs button.active::after{content:"";position:absolute;left:10px;right:10px;top:0;height:2px;border-radius:2px;background:var(--blue)}.schedule-tab-panel{padding-top:10px}.schedule-tab-panel[hidden]{display:none}.schedule-source-banner{border:1px solid var(--line);border-radius:8px;background:rgba(53,214,111,.08);padding:10px 12px;margin-bottom:12px}.manual-save-actions{justify-content:flex-end;margin-top:10px}
           .schedule-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:8px}.schedule-title h2{margin:0;display:flex;align-items:center;gap:8px;font-size:22px;font-weight:850}.schedule-title p{margin:3px 0 0;color:#c1d4df;font-size:13px}.save-indicator{display:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;line-height:1.2}.save-indicator.saving{display:inline-flex;color:#ffd166;background:rgba(246,166,25,.16)}.save-indicator.saved{display:inline-flex;color:var(--green);background:rgba(53,214,111,.14)}.save-indicator.error{display:inline-flex;max-width:360px;color:#ff8b98;background:rgba(255,77,99,.15);white-space:normal}
           .schedule-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.tool-btn,.icon-only{border:1px solid rgba(100,145,170,.42);border-radius:8px;background:rgba(7,17,27,.72);color:#eaf7ff;min-height:38px;padding:0 13px;display:inline-flex;align-items:center;gap:9px;cursor:pointer}.tool-btn.active{border-color:var(--blue);color:#2ea7ff;background:rgba(8,53,92,.55)}.tool-btn:hover,.icon-only:hover{border-color:var(--blue);box-shadow:0 0 0 1px rgba(21,155,255,.25) inset}.icon-only{width:32px;min-height:28px;padding:0;justify-content:center}
            .schedule-table-card{width:100%;max-width:100%;min-width:0;box-sizing:border-box;border:1px solid rgba(107,157,182,.28);border-radius:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;background:rgba(6,19,29,.62)}.schedule-table{width:100%;border-collapse:collapse;table-layout:auto}.schedule-table th,.schedule-table td{padding:1px 4px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}.schedule-table th{background:rgba(19,41,56,.86);color:#d9ecf6;font-size:12px;font-weight:800}.schedule-table td{font-size:13px}.schedule-table tr{height:24px}.schedule-table tr.active{background:rgba(37,105,151,.32);animation:schedule-current-row 1.6s ease-in-out infinite}.schedule-table tr.active td{animation:schedule-current-cell 1.6s ease-in-out infinite}.schedule-table tr.active .time-col{color:#fff;font-weight:800;text-shadow:0 0 8px rgba(87,185,255,.9)}@keyframes schedule-current-row{0%,100%{background:rgba(37,105,151,.26)}50%{background:rgba(37,105,151,.58)}}@keyframes schedule-current-cell{0%,100%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.32),inset 0 0 8px rgba(87,185,255,.10)}50%{box-shadow:inset 0 0 0 1px rgba(87,185,255,.95),inset 0 0 16px rgba(87,185,255,.38)}}.time-col{width:56px;min-width:56px;max-width:56px;text-align:left;white-space:nowrap}.schedule-table .metric,.schedule-table .mode-pill{white-space:nowrap}.schedule-table col.col-time{width:58px}.schedule-table col.col-mode{width:118px}.schedule-table col.col-power{width:76px}.schedule-table col.col-grid{width:54px}.schedule-table col.col-soc{width:56px}.schedule-table col.col-active{width:56px}.schedule-table col.col-action{width:42px}
@@ -3082,11 +2690,9 @@ export class DeyeEnergyCard extends HTMLElement {
           input,select{width:100%;min-width:0;box-sizing:border-box;background:rgba(8,22,34,.95);color:#f6fbff;border:1px solid rgba(107,157,182,.34);border-radius:7px;padding:8px}option,select option{background:#fff!important;color:#111!important}.settings-row{min-height:40px;display:grid;grid-template-columns:1fr 260px;gap:12px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}.settings-row>input[type="checkbox"]{justify-self:end;width:20px;height:20px;accent-color:var(--blue)}.settings-row select{max-width:260px;justify-self:end}.tou-reverse-sync{display:grid;gap:5px}.hint{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);color:#c7d9e2;margin-bottom:12px}.wide-action{width:100%;min-height:38px;border:1px solid rgba(100,145,170,.45);border-radius:8px;background:#173a57;color:#fff;font-weight:800;cursor:pointer}.wide-action:disabled{opacity:.45;cursor:not-allowed}.settings-table{width:100%;border-collapse:collapse}.settings-table th,.settings-table td{padding:8px;border-top:1px solid var(--line);text-align:left}
            .diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}.diagnostic-summary>div{border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03);padding:11px}.diagnostic-summary span{display:block;color:#9db7c6;font-size:11px}.diagnostic-summary strong{display:block;margin-top:5px;overflow-wrap:anywhere}.diagnostic-section{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px;background:rgba(255,255,255,.025)}.diagnostic-section h3{margin:0;padding:10px 12px;background:rgba(18,42,59,.78);color:#dff4ff}.diagnostic-entities{max-height:260px;overflow:auto}.diag-badge{display:inline-flex;border-radius:999px;padding:3px 9px;font-weight:800}.diag-badge.ok{color:var(--green);background:rgba(53,214,111,.12)}.diag-badge.error{color:#ff8b98;background:rgba(255,77,99,.13)}.diagnostic-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px}.diagnostic-actions button{min-height:38px;border:1px solid var(--line2);border-radius:7px;background:#173a57;color:#fff;padding:0 13px;cursor:pointer}.diagnostic-actions button.danger{background:rgba(138,24,42,.28);border-color:rgba(255,77,99,.55);color:#ff9cab}.tou-diagnostics{padding:12px;display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}.schedule-attempt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px}.schedule-attempt>div{border:1px solid var(--line);border-radius:7px;padding:9px;overflow-wrap:anywhere}.schedule-attempt .schedule-attempt-message{grid-column:span 3}.schedule-attempt span{display:block;font-size:11px;color:#9db7c6}.schedule-attempt strong{display:block;margin-top:4px}.schedule-attempt ul{margin:6px 0 0;padding:0;list-style:none}.schedule-attempt li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}.schedule-attempt.failed{background:rgba(145,28,48,.08)}
           .stat-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:rgba(21,155,255,.14);color:#55baff}.stat-icon svg{width:19px;height:19px}.stat-copy{min-width:0;flex:1}
-           @media(max-width:1500px){.info-grid{grid-template-columns:1fr 1fr}}
-           @media(max-width:980px){.dem-v073{padding:10px}.info-grid{grid-template-columns:1fr}.info-grid>.panel{height:auto;min-height:340px}.schedule-head{display:grid}.schedule-tools{justify-content:stretch}.tool-btn{flex:1}.schedule-table{min-width:1160px}.schedule-table-card{overflow-x:auto}.price-scroll{height:260px;overflow:auto;scrollbar-gutter:stable}.diagnostic-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+           @media(max-width:980px){.dem-v073{padding:10px}.schedule-head{display:grid}.schedule-tools{justify-content:stretch}.tool-btn{flex:1}.schedule-table{min-width:1160px}.schedule-table-card{overflow-x:auto}.diagnostic-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
            @media(max-width:620px){
              .dem-v073{padding:4px;gap:8px}.panel,.schedule-shell{border-radius:7px}.panel-title{padding:10px 12px;font-size:18px}
-             .info-grid{gap:8px}.info-grid>.panel{min-height:0;height:auto}.price-summary{grid-template-columns:1fr}.price-scroll{height:230px}.price-table th,.price-table td{padding:4px 7px;font-size:11px}
              .schedule-shell{padding:7px}.schedule-head{gap:8px}.schedule-title h2{font-size:19px}.schedule-title p{font-size:11px;line-height:1.35}.schedule-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tool-btn{min-height:36px;padding:0 8px;justify-content:center;font-size:12px}.schedule-table{min-width:880px}.schedule-table th,.schedule-table td{padding:2px 3px;font-size:11px}.foot-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.foot-actions button{justify-content:center;padding:0 7px;font-size:11px}
               .diagnostic-summary{grid-template-columns:1fr}.diagnostic-actions{display:grid}.diagnostic-actions button{width:100%}
            }
@@ -3121,7 +2727,6 @@ export class DeyeEnergyCard extends HTMLElement {
            }
            </style>
             <div class="dem-v073" style="${demStyle}">
-            ${infoGridSection}
             ${scheduleSection}
           </div>
       </ha-card>`;
@@ -3170,38 +2775,12 @@ export class DeyeEnergyCard extends HTMLElement {
     root.querySelectorAll("[data-schedule-tab]").forEach((el) => el.addEventListener("click", (event) => {
       event.preventDefault();
       const tab = el.dataset.scheduleTab;
-      this._scheduleTab = ["manual", "tou", "tariff", "system"].includes(tab) ? tab : "manual";
+      this._scheduleTab = ["manual", "tou", "system"].includes(tab) ? tab : "manual";
       if (this._scheduleTab === "tou") this.resetMappingEditor();
-      if (this._scheduleTab === "tariff") this._tariffDraft = null;
       this.render();
       if (this._scheduleTab === "tou") this.refreshMappingFromInverter();
     }));
-    root.querySelectorAll("[data-tariff-field]").forEach((el) => el.addEventListener("change", () => {
-      const draft = this.collectTariffDraft();
-      if (el.dataset.tariffField === "dso_provider") {
-        const provider = this.tariffData().providers?.find((item) => item.id === draft.dso_provider);
-        if (provider?.tariffs?.length) draft.tariff_plan = provider.tariffs[0].id;
-      }
-      if (["dso_provider", "tariff_plan", "buy_seller_id"].includes(el.dataset.tariffField)) {
-        draft.buy_seller_tariff_id = "";
-      }
-      this._tariffDraft = draft;
-      if (["dso_provider", "tariff_plan", "buy_seller_id", "buy_seller_tariff_id"].includes(el.dataset.tariffField)) this.render();
-    }));
-    root.querySelectorAll("[data-price-contract]").forEach((el) => el.addEventListener("change", () => {
-      this._tariffDraft = this.collectTariffDraft();
-    }));
-    root.querySelectorAll("[data-save-tariff]").forEach((el) => el.addEventListener("click", () => this.saveTariffSettings()));
-    root.querySelectorAll("[data-refresh-tariff]").forEach((el) => el.addEventListener("click", async () => {
-      el.disabled = true;
-      try {
-        await this.callService("deye_energy", "refresh_tariff_catalog", {});
-        this._tariffSaveStatus = "Catalog checked. The latest valid version remains active.";
-      } catch (error) {
-        this._tariffSaveStatus = `Could not check the catalog: ${error?.message || error}`;
-      }
-      this.render();
-    }));
+    root.querySelectorAll("[data-save-power-flow-signs]").forEach((el) => el.addEventListener("click", () => this.savePowerFlowSigns()));
     root.querySelectorAll("[data-action='apply-defaults']").forEach((el) => el.addEventListener("click", () => this.restoreDefaults()));
     root.querySelectorAll("[data-export-config]").forEach((el) => el.addEventListener("click", () => this.exportConfiguration()));
     root.querySelectorAll("[data-create-backup]").forEach((el) => el.addEventListener("click", () => {

@@ -153,7 +153,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     runtime = hass.data[DOMAIN][entry.entry_id]
     entities = [
         DeyeManagerNumber(runtime, "minimum_sell_soc", "Minimum sell SOC", "min_sell_soc", 0, 100, 1, "%"),
-        DeyeManagerNumber(runtime, "minimum_sell_price", "Minimum sell price", "price_sell_threshold", 0, 5, 0.01, "GBP/kWh"),
         DeyeManagerNumber(runtime, "manual_sell_power", "Manual sell power", "manual_sell_power", 0, DEFAULT_INVERTER_MAX_POWER_W, 100, "W"),
         DeyeManagerNumber(runtime, "default_sell_power", "Default sell power", "default_sell_power", 0, DEFAULT_INVERTER_MAX_POWER_W, 100, "W"),
         DeyeManagerNumber(runtime, "charge_profile_target_soc", "Charge profile target SOC", "charge_profile_target_soc", 0, 100, 1, "%"),

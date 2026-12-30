@@ -93,7 +93,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         DeyeControlSwitch(runtime),
         DeyeManagerSwitch(runtime, "scheduler_enabled", "Scheduler", "scheduler_enabled"),
         DeyeManagerSwitch(runtime, "soc_guard_enabled", "SOC guard", "soc_guard_enabled"),
-        DeyeManagerSwitch(runtime, "price_guard_enabled", "Price guard", "price_guard_enabled"),
         DeyeManagerSwitch(runtime, "emergency_stop", "Emergency stop", "emergency_stop"),
         DeyeManagerSwitch(runtime, "charge_profile_grid_enabled", "Charge profile grid charge", "charge_profile_grid_enabled"),
     ]

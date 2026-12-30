@@ -233,7 +233,7 @@ class FakeHass:
         return None
 
 
-def make_runtime(soc="50", price="0.50", default_mode=None):
+def make_runtime(soc="50", default_mode=None):
     states = {
         const.DEFAULT_WORK_MODE_SELECT: FakeState(const.MODE_ZERO_EXPORT),
         const.DEFAULT_MAX_SELL_POWER: FakeState("0"),
@@ -244,8 +244,6 @@ def make_runtime(soc="50", price="0.50", default_mode=None):
         states[f"switch.deye_inverter_time_of_use_{idx}_grid_charge"] = FakeState("off")
     if soc is not None:
         states[const.DEFAULT_BATTERY_SOC] = FakeState(soc)
-    if price is not None:
-        states["sensor.octopus_export_current_rate"] = FakeState(price)
     runtime = manager.DeyeEnergyRuntime(
         hass=FakeHass(states),
         entry_id="test",
@@ -254,7 +252,6 @@ def make_runtime(soc="50", price="0.50", default_mode=None):
             const.CONF_WORK_MODE_SELECT: const.DEFAULT_WORK_MODE_SELECT,
             const.CONF_MAX_SELL_POWER_NUMBER: const.DEFAULT_MAX_SELL_POWER,
             const.CONF_BATTERY_SOC_SENSOR: const.DEFAULT_BATTERY_SOC,
-            const.CONF_PRICE_SENSOR: "sensor.octopus_export_current_rate",
             **{
                 const.conf_tou_entity(idx, kind): entity_id
                 for idx in range(1, 7)
@@ -290,7 +287,6 @@ def hour_snapshot(runtime):
         }
         for item in runtime.schedule_mapping_snapshot()
     ]
-
 
 
 def control_number_calls(runtime):
@@ -429,22 +425,6 @@ class DataSourceQualityTests(unittest.TestCase):
             ["06:00", "09:00", "13:00", "16:00", "20:00", "00:00"],
         )
 
-    def test_hourly_price_parser_preserves_zero_and_negative_values(self):
-        runtime = make_runtime()
-        entity_id = "sensor.test_hourly_prices"
-        runtime.hass.states.values[entity_id] = FakeState(
-            "unavailable",
-            {
-                "prices": [
-                    {"hour": "01:00", "price": 0.0},
-                    {"hour": "02:00", "price": -0.25},
-                    {"hour": "03:00", "price": None},
-                ]
-            },
-            entity_id=entity_id,
-        )
-        self.assertEqual({1: 0.0, 2: -0.25}, runtime.price_map(entity_id))
-
 
 class SafetyTests(unittest.TestCase):
     def assert_safe_defaults(self, runtime, expected_mode=const.MODE_ZERO_EXPORT):
@@ -556,20 +536,6 @@ class SafetyTests(unittest.TestCase):
                 self.assertFalse(runtime.soc_ok)
                 self.assertFalse(runtime.sell_allowed)
 
-    def test_price_guard_fails_closed(self):
-        runtime = make_runtime(price=None)
-        runtime.price_guard_enabled = True
-        runtime.price_sell_threshold = 0.2
-        self.assertTrue(runtime.data_available)
-        self.assertFalse(runtime.price_ok)
-        self.assertFalse(runtime.sell_allowed)
-
-    def test_disabled_price_guard_does_not_require_price(self):
-        runtime = make_runtime(price=None)
-        runtime.price_guard_enabled = False
-        runtime.price_sell_threshold = 0.2
-        self.assertTrue(runtime.data_available)
-        self.assertTrue(runtime.price_ok)
 
     def test_stop_sell_applies_defaults_and_remains_latched(self):
         runtime = make_runtime()
@@ -1122,7 +1088,6 @@ class ChargeProfileSlotReloadTests(unittest.TestCase):
         self.assertEqual(select.current_option, "Export disabled")
 
 
-
 class ProviderMappingTests(unittest.TestCase):
     @staticmethod
     def _set_valid_tou_starts(runtime, hours=(0, 4, 8, 12, 16, 20)):
@@ -1216,7 +1181,6 @@ class CardBackendModeContract5FTests(unittest.TestCase):
             charge_enabled=False,
             minimum_sell_soc=float(min_sell),
             tou_soc=None,
-            min_sell_price=0.0,
             battery_charge_enabled=False,
         )
 
@@ -2135,10 +2099,6 @@ class ChargeProfilePersistenceTests(unittest.TestCase):
         self.assertNotIn(', 240, 5, "A")', source)
 
 
-
-
-
-
     def test_flow_signs_are_configurable(self):
         runtime = make_runtime()
         runtime.hass.states.values[const.DEFAULT_GRID_POWER_SENSOR] = FakeState("500")
@@ -2151,8 +2111,6 @@ class ChargeProfilePersistenceTests(unittest.TestCase):
         runtime.data[const.CONF_BATTERY_POSITIVE_IS_DISCHARGE] = False
         self.assertEqual(runtime.normalized_grid_power(), -500)
         self.assertEqual(runtime.normalized_battery_power(), 700)
-
-
 
 
 class InverterMaxPowerTests(unittest.IsolatedAsyncioTestCase):
@@ -2811,290 +2769,6 @@ class TouTransactionTests(unittest.IsolatedAsyncioTestCase):
             await runtime.async_set_physical_tou_slot(1, soc=55)
         self.assertEqual(self._tou_calls(runtime), [])
 
-    def test_explicit_empty_four_fields_survive_runtime_reload_without_provider_fallback(self):
-        runtime = make_runtime()
-        for key in (
-            const.CONF_PRICE_SENSOR,
-            const.CONF_SELL_PRICE_TOMORROW_SENSOR,
-            const.CONF_BUY_PRICE_TODAY_SENSOR,
-            const.CONF_BUY_PRICE_TOMORROW_SENSOR,
-        ):
-            runtime.data[key] = ""
-        runtime.hass.states.values.update({
-            "sensor.octopus_import_current_rate": FakeState("0.20"),
-            "sensor.octopus_import_next_day_rates": FakeState("0.21"),
-            "sensor.octopus_export_current_rate": FakeState("0.80"),
-            "sensor.octopus_export_next_day_rates": FakeState("0.81"),
-        })
-        self.assertIsNone(runtime.buy_price_today_sensor)
-        self.assertIsNone(runtime.buy_price_tomorrow_sensor)
-        self.assertIsNone(runtime.price_sensor)
-        self.assertIsNone(runtime.sell_price_tomorrow_sensor)
-        canonical = runtime.canonical_price_context(manager.ha_now(), [])
-        self.assertEqual(canonical["buy"]["rows"], [])
-        self.assertEqual(canonical["sell"]["rows"], [])
-        self.assertEqual(canonical["buy"]["diagnostics"]["status"], "price_source_not_configured")
-        self.assertEqual(canonical["sell"]["diagnostics"]["status"], "price_source_not_configured")
-        reloaded = manager.DeyeEnergyRuntime(runtime.hass, "reload", dict(runtime.data))
-        self.assertIsNone(reloaded.buy_price_today_sensor)
-        self.assertIsNone(reloaded.price_sensor)
-        self.assertEqual(reloaded.price_contract("buy")["today_entity"], "")
-        self.assertEqual(reloaded.price_contract("sell")["today_entity"], "")
-
-    def test_tariff_editor_save_persists_explicit_empty_over_previous_defaults(self):
-        runtime = make_runtime()
-        runtime.data.update({
-            const.CONF_BUY_PRICE_TODAY_SENSOR: "",
-            const.CONF_BUY_PRICE_TOMORROW_SENSOR: "",
-            const.CONF_PRICE_SENSOR: "",
-            const.CONF_SELL_PRICE_TOMORROW_SENSOR: "",
-        })
-        runtime._tariff_catalog_manager = types.SimpleNamespace(catalog={
-            "providers": {
-                const.DEFAULT_DSO_PROVIDER: {
-                    "tariffs": {const.DEFAULT_TARIFF_PLAN: {}},
-                },
-            },
-        })
-        normalized = runtime.validate_tariff_settings({
-            const.CONF_BUY_PRICE_CONTRACT: {
-                "source_adapter": "octopus_energy", "today_entity": "sensor.stale_buy", "tomorrow_entity": "sensor.stale_buy_tomorrow",
-            },
-            const.CONF_SELL_PRICE_CONTRACT: {
-                "source_adapter": "octopus_energy", "today_entity": "sensor.stale_sell", "tomorrow_entity": "sensor.stale_sell_tomorrow",
-            },
-        })
-        self.assertEqual(normalized[const.CONF_BUY_PRICE_TODAY_SENSOR], "")
-        self.assertEqual(normalized[const.CONF_BUY_PRICE_TOMORROW_SENSOR], "")
-        self.assertEqual(normalized[const.CONF_PRICE_SENSOR], "")
-        self.assertEqual(normalized[const.CONF_SELL_PRICE_TOMORROW_SENSOR], "")
-        runtime.data.update(normalized)
-        self.assertIsNone(runtime.buy_price_today_sensor)
-        self.assertIsNone(runtime.price_sensor)
-        self.assertEqual(runtime.price_contract("buy")["stable_identity_today_status"], "unmapped")
-        self.assertEqual(runtime.price_contract("sell")["stable_identity_today_reason"], "user_unmapped")
-
-
-    def test_mixed_buy_octopus_energy_and_sell_empty_keeps_directions_independent(self):
-        runtime = make_runtime()
-        now = manager.ha_now()
-        buy_today = "sensor.buy_today_selected"
-        buy_tomorrow = "sensor.buy_tomorrow_selected"
-        runtime.data.update({
-            const.CONF_PRICE_SENSOR: "",
-            const.CONF_SELL_PRICE_TOMORROW_SENSOR: "",
-            const.CONF_BUY_PRICE_TODAY_SENSOR: buy_today,
-            const.CONF_BUY_PRICE_TOMORROW_SENSOR: buy_tomorrow,
-            const.CONF_BUY_PRICE_CONTRACT: {
-                "source_adapter": "octopus_energy", "today_entity": buy_today, "tomorrow_entity": buy_tomorrow,
-            },
-        })
-        runtime.hass.states.values[buy_today] = FakeState("unknown", {"rates": [
-            {"start": now.replace(hour=hour).isoformat(), "end": (now.replace(hour=hour) + timedelta(hours=1)).isoformat(), "price": 0.3}
-            for hour in range(24)
-        ]}, buy_today)
-        tomorrow = now + timedelta(days=1)
-        runtime.hass.states.values[buy_tomorrow] = FakeState("unknown", {"rates": [
-            {"start": tomorrow.replace(hour=hour).isoformat(), "end": (tomorrow.replace(hour=hour) + timedelta(hours=1)).isoformat(), "price": 0.4}
-            for hour in range(24)
-        ]}, buy_tomorrow)
-        canonical = runtime.canonical_price_context(now, [])
-        self.assertEqual(len(canonical["buy"]["rows"]), 48)
-        self.assertEqual(canonical["sell"]["rows"], [])
-        self.assertEqual(canonical["sell"]["diagnostics"]["status"], "price_source_not_configured")
-
-    def test_user_mapping_is_absolute_and_missing_mapping_never_falls_back_to_provider_default(self):
-        runtime = make_runtime()
-        runtime.data[const.CONF_BUY_PRICE_TODAY_SENSOR] = "sensor.user_selected_missing"
-        runtime.hass.states.values["sensor.octopus_import_current_rate"] = FakeState(
-            "unknown",
-            {"rates": [
-                {"start": manager.ha_now().replace(hour=hour).isoformat(),
-                 "end": (manager.ha_now().replace(hour=hour) + timedelta(hours=1)).isoformat(),
-                 "price": 0.11}
-                for hour in range(24)
-            ]},
-            "sensor.octopus_import_current_rate",
-        )
-        contract = runtime.price_contract("buy")
-        self.assertEqual(contract["today_entity"], "sensor.user_selected_missing")
-        self.assertEqual(contract["stable_identity_today_status"], "mapped_entity_missing")
-        canonical = runtime.canonical_price_context(manager.ha_now(), [])
-        self.assertEqual(canonical["buy"]["rows"], [])
-        self.assertEqual(
-            canonical["buy"]["diagnostics"]["resolver"]["today"]["status"],
-            "mapped_entity_missing",
-        )
-
-    def test_stable_registry_identity_survives_rename_without_switching_entity(self):
-        runtime = make_runtime()
-        old_entity = "sensor.old_price_name"
-        new_entity = "sensor.moja_cena"
-        now = manager.ha_now()
-        runtime.hass.states.values[new_entity] = FakeState(
-            "unknown",
-            {"rates": [
-                {"start": now.replace(hour=hour).isoformat(),
-                 "end": (now.replace(hour=hour) + timedelta(hours=1)).isoformat(),
-                 "price": 0.44}
-                for hour in range(24)
-            ]},
-            new_entity,
-        )
-        registry_entry = types.SimpleNamespace(
-            id="stable-entry", entity_id=new_entity, platform="octopus_energy",
-            config_entry_id="octopus_energy-config", unique_id="stable-price", device_id="device-1",
-        )
-        registry = types.SimpleNamespace(entities={new_entity: registry_entry}, async_get=lambda entity_id: registry.entities.get(entity_id))
-        runtime.data[const.CONF_BUY_PRICE_TODAY_SENSOR] = old_entity
-        runtime.data[const.CONF_BUY_PRICE_CONTRACT] = {
-            "source_adapter": "octopus_energy",
-            "today_entity": old_entity,
-            "today_binding": {
-                "entity_id": old_entity, "registry_entry_id": "stable-entry",
-                "platform": "octopus_energy", "config_entry_id": "octopus_energy-config",
-                "unique_id": "stable-price", "device_id": "device-1",
-            },
-        }
-        entity_registry = sys.modules["homeassistant.helpers.entity_registry"]
-        with mock.patch.object(entity_registry, "async_get", return_value=registry):
-            contract = runtime.price_contract("buy")
-            self.assertEqual(contract["resolved_today_entity"], new_entity)
-            self.assertEqual(contract["stable_identity_today_status"], "renamed_resolved")
-            self.assertEqual(contract["source_adapter"], "octopus_energy")
-            canonical = runtime.canonical_price_context(now, [])
-        self.assertEqual(len(canonical["buy"]["rows"]), 24)
-        self.assertEqual(canonical["buy"]["diagnostics"]["resolver"]["today"]["mapped_entity"], old_entity)
-        self.assertEqual(canonical["buy"]["diagnostics"]["resolver"]["today"]["resolved_entity"], new_entity)
-
-    def test_reused_old_entity_id_cannot_override_saved_stable_identity(self):
-        runtime = make_runtime()
-        old_entity = "sensor.old_price_name"
-        new_entity = "sensor.same_source_after_rename"
-        runtime.hass.states.values[old_entity] = FakeState("unknown", {"rates": []}, old_entity)
-        runtime.hass.states.values[new_entity] = FakeState("unknown", {"rates": []}, new_entity)
-        wrong_entry = types.SimpleNamespace(id="other-entry", entity_id=old_entity, platform="other", config_entry_id="other", unique_id="other", device_id="other")
-        right_entry = types.SimpleNamespace(id="stable-entry", entity_id=new_entity, platform="octopus_energy", config_entry_id="octopus_energy", unique_id="price", device_id="device")
-        registry = types.SimpleNamespace(
-            entities={old_entity: wrong_entry, new_entity: right_entry},
-            async_get=lambda entity_id: registry.entities.get(entity_id),
-        )
-        binding = {"entity_id": old_entity, "registry_entry_id": "stable-entry", "platform": "octopus_energy", "config_entry_id": "octopus_energy", "unique_id": "price"}
-        entity_registry = sys.modules["homeassistant.helpers.entity_registry"]
-        with mock.patch.object(entity_registry, "async_get", return_value=registry):
-            resolved, status, _reason = runtime.resolve_price_binding(old_entity, binding)
-        self.assertEqual(resolved, new_entity)
-        self.assertEqual(status, "renamed_resolved")
-
-    def test_strict_contract_validation_rejects_unsupported_mapped_series(self):
-        runtime = make_runtime()
-        entity_id = "sensor.unsupported_price_series"
-        runtime.hass.states.values[entity_id] = FakeState("0.50", {"not_prices": [{"foo": "bar"}]}, entity_id)
-        contract = {
-            "source_adapter": "generic", "direction": "buy",
-            "today_entity": entity_id, "tomorrow_entity": "",
-            "semantic_scope": "energy_only", "includes_distribution_variable": False,
-            "price_basis": "gross", "unit": "GBP/kWh",
-        }
-        with self.assertRaisesRegex(ValueError, "unsupported_price_schema"):
-            runtime.validate_and_bind_price_contract(contract, strict=True)
-
-    def test_manager_builds_one_shared_octopus_energy_price_truth_without_double_dso(self):
-        runtime = make_runtime()
-        today = manager.ha_now()
-        tomorrow = today + timedelta(days=1)
-        runtime.data.update({
-            const.CONF_BUY_PRICE_TODAY_SENSOR: "sensor.octopus_import_current_rate",
-            const.CONF_BUY_PRICE_TOMORROW_SENSOR: "sensor.octopus_import_next_day_rates",
-            const.CONF_BUY_PRICE_CONTRACT: {
-                "source_adapter": "octopus_energy",
-                "today_entity": "sensor.octopus_import_current_rate",
-                "tomorrow_entity": "sensor.octopus_import_next_day_rates",
-            },
-        })
-        runtime.hass.states.values["sensor.octopus_import_current_rate"] = FakeState(
-            "0.23",
-            {"rates": [
-                {"start": today.replace(hour=hour).isoformat(),
-                 "end": (today.replace(hour=hour) + timedelta(hours=1)).isoformat(),
-                 "price": 0.23}
-                for hour in range(24)
-            ]},
-            "sensor.octopus_import_current_rate",
-        )
-        runtime.hass.states.values["sensor.octopus_import_next_day_rates"] = FakeState(
-            "unknown",
-            {"rates": [
-                {"start": tomorrow.replace(hour=hour).isoformat(),
-                 "end": (tomorrow.replace(hour=hour) + timedelta(hours=1)).isoformat(),
-                 "price": 0.24}
-                for hour in range(24)
-            ]},
-            "sensor.octopus_import_next_day_rates",
-        )
-        tariff_rows = [
-            {"date": (today + timedelta(days=day)).date().isoformat(), "hour": hour,
-             "available": True, "total_distribution_rate": 0.16}
-            for day in (0, 1) for hour in range(24)
-        ]
-        canonical = runtime.canonical_price_context(today, tariff_rows)
-        self.assertEqual(48, len(canonical["buy"]["rows"]))
-        self.assertTrue(all(row["final_price_gbp_kwh"] in (0.23, 0.24) for row in canonical["buy"]["rows"]))
-        self.assertTrue(all(row["added_distribution"] == 0 for row in canonical["buy"]["rows"]))
-        self.assertEqual(canonical, runtime._canonical_price_snapshot)
-
-
-
-    def test_stale_persisted_buy_row_is_removed_without_touching_sell(self):
-        runtime = make_runtime()
-        runtime.data.update({
-            const.CONF_BUY_PRICE_TODAY_SENSOR: "",
-            const.CONF_BUY_PRICE_TOMORROW_SENSOR: "",
-            const.CONF_BUY_PRICE_CONTRACT: {
-                "source_adapter": "octopus_energy",
-                "today_entity": "sensor.old_octopus_energy_buy",
-                "tomorrow_entity": "sensor.old_octopus_energy_buy_tomorrow",
-                "semantic_scope": "all_in_variable",
-                "includes_distribution_variable": True,
-            },
-            const.CONF_PRICE_SOURCE: "octopus_energy",
-        })
-        sell_contract = runtime.price_contract("sell")
-        sell_adapter = sell_contract.get("resolved_adapter_today") or sell_contract.get("source_adapter")
-        sell_semantic = manager.effective_contract_for_day(sell_contract, 0).get("semantic_scope")
-        stale_buy_row = {
-            "day": "tomorrow", "hour": 23, "quality": "ready",
-            "source_adapter": "octopus_energy", "source_semantic_scope": "all_in_variable",
-            "final_price_gbp_kwh": 1.16,
-        }
-        valid_sell_row = {
-            "day": "today", "hour": 12, "quality": "ready",
-            "source_adapter": sell_adapter, "source_semantic_scope": sell_semantic,
-            "final_price_gbp_kwh": 0.8,
-        }
-        runtime._canonical_price_snapshot = {
-            "schema_version": 1,
-            "buy": {
-                "contract": dict(runtime.data[const.CONF_BUY_PRICE_CONTRACT]),
-                "rows": [stale_buy_row],
-                "diagnostics": {"coverage_today": 0, "coverage_tomorrow": 1},
-            },
-            "sell": {
-                "contract": sell_contract,
-                "rows": [valid_sell_row],
-                "diagnostics": {"coverage_today": 1, "coverage_tomorrow": 0},
-            },
-        }
-
-        self.assertTrue(runtime._sanitize_cached_price_plans())
-        canonical = runtime._canonical_price_snapshot
-        self.assertEqual(canonical["buy"]["rows"], [])
-        self.assertEqual(canonical["buy"]["diagnostics"]["coverage_tomorrow"], 0)
-        self.assertEqual(canonical["buy"]["diagnostics"]["resolver"]["tomorrow"]["mapped_entity"], "")
-        self.assertEqual(canonical["buy"]["contract"]["adapter_summary"], "unmapped")
-        self.assertNotIn("semantic_scope", canonical["buy"]["contract"])
-        self.assertEqual(canonical["sell"]["rows"], [valid_sell_row])
-
 
 def manual_row(**overrides):
     row = {
@@ -3120,7 +2794,6 @@ def manual_slot_signature(slot):
         slot.charge_enabled,
         slot.minimum_sell_soc,
         slot.tou_soc,
-        slot.min_sell_price,
     )
 
 
@@ -3152,7 +2825,7 @@ class ManualScheduleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[-1]["to"], "00:00")
         removed = {
             "physical_work_mode", "discharge_current", "charge_current",
-            "grid_charge_current", "min_sell_price",
+            "grid_charge_current", "tou_soc",
         }
         self.assertTrue(all(removed.isdisjoint(row) for row in rows))
 
@@ -3210,12 +2883,11 @@ class ManualScheduleTests(unittest.IsolatedAsyncioTestCase):
             discharge_current=999,
             charge_current=999,
             grid_charge_current=999,
-            min_sell_price=999,
             tou_soc=999,
         )])
         removed = {
             "physical_work_mode", "discharge_current", "charge_current",
-            "grid_charge_current", "min_sell_price", "tou_soc",
+            "grid_charge_current", "tou_soc",
         }
         self.assertTrue(all(removed.isdisjoint(row) for row in rows))
 
@@ -3424,11 +3096,6 @@ class RollbackValueMatchTests(unittest.TestCase):
         self.assertTrue(runtime._rollback_value_matches("select.x", "Charge", "Charge"))
         self.assertFalse(runtime._rollback_value_matches("select.x", "Charge", "Normal"))
         self.assertFalse(runtime._rollback_value_matches("sensor.x", "1", "1"))
-
-
-class OffPeakWindowDefaultsTests(unittest.TestCase):
-    def test_default_custom_offpeak_window_is_half_hour_aligned(self):
-        self.assertEqual("23:30-05:30", const.DEFAULT_CUSTOM_OFFPEAK_WINDOWS)
 
 
 if __name__ == "__main__":

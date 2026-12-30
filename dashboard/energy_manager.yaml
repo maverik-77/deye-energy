@@ -20,12 +20,11 @@ views:
           layout_mode: auto
 
           # Section to show when layout_mode: section
-          # allowed: prices, schedule
+          # allowed: schedule
           # section: schedule
 
           # Section visibility toggles (sections not listed are hidden)
           sections:
-            prices: true
             schedule: true
 
           # Dashboard width used in auto/fit/section modes (px)
@@ -50,9 +49,6 @@ views:
           # Flow animation
           flow_animation_speed: 6
 
-          # Relative chart heights
-          prices_ratio: 0.80
-          buy_prices_ratio: 0.80
   - title: Graphs
     path: graphs
     icon: mdi:chart-line

@@ -12,8 +12,6 @@ from test_manager_logic import FakeHass, make_runtime, manager
 ROOT = Path(__file__).resolve().parents[1]
 MANAGER_SOURCE = (ROOT / "custom_components/deye_energy/manager.py").read_text(encoding="utf-8")
 SENSOR_SOURCE = (ROOT / "custom_components/deye_energy/sensor.py").read_text(encoding="utf-8")
-TARIFFS_SOURCE = (ROOT / "custom_components/deye_energy/tariffs.py").read_text(encoding="utf-8")
-CATALOG_SOURCE = (ROOT / "custom_components/deye_energy/tariff_catalog.py").read_text(encoding="utf-8")
 INIT_SOURCE = (ROOT / "custom_components/deye_energy/__init__.py").read_text(encoding="utf-8")
 
 
@@ -132,22 +130,7 @@ def test_startup_finishes_with_ai_and_energy_enabled():
         ):
             setattr(runtime, name, no_op)
 
-        class Catalog:
-            def __init__(self, *_args):
-                self.catalog = {}
-
-            async def async_load(self):
-                return None
-
-            def refresh_due(self):
-                return False
-
-        previous = manager.TariffCatalogManager
-        manager.TariffCatalogManager = Catalog
-        try:
-            await runtime.async_start()
-        finally:
-            manager.TariffCatalogManager = previous
+        await runtime.async_start()
         assert runtime._startup_in_progress is False
         assert len(runtime.hass.created_tasks) == 2
         for task in runtime.hass.created_tasks:
@@ -175,20 +158,11 @@ def test_sensor_getter_does_not_save_store():
 
 def test_diagnostics_sensor_uses_cached_snapshot():
     start = SENSOR_SOURCE.index("def diagnostics_attrs(")
-    end = SENSOR_SOURCE.index("def tariff_attrs", start)
+    end = SENSOR_SOURCE.index("def trigger_log_attrs", start)
     getter = SENSOR_SOURCE[start:end]
     assert "diagnostics_public_snapshot" in getter
     assert "runtime.diagnostics()" not in getter
 
-
-def test_tariff_catalog_load_is_not_blocking_in_async_startup():
-    assert "_BUNDLED: dict[str, Any] | None = None" in TARIFFS_SOURCE
-    module_prefix = TARIFFS_SOURCE[:TARIFFS_SOURCE.index("def bundled_catalog_cached")]
-    assert "_BUNDLED = load_bundled_catalog()" not in module_prefix
-    assert "async_add_executor_job" in CATALOG_SOURCE
-    assert "await asyncio.to_thread(load_bundled_catalog)" in CATALOG_SOURCE
-    init = CATALOG_SOURCE[CATALOG_SOURCE.index("    def __init__"):CATALOG_SOURCE.index("    @staticmethod")]
-    assert "load_bundled_catalog()" not in init
 
 
 async def _unloaded_runtime(field):
@@ -227,7 +201,7 @@ def test_unload_leaves_no_runtime_background_tasks():
         tasks = []
         for field in (
             "_sensor_snapshot_task", "_ai_save_task",
-            "_energy_save_task", "_tariff_refresh_task",
+            "_energy_save_task",
         ):
             task = asyncio.create_task(asyncio.sleep(60))
             tasks.append(task)
@@ -236,7 +210,7 @@ def test_unload_leaves_no_runtime_background_tasks():
         assert all(task.cancelled() for task in tasks)
         assert all(getattr(runtime, field) is None for field in (
             "_sensor_snapshot_task", "_ai_save_task",
-            "_energy_save_task", "_tariff_refresh_task",
+            "_energy_save_task",
         ))
 
     asyncio.run(scenario())

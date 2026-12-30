@@ -26,7 +26,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             DeyeManagerBinarySensor(runtime, "sell_allowed", "Sell allowed", lambda r: r.sell_allowed),
             DeyeManagerBinarySensor(runtime, "charge_allowed", "Charge allowed", lambda r: r.charge_allowed),
             DeyeManagerBinarySensor(runtime, "soc_guard_ok", "SOC guard OK", lambda r: r.soc_ok),
-            DeyeManagerBinarySensor(runtime, "price_guard_ok", "Price guard OK", lambda r: r.price_ok),
             DeyeManagerBinarySensor(
                 runtime,
                 "scheduler_running",

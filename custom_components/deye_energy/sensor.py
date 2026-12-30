@@ -108,10 +108,6 @@ def trigger_log_attrs(runtime):
     }
 
 
-def tariff_attrs(runtime):
-    return runtime.tariff_context()
-
-
 def _power_forecast_day_attrs(runtime, key):
     payload = runtime.power_forecast or {}
     data = {
@@ -243,11 +239,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             DeyeManagerSensor(runtime, "load_power", "Load power", lambda r: r.load_power_reading().get("value") or 0, "W", SensorDeviceClass.POWER, source_fn=lambda r: r.load_power_sensor),
             DeyeManagerSensor(runtime, "battery_power", "Battery power", lambda r: r.normalized_battery_power(), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.battery_power_sensor),
             DeyeManagerSensor(runtime, "grid_power", "Grid power", lambda r: r.normalized_grid_power(), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.grid_power_sensor),
-            DeyeManagerSensor(runtime, "energy_price", "Energy price", lambda r: r.state_float(r.price_sensor, 0), "GBP/kWh", source_fn=lambda r: r.price_sensor),
-            DeyeManagerSensor(runtime, "sell_price_today", "Sell price today", lambda r: r.state_float(r.price_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.price_sensor), source_fn=lambda r: r.price_sensor),
-            DeyeManagerSensor(runtime, "sell_price_tomorrow", "Sell price tomorrow", lambda r: r.state_float(r.sell_price_tomorrow_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.sell_price_tomorrow_sensor), source_fn=lambda r: r.sell_price_tomorrow_sensor),
-            DeyeManagerSensor(runtime, "buy_price_today", "Buy price today", lambda r: r.state_float(r.buy_price_today_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.buy_price_today_sensor), source_fn=lambda r: r.buy_price_today_sensor),
-            DeyeManagerSensor(runtime, "buy_price_tomorrow", "Buy price tomorrow", lambda r: r.state_float(r.buy_price_tomorrow_sensor, 0), "GBP/kWh", attrs_fn=source_sensor_attrs(lambda r: r.buy_price_tomorrow_sensor), source_fn=lambda r: r.buy_price_tomorrow_sensor),
             DeyeManagerSensor(runtime, "current_work_mode", "Current work mode", lambda r: r.state_text(r.work_mode_select), source_fn=lambda r: r.work_mode_select),
             DeyeManagerSensor(runtime, "current_sell_power", "Current sell power", lambda r: r.state_float(r.max_sell_power_number, 0), "W", SensorDeviceClass.POWER, source_fn=lambda r: r.max_sell_power_number),
             DeyeManagerSensor(runtime, "last_action", "Last action", lambda r: r.last_action),
@@ -262,7 +253,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             ),
             DeyeManagerSensor(runtime, "daily_pv_production", "Daily PV production", lambda r: r.daily_energy_value(r.daily_pv_production_sensor), "kWh", SensorDeviceClass.ENERGY, attrs_fn=source_sensor_attrs(lambda r: r.daily_pv_production_sensor), source_fn=lambda r: r.daily_pv_production_sensor),
             DeyeManagerSensor(runtime, "weather_forecast", "Weather forecast support", lambda r: r.weather_context().get("condition"), attrs_fn=weather_attrs, source_fn=lambda r: r.weather_entity),
-            DeyeManagerSensor(runtime, "tariff_status", "Distribution tariff", lambda r: r.tariff_context().get("zone"), attrs_fn=tariff_attrs),
             # Status panel detail sensors (optional, source configurable in mapping wizard)
             DeyeManagerSensor(runtime, "pv1_power", "PV1 power", lambda r: r._measurement(r.pv1_power_sensor).get("value") or 0, "W", SensorDeviceClass.POWER, source_fn=lambda r: r.pv1_power_sensor),
             DeyeManagerSensor(runtime, "pv1_voltage", "PV1 voltage", lambda r: r.state_float(r.pv1_voltage_sensor, 0), "V", SensorDeviceClass.VOLTAGE, source_fn=lambda r: r.pv1_voltage_sensor),
