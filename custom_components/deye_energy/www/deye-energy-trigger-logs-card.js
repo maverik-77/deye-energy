@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.23
+// Resource revision: v=0.8.3.24
 export class DeyeEnergyTriggerLogsCard extends HTMLElement {
   constructor() {
     super();

@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.23**.
+Assistant integration as of version **0.8.3.24**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -83,7 +83,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.23
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.24
       type: module
 ```
 
@@ -848,7 +848,13 @@ Rendering features:
   SOC and theme-aware or sun-driven node artwork (`theme` or `sun`); the
   battery node shows no Charging/Discharging text — the sign of the watts
   value shows direction;
-- inverter temperature/status rows centered in the inverter ring;
+- inverter widget in the inverter ring: an icon-left layout with the watts
+  value right-aligned and a **Temp** row — no "Status Online" row and no
+  "Active" sub-label; the ring radius is 100 on desktop and 88 on mobile
+  (stroke widths 9/7), and the desktop flow gaps tighten around it (Grid/Home
+  109.5, PV 91, Battery 121);
+- Home node hugging its content like the Battery and Grid nodes (desktop base
+  height 149 for the default rows), with the same detail-row expansion;
 - `hass-more-info` on node/value clicks;
 - warning list for missing or unavailable core entities.
 
@@ -908,11 +914,20 @@ Entity precedence:
 2. backend Power Flow display settings;
 3. built-in defaults.
 
+PV visibility is configurable from Inverter configuration → Power flow → PV
+("Show PV in the Power Flow card", stored as the boolean `show_pv`, on by
+default). When off, the PV node, its flow lines, glow balls, arrowheads, halo
+and detail rows are hidden from the Power Flow card in both the desktop
+layouts and the portrait mobile layout; the remaining nodes keep their
+positions and flows. A saved display without `show_pv` (older configurations)
+keeps PV visible.
+
 Power Flow display configuration supports:
 
 - layout selection;
 - artwork mode: `theme` (default) or `sun`;
 - date format: `DD/MM/YYYY` (default) or `DD/MM`;
+- PV visibility (`show_pv`, default on);
 - entity overrides;
 - extra node detail rows;
 - extra summary chip rows;

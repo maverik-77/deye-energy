@@ -159,12 +159,15 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
     kinds = set(defaults.get("chip_kinds", _POWER_FLOW_CHIP_KINDS))
     allowed_groups = set(defaults.get("node_detail_keys", ()))
     unknown = set(payload) - {
-        "schema_version", "layout", "artwork_mode", "date_format", "entities",
+        "schema_version", "layout", "artwork_mode", "date_format", "show_pv", "entities",
         "node_details", "node_detail_layout", "chip_rows", "weather_slope_table",
         "forecast_provider",
     }
     if unknown:
         raise ValueError(f"unsupported Power Flow display fields: {sorted(unknown)}")
+    show_pv = payload.get("show_pv", True)
+    if not isinstance(show_pv, bool):
+        raise ValueError("Power Flow show_pv must be true or false")
     layout_name = str(payload.get("layout", defaults.get("layout", "cross")) or "cross").strip().lower()
     if layout_name not in {"cross", "left_right"}:
         raise ValueError(f"unsupported Power Flow layout: {layout_name}")
@@ -257,6 +260,7 @@ def validate_power_flow_payload(payload: Any) -> dict[str, Any]:
         "layout": layout_name,
         "artwork_mode": artwork_mode,
         "date_format": date_format,
+        "show_pv": show_pv,
         "entities": normalized_entities,
         "node_details": normalized_details,
         "node_detail_layout": normalized_layout,
@@ -380,7 +384,7 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     if not isinstance(power_flow, dict):
         raise ValueError(f"power_flow in {source} must be an object")
     allowed = {
-        "schema_version", "layout", "artwork_mode", "date_format", "entities", "sensor_groups",
+        "schema_version", "layout", "artwork_mode", "date_format", "show_pv", "entities", "sensor_groups",
         "node_detail_keys", "formats", "chip_kinds", "node_details",
         "node_detail_layout", "chip_rows", "weather_slope_table", "forecast_provider",
     }
@@ -397,6 +401,9 @@ def _validate_power_flow(document: dict[str, Any], source: str) -> None:
     layout_name = str(power_flow.get("layout", "cross") or "cross").strip().lower()
     if layout_name not in {"cross", "left_right"}:
         raise ValueError(f"unsupported power_flow layout in {source}: {layout_name}")
+    show_pv = power_flow.get("show_pv")
+    if show_pv is not None and not isinstance(show_pv, bool):
+        raise ValueError(f"power_flow show_pv in {source} must be true or false")
     date_format_name = str(
         power_flow.get("date_format", "DD/MM/YYYY") or "DD/MM/YYYY"
     ).strip()
@@ -540,6 +547,9 @@ def _document() -> dict[str, Any]:
         date_format = power_flow.get("date_format")
         if isinstance(date_format, str) and date_format.strip() in _POWER_FLOW_DATE_FORMATS:
             target["date_format"] = date_format.strip()
+        show_pv = power_flow.get("show_pv")
+        if isinstance(show_pv, bool):
+            target["show_pv"] = show_pv
         entities = power_flow.get("entities")
         if isinstance(entities, dict) and isinstance(target.get("entities"), dict):
             target["entities"].update(entities)

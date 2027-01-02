@@ -2,7 +2,7 @@
 
 ![Deye Energy](docs/banner.svg)
 
-[![version](https://img.shields.io/badge/version-0.8.3.23-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.3.24-blue.svg)](CHANGELOG.md)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](#quick-start)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg)](#requirements)
@@ -15,7 +15,7 @@ SUN-16K-SG01LP1-EU** (single-phase, low-voltage hybrid) exposed through MQTT via
 the Sunsynk / mbusd add-on (the Sunsynk/Deye MQTT profile). Other Deye inverters/models will likely need configuration/entity-mapping
 adaptation to work correctly.
 
-> **Release 0.8.3.23:** Card-polish and configurability release. The Power Flow summary pills are now editable in Inverter configuration → Power flow → General: configure the chip groups (sensors, formats, icons, colours), seed them with the new **Load default pills** button, or remove them to fall back to the four built-in groups (Overall grid, Electricity, Gas, Export); existing setups with no configured chip groups are visually unchanged. The main card's schedule section now honours the dashboard layout configuration, polarity saves (`save_power_flow_signs`) render the saved signs immediately instead of stale checkboxes, and the schedule tabs are fully keyboard-accessible (roving tabindex, Arrow/Home/End, focus preserved across re-renders). Graphs compact away series emptied by the °C plausibility filter so hover readouts stay aligned with the right dots, and Trigger Logs gains an "All entries" filter, `aria-sort` headers and stricter configured-entity handling. The resource revision moves to `v=0.8.3.23`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
+> **Release 0.8.3.24:** Power-flow refinement release. The PV node can now be hidden from the Power Flow card with a new **Show PV in the Power Flow card** switch in Inverter configuration → Power flow → PV (on by default; configurations saved before this release keep PV visible). The inverter widget inside the diagram is redesigned: no more "Status Online" row or "Active" sub-label, an icon-left layout with the watts value right-aligned, a **Temp** row, and a tightened inverter ring (desktop radius 121 → 100, mobile 102 → 88) that pulls the desktop flow gaps in and shortens the portrait mobile canvas. The Home node now hugs its content like the Battery and Grid nodes. The resource revision moves to `v=0.8.3.24`; after upgrading, restart Home Assistant as required by your installation method and hard-refresh the browser so the new card resources load. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Manual Schedule** with variable-length rows covering the full 24 hours and
   the three logical modes **Normal Operation**, **Charging** and **Selling**.
@@ -306,7 +306,7 @@ bundled card resource. In **YAML mode** add the resource manually:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.23
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.24
       type: module
 ```
 

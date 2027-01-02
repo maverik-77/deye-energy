@@ -4,6 +4,39 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.24] - 2027-01-02
+
+### Added
+- **PV visibility switch.** Inverter configuration → Power flow → PV gains a
+  **Show PV in the Power Flow card** checkbox, stored as the boolean `show_pv`
+  in the Power Flow display settings (on by default). When off, the PV node,
+  its flow line, glow balls, arrowheads, halo and detail rows are hidden from
+  the Power Flow card in both the desktop layouts and the portrait mobile
+  layout; the remaining nodes keep their positions and flows. The backend
+  validators accept `show_pv` with strict boolean validation and always emit
+  it (defaulting to `true` when missing), and the override merge preserves it,
+  so saved configurations without the key (older setups) keep PV visible.
+
+### Changed
+- **Inverter widget redesign.** The inverter node in the Power Flow card drops
+  the "Status Online" row and the "Active" sub-label; the widget now uses an
+  icon-left layout with the watts value right-aligned, and the temperature row
+  is labelled **Temp**. The inverter ring is tightened (desktop radius
+  121 → 100, mobile 102 → 88; stroke widths 9/7 unchanged), which pulls the
+  desktop flow gaps in (Grid/Home 109.5, PV 91, Battery 121) and reduces the
+  portrait mobile canvas height from 673 to 645.
+- **Home node spacing.** The Home node now hugs its content like the Battery
+  and Grid nodes (desktop base height 165 → 149) instead of carrying extra
+  padding; the detail-row expansion logic is unchanged.
+- **Tests and docs:** extended the power-flow, inverter-config and entity-map
+  suites for the new behaviour and geometry. Updated `README.md`,
+  `INSTALL.md`, `FUNCTIONALITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`,
+  `RELEASE_NOTES.md` and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.24**.
+  Front-end behaviour change — restart Home Assistant after updating the
+  integration as required by your installation method, then hard-refresh the
+  browser so the new card resources load.
+
 ## [0.8.3.23] - 2027-01-02
 
 ### Added

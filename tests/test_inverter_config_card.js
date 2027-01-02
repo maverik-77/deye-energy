@@ -456,9 +456,13 @@ function testPowerFlowTabRendersGroupsAndControls() {
   assert.match(html, /data-pf-load-default-chips="1"/);
   assert.match(html, /data-pf-add-chip="summary"/);
   assert.match(html, /data-pf-save="1"/);
+  assert.doesNotMatch(html, /data-pf-show-pv/, "PV visibility switch only shows in the PV node tab");
 
   card._powerFlowSubTab = "pv";
   html = renderHtml(card);
+  assert.match(html, /data-pf-show-pv="1"/);
+  assert.match(html, /Show PV in the Power Flow card/);
+  assert.match(html, /data-pf-show-pv="1" checked/, "switch is checked by default");
   assert.match(html, /data-pf-entity="pv"/);
   assert.match(html, /sensor\.custom_pv/);
   assert.match(html, /1234 W/);
@@ -515,8 +519,9 @@ async function testPowerFlowSaveSendsDraftPayload() {
   assert.equal(calls.length, 1);
   const payload = JSON.parse(calls[0][2].data);
   assert.deepEqual(Object.keys(payload).sort(), [
-    "artwork_mode", "chip_rows", "date_format", "entities", "forecast_provider", "layout", "node_detail_layout", "node_details", "schema_version", "weather_slope_table",
+    "artwork_mode", "chip_rows", "date_format", "entities", "forecast_provider", "layout", "node_detail_layout", "node_details", "schema_version", "show_pv", "weather_slope_table",
   ]);
+  assert.equal(payload.show_pv, true, "show_pv defaults to true when not set in saved display");
   assert.equal(payload.layout, "cross");
   assert.equal(payload.artwork_mode, "sun");
   assert.equal(payload.date_format, "DD/MM/YYYY");
@@ -532,6 +537,55 @@ async function testPowerFlowSaveSendsDraftPayload() {
   assert.equal(payload.chip_rows.summary[0].label, "Extra");
   assert.equal(payload.chip_rows.summary[0].items[0].entity, "sensor.extra");
   assert.match(renderHtml(card), /Power flow mapping saved\./);
+}
+
+function testPowerFlowShowPvSwitchTogglesDraft() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "pv";
+  renderHtml(card);
+  assert.equal(card.powerFlowDraft().show_pv, true, "missing show_pv in saved display means visible");
+
+  const input = makeFocusControl("INPUT", { pfShowPv: "1" });
+  input.checked = true;
+  card.querySelectorAll = (selector) => selector === "[data-pf-show-pv]" ? [input] : [];
+  card._bind();
+
+  input.checked = false;
+  input.dispatch("change");
+  assert.equal(card.powerFlowDraft().show_pv, false, "unchecking the switch hides PV in the draft");
+  assert.equal(card._powerFlowDraftDirty, true);
+
+  input.checked = true;
+  input.dispatch("change");
+  assert.equal(card.powerFlowDraft().show_pv, true, "re-checking the switch shows PV again");
+}
+
+async function testPowerFlowShowPvOffIsSavedAndRebuilt() {
+  const card = makeCard();
+  withPowerFlowState(card);
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "pv";
+  renderHtml(card);
+  const draft = card.powerFlowDraft();
+  draft.show_pv = false;
+  card._powerFlowDraftDirty = true;
+  setServiceResponses(card, { save_power_flow_display: () => ({ ...draft }) });
+  await card.savePowerFlowDisplay();
+  const calls = card._serviceCalls.filter(
+    (args) => args[0] === "deye_energy" && args[1] === "save_power_flow_display"
+  );
+  assert.equal(calls.length, 1);
+  const payload = JSON.parse(calls[0][2].data);
+  assert.equal(payload.show_pv, false);
+  assert.equal(card.powerFlowDraft().show_pv, false, "draft is rebuilt from the saved response");
+
+  card._hass.states["sensor.test_dashboard_state"].attributes.power_flow_display = card.powerFlowDraft();
+  card._pfDisplayKey = null;
+  card._powerFlowSubTab = "pv";
+  const html = renderHtml(card);
+  assert.doesNotMatch(html, /data-pf-show-pv="1" checked/, "saved-off state renders the switch unchecked");
 }
 
 function testPowerFlowDetailReorderAndRemove() {
@@ -1078,6 +1132,8 @@ module.exports = async function run() {
   await testLoadsLiveOnConnectedCallback();
   testPowerFlowTabRendersGroupsAndControls();
   await testPowerFlowSaveSendsDraftPayload();
+  testPowerFlowShowPvSwitchTogglesDraft();
+  await testPowerFlowShowPvOffIsSavedAndRebuilt();
   testPowerFlowDetailReorderAndRemove();
   testPowerFlowHomeWeatherCheckboxAndTemperaturePicker();
   await testPowerFlowSavePreservesWeatherFlagAndProbe();

@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.23
+// Resource revision: v=0.8.3.24
 // Default theme-aware Forecast bar colours for the known Home items, keyed by
 // the forecast slug; editable per row in Power Flow -> Home.
 const POWER_FORECAST_DEVICE_COLORS = {
@@ -600,6 +600,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         layout: String(display.layout || "cross") === "left_right" ? "left_right" : "cross",
         artwork_mode: String(display.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
         date_format: String(display.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
+        show_pv: display.show_pv !== false,
         entities: { ...(display.entities || {}) },
         node_details: this._pfCopy(display.node_details || {}),
         node_detail_layout: this.powerFlowEffectiveDetailLayout(display),
@@ -936,8 +937,16 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       </tr>`;
     }).join("");
     const nodeGroups = new Set(this.powerFlowNodeGroups());
+    const showPv = draft.show_pv !== false;
+    const visibility = String(groupKey) === "pv" ? `
+      <div class="ic-table-wrap"><table class="ic-table"><tbody><tr>
+        <td><strong>Show PV in the Power Flow card</strong></td>
+        <td><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-pf-show-pv="1" ${showPv ? "checked" : ""}> Show PV</label></td>
+      </tr></tbody></table></div>
+      <p class="ic-hint">When off, the PV node, its flow lines, glow balls and detail rows are hidden from the Power Flow card.</p>` : "";
     return `<section class="ic-section pf-group">
       <h4>${this.escapeHtml(String(group.label ?? group.key))}</h4>
+      ${visibility}
       <div class="ic-table-wrap"><table class="ic-table"><thead><tr><th>Sensor</th><th>Entity ID</th><th>Live value</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="ic-muted">No sensors listed.</td></tr>`}</tbody></table></div>
       ${nodeGroups.has(group.key) ? this.renderPowerFlowDetailRows(group.key) : ""}
     </section>`;
@@ -1187,6 +1196,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
         layout: String(draft.layout || "cross") === "left_right" ? "left_right" : "cross",
         artwork_mode: String(draft.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
         date_format: String(draft.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
+        show_pv: draft.show_pv !== false,
         entities: { ...(draft.entities || {}) },
         node_details: legacyDetails,
         node_detail_layout: layout,
@@ -1221,6 +1231,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
           layout: String(response.layout || "cross") === "left_right" ? "left_right" : "cross",
           artwork_mode: String(response.artwork_mode || "theme").toLowerCase() === "sun" ? "sun" : "theme",
           date_format: String(response.date_format || "DD/MM/YYYY").toUpperCase() === "DD/MM" ? "DD/MM" : "DD/MM/YYYY",
+          show_pv: response.show_pv !== false,
           entities: { ...(response.entities || {}) },
           node_details: this._pfCopy(response.node_details || {}),
           node_detail_layout: this.powerFlowEffectiveDetailLayout(response),
@@ -1911,6 +1922,11 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this.querySelectorAll("[data-pf-date-format]").forEach((el) => el.addEventListener("change", () => {
       const draft = this.powerFlowDraft();
       draft.date_format = el.value === "DD/MM" ? "DD/MM" : "DD/MM/YYYY";
+      this._powerFlowDraftDirty = true;
+    }));
+    this.querySelectorAll("[data-pf-show-pv]").forEach((el) => el.addEventListener("change", () => {
+      const draft = this.powerFlowDraft();
+      draft.show_pv = Boolean(el.checked);
       this._powerFlowDraftDirty = true;
     }));
     this.querySelectorAll("[data-pf-add-detail]").forEach((el) => el.addEventListener("click", () => {

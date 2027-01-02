@@ -111,7 +111,7 @@ const outerGroup = (markup, needleRe) => {
 };
 const pfContentGroup = outerGroup(html, /<g transform="translate\([-\d.]+ [-\d.]+\) scale\([-\d.]+\)">/);
 check(
-  /cx="600" cy="470" r="121"/.test(pfContentGroup)
+  /cx="600" cy="470" r="100"/.test(pfContentGroup)
     && /<foreignObject[^>]*width="174"/.test(pfContentGroup)
     && pfContentGroup.includes('<foreignObject'),
   "ring, halos and nodes should all share the same scale transform",
@@ -154,28 +154,29 @@ check(!html.includes('markerWidth="3.5" markerHeight="3.5"'), "clipped arrow mar
 check(!html.includes('width="84" height="30" rx="15"'), "on-arrow power label should not be rendered");
 check(html.includes('.pf-flow-active{stroke-width:2!important}') && html.includes('.pf-balls{pointer-events:none}') && html.includes('.pf-flow-line-bg{fill:none;stroke-linecap:round;stroke-width:2.5;opacity:.34'), "flow links should use discrete glow balls over a persistent background path");
 check(!html.includes('stroke-width="14"'), "oversized link glow should be gone");
-check(html.includes('d="M 600 274.5 L 600 344.5"'), "PV link should run from the halo edge to the smaller inverter ring");
-check(html.includes('d="M 725.5 470 L 814 470"'), "inverter-to-home link should run from the ring to the halo edge");
-check(html.includes('d="M 474.5 470 L 386 470"'), "grid link should run from the smaller inverter ring to the halo edge");
-check(html.includes('d="M 600 695.5 L 600 595.5"'), "battery link should run from the halo edge to the smaller ring");
+check(html.includes('d="M 600 274.5 L 600 365.5"'), "PV link should run from the halo edge to the smaller inverter ring");
+check(html.includes('d="M 704.5 470 L 814 470"'), "inverter-to-home link should run from the ring to the halo edge");
+check(html.includes('d="M 495.5 470 L 386 470"'), "grid link should run from the smaller inverter ring to the halo edge");
+check(html.includes('d="M 600 695.5 L 600 574.5"'), "battery link should run from the halo edge to the smaller ring");
 for (const [coords, dims, color] of [
   ['x="472.5" y="106.5"', 'width="255" height="164"', 'rgba(246,201,69,.10)'],
   ['x="127" y="377"', 'width="255" height="186"', 'rgba(91,192,255,.10)'],
-  ['x="818" y="371.5"', 'width="255" height="197"', 'rgba(255,138,76,.10)'],
+  ['x="818" y="379.5"', 'width="255" height="181"', 'rgba(255,138,76,.10)'],
   ['x="472.5" y="699.5"', 'width="255" height="252"', 'rgba(126,226,45,.10)'],
 ]) {
   check(html.includes(`${coords} ${dims} rx="36" fill="none" stroke="${color}" stroke-width="8"`), `missing halo for ${color}`);
 }
-// Whole-card sizes: PV 174x132, Home 174x165, Grid 174x154, Inverter 248x220, Battery 223x220
+// Whole-card sizes: PV 174x132, Home 174x149, Grid 174x154, Inverter 200x132, Battery 223x220
 check((html.match(/<foreignObject[^>]* width="174" height="132"/g) || []).length === 1, "PV card should be 174x132");
-check((html.match(/<foreignObject[^>]* width="174" height="165"/g) || []).length === 1, "Home card should be 174x165");
+check((html.match(/<foreignObject[^>]* width="174" height="149"/g) || []).length === 1, "Home card should be 174x149");
 check((html.match(/<foreignObject[^>]* width="174" height="154"/g) || []).length === 1, "Grid card should be 174x154");
-check((html.match(/<foreignObject[^>]* width="248" height="220"/g) || []).length === 1, "Inverter card should stay 248x220");
+check((html.match(/<foreignObject[^>]* width="200" height="132"/g) || []).length === 1, "Inverter card should be 200x132");
+check(html.includes('<foreignObject x="500" y="404" width="200" height="132"'), "Inverter card should sit centred on the inverter ring");
 check((html.match(/<foreignObject[^>]* width="223" height="220"/g) || []).length === 1, "Battery card should be 223x220");
 // Entity cards start at Battery's 16 px inset from the left edge of their surround
 check(html.includes('<foreignObject x="488.5" y="122.5" width="174" height="132"'), "PV card should start at Battery's left inset");
 check(html.includes('<foreignObject x="143" y="393" width="174" height="154"'), "Grid card should start at Battery's left inset");
-check(html.includes('<foreignObject x="834" y="387.5" width="174" height="165"'), "Home card should start at Battery's left inset");
+check(html.includes('<foreignObject x="834" y="395.5" width="174" height="149"'), "Home card should start at Battery's left inset");
 check(html.includes('<foreignObject x="488.5" y="715.5" width="223" height="220"'), "Battery card should keep its left inset");
 // Discrete glow balls: persistent phase, fixed spacing and power-scaled speed
 const flowPath = (markup, id) => (markup.match(new RegExp(`<path id="${id}"[^>]*>`)) || [''])[0];
@@ -199,15 +200,15 @@ check((html.match(/class="pf-flow-line-bg"/g) || []).length === 4, "each link sh
 check(html.includes('data-flow-arrows="pf-grid-inv"'), "active link should carry an arrowhead");
 check(flowDuration(html, 'pf-pv-inv') < flowDuration(html, 'pf-inv-home') && flowDuration(html, 'pf-inv-home') < flowDuration(html, 'pf-grid-inv') && flowDuration(html, 'pf-grid-inv') < flowDuration(html, 'pf-batt-inv'), "ball speed should scale with each link's watts");
 
-// Flow gaps after widening entity surrounds: 88.5 grid/home, 70 PV, 100 battery
+// Flow gaps after the smaller inverter ring: 109.5 grid/home, 91 PV, 121 battery
 const pathLength = (id) => {
   const m = flowPath(html, id).match(/d="M ([\d.]+) ([\d.]+) L ([\d.]+) ([\d.]+)"/);
   return m ? Math.round(Math.hypot(Number(m[3]) - Number(m[1]), Number(m[4]) - Number(m[2])) * 100) / 100 : NaN;
 };
-check(pathLength('pf-grid-inv') === 88.5, "grid-to-inverter gap should stop at the wider Grid surround");
-check(pathLength('pf-pv-inv') === 70, "PV-to-inverter gap should be 80% of the old 87.5");
-check(pathLength('pf-inv-home') === 88.5, "inverter-to-home gap should stop at the wider Home surround");
-check(pathLength('pf-batt-inv') === 100, "inverter-to-battery gap should be 230% of the old 43.5");
+check(pathLength('pf-grid-inv') === 109.5, "grid-to-inverter gap should stop at the Grid surround");
+check(pathLength('pf-pv-inv') === 91, "PV-to-inverter gap should stop at the inverter ring");
+check(pathLength('pf-inv-home') === 109.5, "inverter-to-home gap should stop at the Home surround");
+check(pathLength('pf-batt-inv') === 121, "inverter-to-battery gap should stop at the Battery surround");
 
 // Speed setting sets the base duration; each link scales it from its watts
 const fastCard = new sandbox.PowerFlowCard();
@@ -223,8 +224,8 @@ const dirCard = new sandbox.PowerFlowCard();
 dirCard.setConfig({ entities: { pv: 'p', grid: 'g', battery: 'b', battery_soc: 's', load: 'l', inverter: 'i' } });
 dirCard.hass = { states: { p: { state: '0' }, g: { state: '400' }, b: { state: '-300' }, s: { state: '50' }, l: { state: '0' }, i: { state: '0' } } };
 const dirHtml = dirCard.innerHTML;
-check(flowPath(dirHtml, 'pf-grid-inv').includes('d="M 386 470 L 474.5 470"') && dirHtml.includes('data-flow-arrows="pf-grid-inv"') && flowPath(dirHtml, 'pf-grid-inv').includes('pf-flow-active') && flowPath(dirHtml, 'pf-grid-inv').includes('data-flow-direction="1"'), "import should point from grid to inverter and move toward it");
-check(flowPath(dirHtml, 'pf-batt-inv').includes('d="M 600 595.5 L 600 695.5"') && dirHtml.includes('data-flow-arrows="pf-batt-inv"') && flowPath(dirHtml, 'pf-batt-inv').includes('pf-flow-active') && flowPath(dirHtml, 'pf-batt-inv').includes('data-flow-direction="-1"'), "charging should point from inverter to battery and move toward it");
+check(flowPath(dirHtml, 'pf-grid-inv').includes('d="M 386 470 L 495.5 470"') && dirHtml.includes('data-flow-arrows="pf-grid-inv"') && flowPath(dirHtml, 'pf-grid-inv').includes('pf-flow-active') && flowPath(dirHtml, 'pf-grid-inv').includes('data-flow-direction="1"'), "import should point from grid to inverter and move toward it");
+check(flowPath(dirHtml, 'pf-batt-inv').includes('d="M 600 574.5 L 600 695.5"') && dirHtml.includes('data-flow-arrows="pf-batt-inv"') && flowPath(dirHtml, 'pf-batt-inv').includes('pf-flow-active') && flowPath(dirHtml, 'pf-batt-inv').includes('data-flow-direction="-1"'), "charging should point from inverter to battery and move toward it");
 check(dirHtml.includes('data-flow-balls="pf-grid-inv"') && dirHtml.includes('data-flow-balls="pf-batt-inv"'), "active links should carry discrete glow balls");
 
 // Reversal: phase is preserved, old/new arrowheads cross-fade, glow dims then returns
@@ -236,11 +237,11 @@ revState.phase = 20;
 revCard.hass = { states: { p: { state: '0' }, g: { state: '400' }, b: { state: '0' }, s: { state: '50' }, l: { state: '0' }, i: { state: '0' } } };
 const revHtml = revCard.innerHTML;
 const revGridPath = flowPath(revHtml, 'pf-grid-inv');
-check(revGridPath.includes('d="M 386 470 L 474.5 470"') && revGridPath.includes('data-flow-direction="1"'), "reversal should repoint the path and arrowhead");
+check(revGridPath.includes('d="M 386 470 L 495.5 470"') && revGridPath.includes('data-flow-direction="1"'), "reversal should repoint the path and arrowhead");
 check(revHtml.includes('data-flow-arrow="pf-grid-inv-old"') && revHtml.includes('data-flow-arrow="pf-grid-inv"'), "reversal should show both the old and new arrowheads");
-check(revState.phase >= 68 && revState.phase <= 69, "reversal should preserve ball positions while it fades");
+check(revState.phase >= 89 && revState.phase <= 90, "reversal should preserve ball positions while it fades");
 revState.transitionStart = revCard._flowNow() - 720;
-const midHtml = revCard._flow('pf-grid-inv', 'M 386 470 L 474.5 470', '#5bc0ff', 400, 1);
+const midHtml = revCard._flow('pf-grid-inv', 'M 386 470 L 495.5 470', '#5bc0ff', 400, 1);
 const midNewArrow = (midHtml.match(/data-flow-arrow="pf-grid-inv"[^>]*opacity="([^"]+)"/) || ['', '1'])[1];
 const midOldArrow = (midHtml.match(/data-flow-arrow="pf-grid-inv-old"[^>]*opacity="([^"]+)"/) || ['', '0'])[1];
 check(parseFloat(midNewArrow) > 0.2, "new arrow should be fading in at mid transition");
@@ -287,7 +288,7 @@ animCard.querySelectorAll = () => [];
 animCard._bindFlowAnimation();
 animCard._flowLastTs = animCard._flowNow() - 100;
 sandbox.__flowRaf();
-const expectedPhase = Number(((phaseBefore + 88.5 * 0.1 / animCard._flowDuration(400)) % 88.5).toFixed(2));
+const expectedPhase = Number(((phaseBefore + 109.5 * 0.1 / animCard._flowDuration(400)) % 109.5).toFixed(2));
 check(Math.abs(animCard._flowMotion.get('pf-grid-inv').phase - expectedPhase) < 0.01, "rAF ticker should advance the ball phase smoothly");
 check(coreAttrs.some(([key]) => key === 'cx') && haloAttrs.some(([key]) => key === 'cy'), "rAF ticker should move both halo and core circles");
 check(coreAttrs.some(([key, value]) => key === 'opacity' && value === 0.98), "rAF ticker should maintain glow intensity");
@@ -331,8 +332,8 @@ const idleCard = new sandbox.PowerFlowCard();
 idleCard.setConfig({ entities: { pv: 'p', grid: 'g', battery: 'b', battery_soc: 's', load: 'l', inverter: 'i' } });
 idleCard.hass = { states: { p: { state: '0' }, g: { state: '0' }, b: { state: '0' }, s: { state: '50' }, l: { state: '0' }, i: { state: '0' } } };
 const idleHtml = idleCard.innerHTML;
-check(flowPath(idleHtml, 'pf-grid-inv').includes('d="M 386 470 L 474.5 470"'), "idle grid link should remain rendered");
-check(flowPath(idleHtml, 'pf-batt-inv').includes('d="M 600 695.5 L 600 595.5"'), "idle battery link should remain rendered");
+check(flowPath(idleHtml, 'pf-grid-inv').includes('d="M 386 470 L 495.5 470"'), "idle grid link should remain rendered");
+check(flowPath(idleHtml, 'pf-batt-inv').includes('d="M 600 695.5 L 600 574.5"'), "idle battery link should remain rendered");
 check(!idleHtml.includes('data-flow-arrows="pf-grid-inv"'), "idle links should have no arrowheads");
 check(!idleHtml.includes('class="pf-flow-line pf-flow-active"') && !idleHtml.includes('data-flow-balls=') && !idleHtml.includes('pf-ball-core'), "idle links should have no glow balls");
 check((idleHtml.match(/class="pf-flow-line-bg"/g) || []).length === 4 && (idleHtml.match(/class="pf-flow-line"/g) || []).length === 4, "idle links should remain as plain background and line paths");
@@ -350,7 +351,7 @@ check(tinyImportHtml.includes('>Importing<'), "0.5 W import should label the Gri
 
 gridCard.hass = { states: { p: { state: '0' }, g: { state: '-0.5' }, b: { state: '0' }, s: { state: '50' }, l: { state: '0' }, i: { state: '0' } } };
 const tinyExportHtml = gridCard.innerHTML;
-check(flowPath(tinyExportHtml, 'pf-grid-inv').includes('d="M 474.5 470 L 386 470"') && flowPath(tinyExportHtml, 'pf-grid-inv').includes('pf-flow-active') && tinyExportHtml.includes('data-flow-arrows="pf-grid-inv"'), "0.5 W export should point to the grid and animate");
+check(flowPath(tinyExportHtml, 'pf-grid-inv').includes('d="M 495.5 470 L 386 470"') && flowPath(tinyExportHtml, 'pf-grid-inv').includes('pf-flow-active') && tinyExportHtml.includes('data-flow-arrows="pf-grid-inv"'), "0.5 W export should point to the grid and animate");
 check(gridNodeHtml(tinyExportHtml).includes('border:1px solid #5bc0ff;'), "0.5 W export should activate the Grid node");
 check(tinyExportHtml.includes('>Exporting<'), "0.5 W export should label the Grid as exporting");
 
@@ -360,15 +361,17 @@ check(!flowPath(zeroGridHtml, 'pf-grid-inv').includes('pf-flow-active') && !zero
 check(gridNodeHtml(zeroGridHtml).includes('border:1px solid rgba(148,173,189,.28);'), "0 W grid should leave the Grid node idle");
 check(zeroGridHtml.slice(zeroGridHtml.indexOf('>Grid</div>'), zeroGridHtml.indexOf('>Grid</div>') + 400).includes('Idle'), "0 W Grid node should read Idle");
 
-check(html.includes('r="121"') && html.includes('stroke-width="9"'), "inverter ring radius and stroke should be reduced by a further 20%");
+check(html.includes('r="100"') && html.includes('stroke-width="9"'), "inverter ring radius should be reduced to 100 with the original stroke");
 check(!html.includes('r="151"') && !html.includes('stroke-width="11"'), "previous larger inverter ring should be gone");
-check(html.includes('cx="600" cy="470" r="121"'), "inverter ring should stay centred on the inverter node");
-check(html.includes('display:flex;flex-direction:column;gap:2px;align-items:center;'), "inverter Temperature and Status detail rows should be centred");
-check(html.includes('display:flex;flex-direction:column;justify-content:center;width:248px'), "node content should be vertically centered");
+check(!html.includes('r="121"'), "the pre-redesign inverter ring should be gone");
+check(html.includes('cx="600" cy="470" r="100"'), "inverter ring should stay centred on the inverter node");
+check(html.includes('margin-top:10px;padding-top:10px;border-top:1px solid rgba(118,166,190,.16);display:flex;flex-direction:column;gap:2px;') && !html.includes('gap:2px;align-items:center;'), "inverter detail rows should be left-aligned under the icon-left layout");
+check(html.includes('display:flex;flex-direction:column;justify-content:center;width:200px'), "inverter node content should be vertically centered at the new card width");
 check(html.includes('display:flex;justify-content:flex-start;gap:5px;font-size:12px;line-height:1.5;'), "detail rows should use a tight label/value gap");
 check(!html.includes('justify-content:space-between;gap:10px;font-size:12px;line-height:1.5;'), "old wide-spaced detail rows should be gone");
 check(!html.includes('>Frequency</span>'), "Grid Frequency detail row should be removed");
-check(html.includes('position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)'), "inverter image should be centred in its node and ring");
+check(!html.includes('>Active<') && !html.includes('>Status<') && html.includes('>Temp<') && !html.includes('>Temperature<'), "inverter node should drop Status and Active and label the temperature row Temp");
+check(html.includes('display:flex;align-items:center;gap:12px;') && html.includes('flex:0 0 64px;'), "inverter image should sit at the left of the node header");
 
 // Node images (light theme) and active glow
 for (const key of ['solar-pv', 'grid', 'inverter', 'home', 'battery']) {
@@ -514,10 +517,10 @@ const lrCenter = [600, 400];
 const radialOut = (pt) => unitVec(pt[0] - lrCenter[0], pt[1] - lrCenter[1]);
 const towardCenter = (pt) => radialOut(pt).map((v) => -v);
 for (const [id, start, end, startKind, endKind] of [
-  ["pf-pv-inv", [351.5, 230], [487.9249163506893, 343.525], "entity", "ring"],
-  ["pf-grid-inv", [351.5, 590], [487.9249163506893, 456.475], "entity", "ring"],
-  ["pf-inv-home", [712.0750836493107, 456.475], [848.5, 590], "ring", "entity"],
-  ["pf-batt-inv", [848.5, 230], [712.0750836493107, 343.525], "entity", "ring"],
+  ["pf-pv-inv", [351.5, 230], [506.6785160051556, 352.975], "entity", "ring"],
+  ["pf-grid-inv", [351.5, 590], [506.6785160051556, 447.025], "entity", "ring"],
+  ["pf-inv-home", [693.3214839948444, 447.025], [848.5, 590], "ring", "entity"],
+  ["pf-batt-inv", [848.5, 230], [693.3214839948444, 352.975], "entity", "ring"],
 ]) {
   const g = lrCubic(id);
   check(g, `${id} should render a cubic left/right link`);
@@ -542,8 +545,8 @@ lrReverseCard.hass = { states: {
 } };
 const lrReverseHtml = lrReverseCard.innerHTML;
 for (const [id, start, end, entityDir] of [
-  ["pf-grid-inv", [487.9249163506893, 456.475], [351.5, 590], [-1, 0]],
-  ["pf-batt-inv", [712.0750836493107, 343.525], [848.5, 230], [1, 0]],
+  ["pf-grid-inv", [506.6785160051556, 447.025], [351.5, 590], [-1, 0]],
+  ["pf-batt-inv", [693.3214839948444, 352.975], [848.5, 230], [1, 0]],
 ]) {
   const g = lrCubicIn(lrReverseHtml, id);
   check(g, `reverse ${id} should render a cubic left/right link`);
@@ -781,6 +784,77 @@ for (const title of ["Overall grid", "Electricity", "Gas", "Export"]) {
   check(emptyPillHtml.includes(`>${title}</div>`), `empty summary list should keep the default ${title} group`);
 }
 
+// show_pv: hiding PV removes its node, flow link, glow balls, halo and value; missing show_pv keeps it visible.
+const hiddenPvStates = {
+  "sensor.pv_h": { state: "2500" },
+  "sensor.grid_h": { state: "-400" },
+  "sensor.batt_h": { state: "300" },
+  "sensor.soc_h": { state: "89.6" },
+  "sensor.load_h": { state: "1800" },
+  "sensor.inv_h": { state: "2100" },
+};
+const hiddenPvCard = new sandbox.PowerFlowCard();
+hiddenPvCard.setConfig({ entities: {
+  pv: "sensor.pv_h", grid: "sensor.grid_h", battery: "sensor.batt_h", battery_soc: "sensor.soc_h",
+  load: "sensor.load_h", inverter: "sensor.inv_h",
+}});
+hiddenPvCard.hass = { states: {
+  ...hiddenPvStates,
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: { show_pv: false } } },
+} };
+const hiddenPvHtml = hiddenPvCard.innerHTML;
+check(!hiddenPvHtml.includes('data-entity="sensor.pv_h"'), "hidden PV should remove the PV node");
+check(!hiddenPvHtml.includes("pf-pv-inv"), "hidden PV should remove the PV-to-inverter flow");
+check(!hiddenPvHtml.includes("2500 W"), "hidden PV should remove the PV wattage");
+check(!hiddenPvHtml.includes("rgba(246,201,69,.10)"), "hidden PV should remove the PV halo");
+check(!hiddenPvHtml.includes('data-flow-balls="pf-pv-inv"') && !hiddenPvHtml.includes('data-flow-arrows="pf-pv-inv"'), "hidden PV should render no glow balls or arrowheads on its link");
+for (const node of ["Grid", "Battery", "Inverter", "Home"]) {
+  check(hiddenPvHtml.includes(node), `hiding PV should keep the ${node} node`);
+}
+for (const id of ["pf-grid-inv", "pf-batt-inv", "pf-inv-home"]) {
+  check(hiddenPvCard._flowMotion.has(id), `hiding PV should keep the ${id} glow balls`);
+}
+check(/viewBox="0 0 1200 \d+"/.test(hiddenPvHtml), "hidden PV should still render the desktop diagram");
+
+// Backward compatibility: a saved display without show_pv keeps PV visible.
+const noShowPvCard = new sandbox.PowerFlowCard();
+noShowPvCard.setConfig({ entities: {
+  pv: "sensor.pv_h", grid: "sensor.grid_h", battery: "sensor.batt_h", battery_soc: "sensor.soc_h",
+  load: "sensor.load_h", inverter: "sensor.inv_h",
+}});
+noShowPvCard.hass = { states: {
+  ...hiddenPvStates,
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: { chip_rows: { summary: [] } } } },
+} };
+const noShowPvHtml = noShowPvCard.innerHTML;
+check(noShowPvHtml.includes('data-entity="sensor.pv_h"') && noShowPvHtml.includes("pf-pv-inv") && noShowPvHtml.includes("2500 W"), "missing show_pv should keep PV visible");
+
+// Toggling show_pv in the saved display re-renders with or without PV.
+hiddenPvCard.hass = { states: {
+  ...hiddenPvStates,
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: { show_pv: true } } },
+} };
+check(hiddenPvCard.innerHTML.includes('data-entity="sensor.pv_h"') && hiddenPvCard.innerHTML.includes("pf-pv-inv"), "switching show_pv back on should restore PV");
+
+// Portrait mobile layout honours the same switch.
+const prevMatchMediaForPv = sandbox.matchMedia;
+sandbox.matchMedia = (q) => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+const mobileHiddenCard = new sandbox.PowerFlowCard();
+mobileHiddenCard.setConfig({ entities: {
+  pv: "sensor.pv_h", grid: "sensor.grid_h", battery: "sensor.batt_h", battery_soc: "sensor.soc_h",
+  load: "sensor.load_h", inverter: "sensor.inv_h",
+}});
+mobileHiddenCard.hass = { states: {
+  ...hiddenPvStates,
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: { show_pv: false } } },
+} };
+const mobileHiddenHtml = mobileHiddenCard.innerHTML;
+check(/viewBox="0 0 460 645"/.test(mobileHiddenHtml), "hidden-PV mobile diagram should use the portrait viewBox");
+check(!mobileHiddenHtml.includes('data-entity="sensor.pv_h"') && !mobileHiddenHtml.includes("pf-pv-inv") && !mobileHiddenHtml.includes("rgba(246,201,69,.10)"), "hidden-PV mobile diagram should drop the PV node, link and halo");
+check(mobileHiddenHtml.includes('data-flow-balls="pf-grid-inv"') && mobileHiddenHtml.includes('data-flow-balls="pf-batt-inv"') && mobileHiddenHtml.includes('data-flow-balls="pf-inv-home"'), "hidden-PV mobile diagram should keep the remaining glow balls");
+mobileHiddenCard.disconnectedCallback();
+if (prevMatchMediaForPv) sandbox.matchMedia = prevMatchMediaForPv; else delete sandbox.matchMedia;
+
 // Ordered node detail layout: built-ins can be removed/reordered and custom rows stay inline.
 const layoutCard = new sandbox.PowerFlowCard();
 layoutCard.setConfig({ entities: {
@@ -853,7 +927,7 @@ check(grownHtml.includes("PV 3") && grownHtml.includes("Battery 8"), "extra deta
 for (const [x, y, w, h, label] of [
   ["488.5", "102.5", 174, 172, "PV"],
   ["143", "373", 174, 194, "Grid"],
-  ["834", "367.5", 174, 205, "Home"],
+  ["834", "375.5", 174, 189, "Home"],
   ["488.5", "695.5", 223, 260, "Battery"],
 ]) {
   check(grownHtml.includes(`<foreignObject x="${x}" y="${y}" width="${w}" height="${h}"`), `grown ${label} card should be ${w}x${h}`);
@@ -861,14 +935,14 @@ for (const [x, y, w, h, label] of [
 for (const [coords, dims, color] of [
   ['x="472.5" y="86.5"', 'width="255" height="204"', 'rgba(246,201,69,.10)'],
   ['x="127" y="357"', 'width="255" height="226"', 'rgba(91,192,255,.10)'],
-  ['x="818" y="351.5"', 'width="255" height="237"', 'rgba(255,138,76,.10)'],
+  ['x="818" y="359.5"', 'width="255" height="221"', 'rgba(255,138,76,.10)'],
   ['x="472.5" y="679.5"', 'width="255" height="292"', 'rgba(126,226,45,.10)'],
 ]) {
   check(grownHtml.includes(`${coords} ${dims} rx="36" fill="none" stroke="${color}" stroke-width="8"`), `grown halo should follow ${color}`);
 }
 check(/viewBox="0 0 1200 \d+"/.test(grownHtml) && /aspect-ratio:1200 \/ \d+/.test(grownHtml), "grown detail rows should expand the SVG viewBox");
 check(/filter id="pf-line-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1200" height="\d+"/.test(grownHtml), "grown detail rows should expand the glow filter");
-check((grownHtml.match(/<foreignObject[^>]* width="248" height="220"/g) || []).length === 1, "inverter card should keep its fixed height");
+check((grownHtml.match(/<foreignObject[^>]* width="200" height="132"/g) || []).length === 1, "inverter card should keep its fixed height");
 
 const shrunkHtml = dynamicHeightHtml({ pv: [], grid: [], home: [], battery: [] });
 
@@ -901,13 +975,13 @@ function loadDeyeCardClass(className) {
 for (const [x, y, w, h, label] of [
   ["488.5", "132.5", 174, 112, "PV"],
   ["143", "422", 174, 96, "Grid"],
-  ["834", "407.5", 174, 125, "Home"],
+  ["834", "415.5", 174, 109, "Home"],
   ["488.5", "775.5", 223, 100, "Battery"],
 ]) {
   check(shrunkHtml.includes(`<foreignObject x="${x}" y="${y}" width="${w}" height="${h}"`), `empty ${label} detail layout should shrink the card to ${w}x${h}`);
 }
 check(/viewBox="0 0 1200 \d+"/.test(shrunkHtml), "empty detail layouts should shrink the SVG viewBox");
-check((shrunkHtml.match(/<foreignObject[^>]* width="248" height="220"/g) || []).length === 1, "inverter card should still keep its fixed height");
+check((shrunkHtml.match(/<foreignObject[^>]* width="200" height="132"/g) || []).length === 1, "inverter card should still keep its fixed height");
 
 // Dedicated portrait mobile diagram at <=640px keeps the same node cards and flow renderer.
 const mobileState = { matches: true, listeners: [] };
@@ -934,19 +1008,19 @@ const mobileStates = {
 };
 mobileCard.hass = { states: mobileStates };
 const mobileHtml = mobileCard.innerHTML;
-check(/viewBox="0 0 460 673"/.test(mobileHtml), "mobile diagram should use a narrow portrait viewBox");
+check(/viewBox="0 0 460 645"/.test(mobileHtml), "mobile diagram should use a narrow portrait viewBox");
 check(!mobileHtml.includes('viewBox="0 0 1200'), "mobile diagram should not use the desktop viewBox");
-check(mobileHtml.includes('aspect-ratio:460 / 673'), "mobile frame aspect ratio should follow the portrait viewBox");
-check(mobileHtml.includes('.pf-diagram svg{height:auto!important;aspect-ratio:460 / 673}'), "mobile SVG should scale against the portrait viewBox");
+check(mobileHtml.includes('aspect-ratio:460 / 645'), "mobile frame aspect ratio should follow the portrait viewBox");
+check(mobileHtml.includes('.pf-diagram svg{height:auto!important;aspect-ratio:460 / 645}'), "mobile SVG should scale against the portrait viewBox");
 check(mobileHtml.includes('min-height:0;') && !mobileHtml.includes('min-height:1100px;'), "mobile card should drop the desktop minimum height");
 check(mobileHtml.includes('padding:12px;box-sizing:border-box;') && mobileHtml.includes('font-size:24px;font-weight:800;'), "mobile card should trim padding and title size");
 check(mobileHtml.includes('class="pf-periods"') && mobileHtml.indexOf('class="pf-periods"') < mobileHtml.indexOf('<svg viewBox="0 0 460 '), "mobile period pills should precede the portrait SVG");
 check(mobileHtml.includes('rx="24" fill="none" stroke="rgba(246,201,69,.10)" stroke-width="5"'), "mobile halos should be sized for the portrait layout");
 check(mobileHtml.includes('<foreignObject x="20.5" y="70.5" width="194" height="116"'), "mobile PV card should sit top-left");
 check(mobileHtml.includes('<foreignObject x="245.5" y="20.5" width="194" height="216"'), "mobile Battery card should sit top-right");
-check(mobileHtml.includes('<foreignObject x="120" y="272.5" width="220" height="188"'), "mobile Inverter card should sit centrally between rows");
-check(mobileHtml.includes('<foreignObject x="20.5" y="496.5" width="194" height="156"'), "mobile Grid card should sit bottom-left");
-check(mobileHtml.includes('<foreignObject x="245.5" y="506.5" width="194" height="136"'), "mobile Home card should sit bottom-right");
+check(mobileHtml.includes('<foreignObject x="133" y="294.5" width="194" height="116"'), "mobile Inverter card should sit centrally between rows");
+check(mobileHtml.includes('<foreignObject x="20.5" y="468.5" width="194" height="156"'), "mobile Grid card should sit bottom-left");
+check(mobileHtml.includes('<foreignObject x="245.5" y="478.5" width="194" height="136"'), "mobile Home card should sit bottom-right");
 check(mobileHtml.includes('width:44px;height:44px;border-radius:13px;') && mobileHtml.includes('font-size:20px;'), "mobile node icons should be compact and legible");
 check(mobileHtml.includes('font-size:22px;font-weight:800;color:#f4fbff;'), "mobile node values should use the compact type scale");
 check(mobileHtml.includes('padding:10px 10px 9px;border-radius:18px;') && mobileHtml.includes('margin-top:8px;padding-top:8px;'), "mobile node cards and detail blocks should use tight padding");
@@ -955,20 +1029,20 @@ const mobileCubic = (markup, id) => {
   const m = d.match(/^M ([-\d.]+) ([-\d.]+) C ([-\d.]+) ([-\d.]+), ([-\d.]+) ([-\d.]+), ([-\d.]+) ([-\d.]+)$/);
   return m ? { d, p0: [+m[1], +m[2]], c1: [+m[3], +m[4]], c2: [+m[5], +m[6]], p3: [+m[7], +m[8]] } : null;
 };
-check(mobileHtml.includes('d="M 117.5 197 C 117.5 243.89, 93.91 297.93, 135.79 319.02"'), "mobile PV link should start at bottom-centre and curve to the wider inverter ring join");
-check(mobileHtml.includes('d="M 135.79 413.98 C 110.57 426.68, 117.5 457.76, 117.5 486"'), "mobile grid export link should curve from the wider inverter ring join to top-centre Grid");
-check(mobileHtml.includes('d="M 324.21 413.98 C 352.73 428.35, 342.5 464.07, 342.5 496"'), "mobile inverter-to-Home link should curve from the wider ring join to top-centre Home");
-check(mobileHtml.includes('d="M 342.5 247 C 342.5 275.24, 349.43 306.32, 324.21 319.02"'), "mobile battery-discharge link should start at bottom-centre and curve to the wider inverter ring join");
+check(mobileHtml.includes('d="M 117.5 197 C 117.5 241.99, 108.11 291.08, 148.29 311.32"'), "mobile PV link should start at bottom-centre and curve to the smaller inverter ring join");
+check(mobileHtml.includes('d="M 148.29 393.68 C 124.09 405.87, 117.5 430.9, 117.5 458"'), "mobile grid export link should curve from the smaller inverter ring join to top-centre Grid");
+check(mobileHtml.includes('d="M 311.71 393.68 C 339.01 407.43, 342.5 437.43, 342.5 468"'), "mobile inverter-to-Home link should curve from the smaller ring join to top-centre Home");
+check(mobileHtml.includes('d="M 342.5 247 C 342.5 274.1, 335.91 299.13, 311.71 311.32"'), "mobile battery-discharge link should start at bottom-centre and curve to the smaller inverter ring join");
 const mPv = mobileCubic(mobileHtml, 'pf-pv-inv');
 const mGridExport = mobileCubic(mobileHtml, 'pf-grid-inv');
 const mHome = mobileCubic(mobileHtml, 'pf-inv-home');
 const mBatt = mobileCubic(mobileHtml, 'pf-batt-inv');
 check(mPv && near(mPv.p0[0], 117.5) && near(mPv.p0[1], 197), "mobile PV arrow should start at the bottom-centre of PV");
 check(mBatt && near(mBatt.p0[0], 342.5) && near(mBatt.p0[1], 247), "mobile battery arrow should start at the bottom-centre of Battery");
-check(mGridExport && near(mGridExport.p3[0], 117.5) && near(mGridExport.p3[1], 486), "mobile grid arrow should meet the top-centre of Grid");
-check(mHome && near(mHome.p3[0], 342.5) && near(mHome.p3[1], 496), "mobile Home arrow should meet the top-centre of Home");
+check(mGridExport && near(mGridExport.p3[0], 117.5) && near(mGridExport.p3[1], 458), "mobile grid arrow should meet the top-centre of Grid");
+check(mHome && near(mHome.p3[0], 342.5) && near(mHome.p3[1], 468), "mobile Home arrow should meet the top-centre of Home");
 for (const join of [mPv.p3, mGridExport.p0, mHome.p0, mBatt.p3]) {
-  check(Math.abs(join[1] - 366.5) < 50 && Math.abs(join[0] - 230) > 90, "mobile ring joins should be widened to the ring sides instead of top/bottom");
+  check(Math.abs(join[1] - 352.5) < 50 && Math.abs(join[0] - 230) > 75, "mobile ring joins should be widened to the ring sides instead of top/bottom");
 }
 for (const id of ['pf-pv-inv', 'pf-grid-inv', 'pf-inv-home', 'pf-batt-inv']) {
   const g = mobileCubic(mobileHtml, id);
@@ -984,7 +1058,7 @@ check((mobileHtml.match(/class="pf-flow-line-bg"/g) || []).length === 4, "mobile
 check(mobileHtml.includes('data-flow-balls="pf-pv-inv"') && mobileHtml.includes('data-flow-balls="pf-grid-inv"') && mobileHtml.includes('data-flow-balls="pf-inv-home"') && mobileHtml.includes('data-flow-balls="pf-batt-inv"'), "mobile diagram should keep moving glow balls on all active links");
 check(mobileHtml.includes('data-flow-arrows="pf-pv-inv"') && mobileHtml.includes('data-flow-arrows="pf-grid-inv"') && mobileHtml.includes('data-flow-arrows="pf-inv-home"') && mobileHtml.includes('data-flow-arrows="pf-batt-inv"'), "mobile diagram should keep arrowheads on all active links");
 check(mobileHtml.includes('r="7.2"') && mobileHtml.includes('r="4.2"') && mobileHtml.includes('filter="url(#pf-glow)"'), "mobile diagram should keep glow ball filters");
-check(mobileHtml.includes('filter id="pf-line-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="460" height="673"'), "mobile line glow filter should cover the portrait viewBox");
+check(mobileHtml.includes('filter id="pf-line-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="460" height="645"'), "mobile line glow filter should cover the portrait viewBox");
 check(mobileHtml.includes('.pf-flow-active{stroke-width:2.4!important}') && mobileHtml.includes('.pf-flow-line-bg{stroke-width:3!important;opacity:.38}'), "mobile lines should thicken slightly for the smaller viewBox");
 
 // Reverse mobile directions keep curved paths, arrows and glow balls facing the right way.
@@ -995,12 +1069,12 @@ mobileImportCard.setConfig({
 });
 mobileImportCard.hass = { states: { ...mobileStates, "sensor.my_grid": { state: "400" }, "sensor.my_batt": { state: "-300" } } };
 const mobileImportHtml = mobileImportCard.innerHTML;
-check(flowPath(mobileImportHtml, 'pf-grid-inv').includes('d="M 117.5 486 C 117.5 457.76, 110.57 426.68, 135.79 413.98"') && flowPath(mobileImportHtml, 'pf-grid-inv').includes('data-flow-direction="1"'), "mobile grid import should curve from Grid into the inverter ring");
-check(flowPath(mobileImportHtml, 'pf-batt-inv').includes('d="M 324.21 319.02 C 349.43 306.32, 342.5 275.24, 342.5 247"') && flowPath(mobileImportHtml, 'pf-batt-inv').includes('data-flow-direction="-1"'), "mobile battery charging should curve from the inverter ring into Battery");
+check(flowPath(mobileImportHtml, 'pf-grid-inv').includes('d="M 117.5 458 C 117.5 430.9, 124.09 405.87, 148.29 393.68"') && flowPath(mobileImportHtml, 'pf-grid-inv').includes('data-flow-direction="1"'), "mobile grid import should curve from Grid into the inverter ring");
+check(flowPath(mobileImportHtml, 'pf-batt-inv').includes('d="M 311.71 311.32 C 335.91 299.13, 342.5 274.1, 342.5 247"') && flowPath(mobileImportHtml, 'pf-batt-inv').includes('data-flow-direction="-1"'), "mobile battery charging should curve from the inverter ring into Battery");
 check(mobileImportHtml.includes('data-flow-arrows="pf-grid-inv"') && mobileImportHtml.includes('data-flow-balls="pf-grid-inv"') && mobileImportHtml.includes('data-flow-arrows="pf-batt-inv"') && mobileImportHtml.includes('data-flow-balls="pf-batt-inv"'), "mobile import and charge should keep arrowheads and glow balls");
 const importGeom = mobileImportCard._flowMotion.get('pf-grid-inv').geometry;
 const importMid = mobileImportCard._pointAt(importGeom, importGeom.length / 2);
-check(importGeom.type === 'cubic' && importMid.y < 457.76 && importMid.y > 413.98, "mobile import glow should travel along the curved path");
+check(importGeom.type === 'cubic' && importMid.y < 458 && importMid.y > 393.68, "mobile import glow should travel along the curved path");
 mobileImportCard.disconnectedCallback();
 
 // Crossing the mobile breakpoint re-renders into the matching layout.
@@ -1009,7 +1083,7 @@ mobileState.listeners.slice().forEach(fn => fn());
 check(/viewBox="0 0 1200 \d+"/.test(mobileCard.innerHTML) && !mobileCard.innerHTML.includes('viewBox="0 0 460 '), "crossing above 640px should restore the desktop diagram");
 mobileState.matches = true;
 mobileState.listeners.slice().forEach(fn => fn());
-check(/viewBox="0 0 460 673"/.test(mobileCard.innerHTML), "crossing back to <=640px should restore the portrait diagram");
+check(/viewBox="0 0 460 645"/.test(mobileCard.innerHTML), "crossing back to <=640px should restore the portrait diagram");
 mobileCard.disconnectedCallback();
 check(mobileState.listeners.length === 0, "disconnecting the card should remove the mobile breakpoint listener");
 sandbox.matchMedia = previousMatchMedia;

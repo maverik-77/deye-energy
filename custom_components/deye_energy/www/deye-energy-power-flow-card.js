@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.23
-const PF_RESOURCE_REVISION = "0.8.3.23";
+// Resource revision: v=0.8.3.24
+const PF_RESOURCE_REVISION = "0.8.3.24";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -691,6 +691,8 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
   _render() {
     const e = this._entities();
     const display = this._powerFlowDisplay();
+    // show_pv is optional for backward compatibility: missing/undefined means visible.
+    const showPv = display.show_pv !== false;
     const layout = String(display.layout || 'cross') === 'left_right' ? 'left_right' : 'cross';
     const isPower = !this._isEnergyPeriod();
     const periods = this._periods();
@@ -738,7 +740,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
 
     const mobile = this._isMobileLayout();
     const W = mobile ? 460 : 1200, PF_MARGIN = mobile ? 10 : 44;
-    const HALO_PAD = mobile ? 8 : 16, HALO_SW = mobile ? 5 : 8, RING_R = mobile ? 102 : 121, RING_SW = mobile ? 7 : 9;
+    const HALO_PAD = mobile ? 8 : 16, HALO_SW = mobile ? 5 : 8, RING_R = mobile ? 88 : 100, RING_SW = mobile ? 7 : 9;
     const DETAIL_ROW_H = 20;
     const DEFAULT_DETAIL_ROWS = { pv: 1, grid: 3, home: 2, batt: 6 };
     const statMap = this._statEntityMap();
@@ -770,15 +772,15 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       ? {
           pv:   { w:194, h:mobileNodeH('pv',116,pvDetails) },
           grid: { w:194, h:mobileNodeH('grid',156,gridDetails) },
-          inv:  { w:220, h:188 },
+          inv:  { w:194, h:116 },
           home: { w:194, h:mobileNodeH('home',136,homeDetails) },
           batt: { w:194, h:mobileNodeH('batt',216,battDetails) },
         }
       : {
           pv:   { w:174, h:dynamicNodeH('pv',132,pvDetails) },
           grid: { w:174, h:dynamicNodeH('grid',154,gridDetails) },
-          inv:  { w:248, h:220 },
-          home: { w:174, h:dynamicNodeH('home',165,homeDetails) },
+          inv:  { w:200, h:132 },
+          home: { w:174, h:dynamicNodeH('home',149,homeDetails) },
           batt: { w:223, h:dynamicNodeH('batt',220,battDetails) },
         };
     const coord = (v) => Number(Number(v).toFixed(2));
@@ -788,9 +790,9 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     let N, PF_BOUNDS, PF_SCALE, PF_TX, PF_TY, H;
     if (mobile) {
       const rowGap = 14;
-      const leftX = PF_MARGIN + haloHalfOuter('pv');
+      const leftX = PF_MARGIN + haloHalfOuter(showPv ? 'pv' : 'grid');
       const rightX = W - PF_MARGIN - haloHalfOuter('batt');
-      const topHalf = Math.max(haloHalfOuterH('pv'), haloHalfOuterH('batt'));
+      const topHalf = showPv ? Math.max(haloHalfOuterH('pv'), haloHalfOuterH('batt')) : haloHalfOuterH('batt');
       const topY = PF_MARGIN + topHalf;
       const invY = topY + topHalf + rowGap + ringR;
       const bottomHalf = Math.max(haloHalfOuterH('grid'), haloHalfOuterH('home'));
@@ -806,10 +808,10 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
         ? { pv:[220,230], grid:[220,590], inv:[600,400], home:[980,590], batt:[980,230] }
         : { pv:[600,188.5], grid:[254.5,470], inv:[600,470], home:[945.5,470], batt:[600,825.5] };
       PF_BOUNDS = {
-        left: Math.min(N.pv[0]-SZ.pv.w/2-HALO_PAD, N.grid[0]-SZ.grid.w/2-HALO_PAD, N.inv[0]-RING_R-RING_SW/2, N.batt[0]-SZ.batt.w/2-HALO_PAD),
-        right: Math.max(N.home[0]+SZ.home.w/2+HALO_PAD, N.batt[0]+SZ.batt.w/2+HALO_PAD, N.inv[0]+RING_R+RING_SW/2, N.pv[0]+SZ.pv.w/2+HALO_PAD, N.grid[0]+SZ.grid.w/2+HALO_PAD),
-        top: Math.min(N.pv[1]-SZ.pv.h/2-HALO_PAD, N.batt[1]-SZ.batt.h/2-HALO_PAD, N.inv[1]-RING_R-RING_SW/2, N.home[1]-SZ.home.h/2-HALO_PAD, N.grid[1]-SZ.grid.h/2-HALO_PAD),
-        bottom: Math.max(N.grid[1]+SZ.grid.h/2+HALO_PAD, N.home[1]+SZ.home.h/2+HALO_PAD, N.inv[1]+RING_R+RING_SW/2, N.batt[1]+SZ.batt.h/2+HALO_PAD, N.pv[1]+SZ.pv.h/2+HALO_PAD),
+        left: Math.min(...(showPv ? [N.pv[0]-SZ.pv.w/2-HALO_PAD] : []), N.grid[0]-SZ.grid.w/2-HALO_PAD, N.inv[0]-RING_R-RING_SW/2, N.batt[0]-SZ.batt.w/2-HALO_PAD),
+        right: Math.max(...(showPv ? [N.pv[0]+SZ.pv.w/2+HALO_PAD] : []), N.home[0]+SZ.home.w/2+HALO_PAD, N.batt[0]+SZ.batt.w/2+HALO_PAD, N.inv[0]+RING_R+RING_SW/2, N.grid[0]+SZ.grid.w/2+HALO_PAD),
+        top: Math.min(...(showPv ? [N.pv[1]-SZ.pv.h/2-HALO_PAD] : []), N.batt[1]-SZ.batt.h/2-HALO_PAD, N.inv[1]-RING_R-RING_SW/2, N.home[1]-SZ.home.h/2-HALO_PAD, N.grid[1]-SZ.grid.h/2-HALO_PAD),
+        bottom: Math.max(...(showPv ? [N.pv[1]+SZ.pv.h/2+HALO_PAD] : []), N.grid[1]+SZ.grid.h/2+HALO_PAD, N.home[1]+SZ.home.h/2+HALO_PAD, N.inv[1]+RING_R+RING_SW/2, N.batt[1]+SZ.batt.h/2+HALO_PAD),
       };
       PF_SCALE = (W - PF_MARGIN * 2) / (PF_BOUNDS.right - PF_BOUNDS.left);
       PF_TX = PF_MARGIN - PF_BOUNDS.left * PF_SCALE;
@@ -942,7 +944,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     }
 
     const flows = [];
-    flows.push(this._flow('pf-pv-inv', pvToInv, '#f6c945', isPower ? pvVal : (pvVal>0.01?1000:0), 1));
+    if (showPv) flows.push(this._flow('pf-pv-inv', pvToInv, '#f6c945', isPower ? pvVal : (pvVal>0.01?1000:0), 1));
     if (gridImport > 0) flows.push(this._flow('pf-grid-inv', gridToInv, '#5bc0ff', isPower ? Math.max(gridImport, 10.01) : 1000, 1));
     else if (gridExport > 0) flows.push(this._flow('pf-grid-inv', invToGrid, '#5bc0ff', isPower ? Math.max(gridExport, 10.01) : 1000, -1));
     else flows.push(this._flow('pf-grid-inv', gridToInv, '#5bc0ff', 0, 0));
@@ -955,7 +957,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     // No Charging/Discharging label on the battery node: the sign of the
     // watts value already shows the direction.
     const socText = soc != null ? `SOC ${this._fmtNum(soc, 1, '%')}` : '';
-    const unavailable = [e.pv,e.grid,e.battery,e.battery_soc,e.load,e.inverter].filter(id => !this._hass?.states?.[id]);
+    const unavailable = [showPv ? e.pv : null, e.grid, e.battery, e.battery_soc, e.load, e.inverter].filter(id => id && !this._hass?.states?.[id]);
     const warn = unavailable.length ? `<div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(255,170,0,.10);border:1px solid rgba(255,170,0,.28);color:#ffd38a;font-size:12px;">Missing/unavailable entities: ${unavailable.map(x => this._esc(x)).join(', ')}</div>` : '';
 
     const periodBtns = periods.map(p => {
@@ -1005,14 +1007,11 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
     const iconSize = mobile ? 44 : 64;
     const compactOpt = mobile ? { compact: true } : {};
     const cardLeft = (key) => mobile ? N[key][0] - SZ[key].w / 2 : entityNodeX(key);
-    const pvNode = this._node(pos.pv[0],pos.pv[1],this._nodeIcon('solar-pv', iconSize),'PV',fmtVal(pvVal,pvE), isPower?(pvVal>10?'Generating':'Idle'):this._periodLabel(period),'#f6c945',(isPower?pvVal>10:pvVal>0.01),e.pv,pvDetails, { ...compactOpt, nodeW: SZ.pv.w, nodeH: SZ.pv.h, nodeX: cardLeft('pv') });
+    const pvNode = showPv ? this._node(pos.pv[0],pos.pv[1],this._nodeIcon('solar-pv', iconSize),'PV',fmtVal(pvVal,pvE), isPower?(pvVal>10?'Generating':'Idle'):this._periodLabel(period),'#f6c945',(isPower?pvVal>10:pvVal>0.01),e.pv,pvDetails, { ...compactOpt, nodeW: SZ.pv.w, nodeH: SZ.pv.h, nodeX: cardLeft('pv') }) : '';
     const gridNode = this._node(pos.grid[0],pos.grid[1],this._nodeIcon('grid', iconSize),'Grid', isPower?this._fmtW(gridP):(gridImportE!=null||gridExportE!=null?`${this._fmtKwh(gridImportE)} in`:'—'), gridLabel,'#5bc0ff',(gridImport>0||gridExport>0),e.grid,gridDetails, { ...compactOpt, nodeW: SZ.grid.w, nodeH: SZ.grid.h, nodeX: cardLeft('grid') });
-    const invNode = this._node(pos.inv[0],pos.inv[1],this._nodeIcon('inverter', iconSize),'Inverter',fmtVal(invVal,invVal), invP!=null||!isPower?'Active':'Unavailable','#bc63ff',(isPower?invP!=null&&Math.abs(invP)>10:invVal!=null&&invVal>0.01),e.inverter,this._nodeDetailRows('inverter', {
-      inv_temperature: () => this._detailLine('Temperature', this._fmtNum(invT,1,' °C'),'#bc63ff',e.inverter_temperature),
-      inv_status: () => this._detailLine('Status', invP!=null||!isPower?'Online':'—'),
-    }, ['inv_temperature', 'inv_status']), mobile
-      ? { centerIcon: true, centerDetails: true, compact: true, nodeW: SZ.inv.w, nodeH: SZ.inv.h, nodeX: N.inv[0] - SZ.inv.w / 2 }
-      : { centerIcon: true, centerDetails: true });
+    const invNode = this._node(pos.inv[0],pos.inv[1],this._nodeIcon('inverter', iconSize),'Inverter',fmtVal(invVal,invVal),'','#bc63ff',(isPower?invP!=null&&Math.abs(invP)>10:invVal!=null&&invVal>0.01),e.inverter,this._nodeDetailRows('inverter', {
+      inv_temperature: () => this._detailLine('Temp', this._fmtNum(invT,1,' °C'),'#bc63ff',e.inverter_temperature),
+    }, ['inv_temperature']), { compact: mobile, nodeW: SZ.inv.w, nodeH: SZ.inv.h, nodeX: N.inv[0] - SZ.inv.w / 2 });
     const homeNode = this._node(pos.home[0],pos.home[1],this._nodeIcon('home', iconSize),'Home',fmtVal(loadVal,loadE), isPower?(loadVal>10?'Consuming':'Idle'):this._periodLabel(period),'#ff8a4c',(isPower?loadVal>10:loadVal>0.01),e.load,homeDetails, { ...compactOpt, nodeW: SZ.home.w, nodeH: SZ.home.h, nodeX: cardLeft('home') });
     const battNode = this._node(pos.batt[0],pos.batt[1],this._batteryNodeIcon(soc, iconSize),'Battery',fmtVal(isPower?(battP!=null?-battP:null):battRaw, isPower?null:null), '','#7ee22d',(battCharge>(isPower?10:0.01)||battDischarge>(isPower?10:0.01)),e.battery,battDetails, { ...compactOpt, nodeW: SZ.batt.w, nodeH: SZ.batt.h, nodeX: cardLeft('batt'), subLink: soc != null ? { text: socText, entity: e.battery_soc } : null });
 
@@ -1090,7 +1089,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
               <rect x="0" y="0" width="${W}" height="${H}" fill="url(#pf-grid)"/>
               <g transform="translate(${PF_TX} ${PF_TY}) scale(${PF_SCALE})">
                 <circle cx="${N.inv[0]}" cy="${N.inv[1]}" r="${RING_R}" fill="none" stroke="rgba(188,99,255,.05)" stroke-width="${RING_SW}"/>
-                ${haloRect('pv', 'rgba(246,201,69,.10)')}
+                ${showPv ? haloRect('pv', 'rgba(246,201,69,.10)') : ''}
                 ${haloRect('grid', 'rgba(91,192,255,.10)')}
                 ${haloRect('home', 'rgba(255,138,76,.10)')}
                 ${haloRect('batt', 'rgba(126,226,45,.10)')}

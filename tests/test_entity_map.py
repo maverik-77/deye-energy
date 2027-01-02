@@ -427,6 +427,53 @@ class EntityMapCatalogueTests(unittest.TestCase):
             self.assertEqual(saved["power_flow"]["date_format"], "DD/MM")
             self.assertEqual(entity_map.power_flow_display()["date_format"], "DD/MM")
 
+    def test_power_flow_show_pv_round_trip_and_validation(self):
+        # Bundled defaults predate show_pv; the card treats a missing value as visible.
+        self.assertNotIn("show_pv", entity_map.power_flow_display())
+        # validate_power_flow_payload always emits show_pv, defaulting to True.
+        self.assertIs(entity_map.validate_power_flow_payload({})["show_pv"], True)
+        self.assertIs(
+            entity_map.validate_power_flow_payload({"show_pv": False})["show_pv"],
+            False,
+        )
+        for bad in ("false", "true", 1, 0, None, [], {}):
+            with self.assertRaises(ValueError):
+                entity_map.validate_power_flow_payload({"show_pv": bad})
+
+        with tempfile.TemporaryDirectory(
+            prefix="deye_power_flow_show_pv_"
+        ) as tmp:
+            entity_map.configure(tmp)
+            path = entity_map.power_flow_override_path()
+            self.assertIsNotNone(path)
+            assert path is not None
+            result = entity_map.save_power_flow_display({"show_pv": False})
+            self.assertIs(result["show_pv"], False)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertIs(saved["power_flow"]["show_pv"], False)
+            self.assertIs(entity_map.power_flow_display()["show_pv"], False)
+
+            # A saved display without show_pv keeps the visible default.
+            result = entity_map.save_power_flow_display({"date_format": "DD/MM"})
+            self.assertIs(result["show_pv"], True)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertIs(saved["power_flow"]["show_pv"], True)
+
+            # Overrides merge show_pv; invalid values fall back to the bundled default.
+            path.write_text(
+                json.dumps({"power_flow": {"show_pv": False}}),
+                encoding="utf-8",
+            )
+            self.assertTrue(entity_map.configure(tmp))
+            self.assertIs(entity_map.power_flow_display()["show_pv"], False)
+
+            path.write_text(
+                json.dumps({"power_flow": {"show_pv": "yes"}}),
+                encoding="utf-8",
+            )
+            entity_map.configure(tmp)
+            self.assertNotIn("show_pv", entity_map.power_flow_display())
+
     def test_power_flow_detail_layout_validation_and_merge(self):
         payload = entity_map.validate_power_flow_payload({
             "node_detail_layout": {
