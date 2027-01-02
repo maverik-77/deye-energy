@@ -1,6 +1,6 @@
-## Deye Energy 0.8.3.22 — installation and upgrade
+## Deye Energy 0.8.3.23 — installation and upgrade
 
-This guide covers a first installation and an upgrade of Deye Energy 0.8.3.22.
+This guide covers a first installation and an upgrade of Deye Energy 0.8.3.23.
 Repository: <https://github.com/maverik-77/deye-energy>.
 
 ## 1. Before you start
@@ -47,7 +47,7 @@ integration registers the bundled card resource by itself; nothing to add.
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.22
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.23
       type: module
 ```
 
@@ -58,7 +58,7 @@ type: custom:deye-energy-card
 ```
 
 A sample dashboard is in `dashboard/energy_manager.yaml` (card revision
-`v=0.8.3.22`). After an upgrade, hard-refresh the browser (or clear the app
+`v=0.8.3.23`). After an upgrade, hard-refresh the browser (or clear the app
 cache) so that the new card revision is loaded.
 
 ## 5. First-run checklist
@@ -77,7 +77,23 @@ cache) so that the new card revision is loaded.
 1. Back up Home Assistant.
 2. Update through HACS (or replace the folder) and restart.
 3. Hard-refresh the browser. The resource revision is updated automatically in
-   UI/storage mode; in YAML mode change `v=` to `0.8.3.22`.
+   UI/storage mode; in YAML mode change `v=` to `0.8.3.23`.
+
+**0.8.3.23 behavior update — editable Power Flow summary pills and card
+polish.** The Power Flow summary pills are now configurable in Inverter
+configuration → Power flow → General ("Summary pills below the Power Flow
+diagram"): configure the chip groups (sensors, formats, icons, colours), seed
+them with the new **Load default pills** button, or remove them to fall back to
+the four built-in groups (Overall grid, Electricity, Gas, Export). Setups with
+no configured chip groups are visually unchanged. The main card's schedule
+section now honours the dashboard layout configuration, `save_power_flow_signs`
+results render immediately instead of stale checkboxes, and the schedule tabs
+are fully keyboard-accessible. Graphs compact away series emptied by the °C
+plausibility filter so hover readouts stay aligned, and Trigger Logs gains an
+"All entries" filter, `aria-sort` headers and stricter configured-entity
+handling. This is a front-end behavior change: restart Home Assistant after
+updating the integration, then hard-refresh the browser so the new card
+resources load.
 
 **0.8.3.22 behavior update — tariff and price removal, power-flow signs in
 System and diagnostics.** Price and tariff handling has been removed: the

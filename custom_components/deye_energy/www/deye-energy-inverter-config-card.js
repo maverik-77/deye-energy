@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.22
+// Resource revision: v=0.8.3.23
 // Default theme-aware Forecast bar colours for the known Home items, keyed by
 // the forecast slug; editable per row in Power Flow -> Home.
 const POWER_FORECAST_DEVICE_COLORS = {
@@ -850,6 +850,41 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this._render();
   }
 
+  powerFlowDefaultSummaryChips() {
+    const entities = this.powerFlowDraft().entities || {};
+    const resolve = (key, fallback) => String(entities[key] || fallback || "");
+    return [
+      {
+        label: "Overall grid",
+        items: [
+          { label: "Import", entity: resolve("overall_grid_import", "sensor.givenergy_ed2253g336_import_power"), format: "w", kind: "import", color: "#7ee22d" },
+          { label: "Export", entity: resolve("overall_grid_export", "sensor.givenergy_ed2253g336_export_power"), format: "w", kind: "export", color: "#7ee22d" },
+        ],
+      },
+      {
+        label: "Electricity",
+        items: [
+          { label: "Import today", entity: resolve("electricity_import_today", "sensor.givenergy_ed2253g336_import_energy_today_kwh"), format: "kwh", kind: "bolt", color: "#5bc0ff" },
+          { label: "Cost today", entity: resolve("electricity_cost_today", "sensor.smart_meter_electricity_cost_today"), format: "gbp", kind: "pound", color: "#ff5d70" },
+        ],
+      },
+      {
+        label: "Gas",
+        items: [
+          { label: "Import today", entity: resolve("gas_import_today", "sensor.smart_meter_gas_import_today"), format: "kwh", kind: "flame", color: "#5bc0ff" },
+          { label: "Cost today", entity: resolve("gas_cost_today", "sensor.smart_meter_gas_cost_today"), format: "gbp", kind: "pound", color: "#ff5d70" },
+        ],
+      },
+      {
+        label: "Export",
+        items: [
+          { label: "Export today", entity: resolve("electricity_export_today", "sensor.givenergy_ed2253g336_export_energy_today_kwh"), format: "kwh", kind: "export", color: "#5bc0ff" },
+          { label: "Income today", entity: resolve("electricity_income_today", "sensor.smart_meter_electricity_income_today"), format: "gbp", kind: "pound", color: "#7ee22d" },
+        ],
+      },
+    ];
+  }
+
   renderPowerFlowSummaryChips() {
     const draft = this.powerFlowDraft();
     const rows = Array.isArray(draft.chip_rows?.summary) ? draft.chip_rows.summary : [];
@@ -876,8 +911,10 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
       </div>`;
     }).join("");
     return `<div class="pf-edit">
-      <div class="pf-edit-title">Extra chip groups above the Power Flow diagram</div>
-      ${groups || `<div class="ic-hint">No extra summary chip groups yet.</div>`}
+      <div class="pf-edit-title">Summary pills below the Power Flow diagram</div>
+      <p class="ic-hint">While no chip groups are configured, the Power Flow card shows four default groups (Overall grid, Electricity, Gas, Export). Add chip groups here to replace them, change their sensors, or remove them. Up to 20 chip groups, 6 items each.</p>
+      ${groups || `<div class="ic-hint">No summary chip groups yet — the card is showing the four default groups. Use "Load default pills" to edit them.</div>`}
+      <button class="ic-btn ic-btn-secondary" data-pf-load-default-chips="1">Load default pills</button>
       <button class="ic-btn ic-btn-secondary" data-pf-add-chip="summary">Add chip group</button>
     </div>`;
   }
@@ -952,7 +989,7 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
 
     return `<section class="ic-section">
         <h4>Power flow mapping</h4>
-        <p class="ic-hint">Edit the entity IDs used by the Power Flow card, add extra detail rows to each node, and extend the summary chip row. Save writes the shared entity-map override; the Power Flow card then updates without a restart.</p>
+        <p class="ic-hint">Edit the entity IDs used by the Power Flow card, add extra detail rows to each node, and configure the summary pill row. Save writes the shared entity-map override; the Power Flow card then updates without a restart.</p>
       </section>
       ${body}
       <section class="ic-section">
@@ -1897,6 +1934,12 @@ export class DeyeEnergyInverterConfigCard extends HTMLElement {
     this.querySelectorAll("[data-pf-move-detail]").forEach((el) => el.addEventListener("click", () => {
       const [group, index, direction] = String(el.dataset.pfMoveDetail).split(":");
       this.movePowerFlowDetailRow(group, index, direction);
+    }));
+    this.querySelectorAll("[data-pf-load-default-chips]").forEach((el) => el.addEventListener("click", () => {
+      const draft = this.powerFlowDraft();
+      draft.chip_rows.summary = this._pfCopy(this.powerFlowDefaultSummaryChips());
+      this._powerFlowDraftDirty = true;
+      this._render();
     }));
     this.querySelectorAll("[data-pf-add-chip]").forEach((el) => el.addEventListener("click", () => {
       if (el.dataset.pfAddChip !== "summary") return;

@@ -5,7 +5,7 @@ custom integration (`custom_components/deye_energy`). Read this before working i
 repo so you don't have to re-derive the module map.
 
 - **Domain:** `deye_energy`
-- **Current version:** `0.8.3.22` (source of truth: `custom_components/deye_energy/manifest.json`;
+- **Current version:** `0.8.3.23` (source of truth: `custom_components/deye_energy/manifest.json`;
   mirrored by `CARD_RESOURCE_REVISION` in `frontend.py`)
 - **Target platform:** Home Assistant (HACS/custom repo), local push/control around
   mapped Sunsynk/Deye MQTT/Modbus entities.

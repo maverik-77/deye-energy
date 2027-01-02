@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.22
+// Resource revision: v=0.8.3.23
 export class DeyeEnergyCard extends HTMLElement {
   setConfig(config) {
     this.config = config || {};
@@ -42,6 +42,8 @@ export class DeyeEnergyCard extends HTMLElement {
     this._defaultsMessage = "";
     this._scheduleTab = "manual";
     this._powerFlowSignsStatus = "";
+    this._powerFlowSignsPending = null;
+    this._lastPowerFlowSignsSignature = "";
     this._updateFrame = null;
     this._lastSlowSignature = "";
     this._manualScheduleDraft = null;
@@ -236,6 +238,17 @@ export class DeyeEnergyCard extends HTMLElement {
       if (touSignature !== this._lastTouDiagnosticsSignature) {
         this._lastTouDiagnosticsSignature = touSignature;
         if (this._scheduleTab === "tou") this.requestScheduleRender();
+      }
+      const signsSignature = JSON.stringify(this.dashboardStateAttributes().power_flow_signs || {});
+      if (signsSignature !== this._lastPowerFlowSignsSignature) {
+        this._lastPowerFlowSignsSignature = signsSignature;
+        if (this._powerFlowSignsPending) {
+          // The backend caught up with the pending save (or changed the
+          // signs independently); the backend is authoritative again, so
+          // drop the overlay and re-render the checkboxes from it.
+          this._powerFlowSignsPending = null;
+          this.requestScheduleRender();
+        }
       }
       if (scheduleChanged) {
         this.requestScheduleRender();
@@ -1286,7 +1299,7 @@ export class DeyeEnergyCard extends HTMLElement {
       return `<tr><td>${label}</td><td><span class="diag-badge ${item.ok ? "ok" : item.supported === false ? "" : "error"}">${this.escapeHtml(text)}</span></td></tr>`;
     }).join("");
     const capabilitySection = `<section class="diagnostic-section"><h3>Inverter connection capabilities</h3><div class="tou-diagnostics"><strong>${this.escapeHtml(provider.label || attrs.inverter_provider_label || "Unknown profile")}</strong><span>${this.escapeHtml(provider.note || "Feature range depends on the available Home Assistant entities.")}</span></div><div class="diagnostic-entities"><table class="settings-table"><tbody>${capabilityRows}</tbody></table></div></section>`;
-    const signs = this.dashboardStateAttributes().power_flow_signs || {};
+    const signs = this._powerFlowSignsPending || this.dashboardStateAttributes().power_flow_signs || {};
     return `<div class="diagnostic-summary">
       <div><span>Inverter connection</span><strong class="${connected ? "good" : "bad"}">${connected ? "Connected" : "Problem"}</strong></div>
       <div><span>Manager state</span><strong class="${this.readMode(attrs.manager_status || "NO DATA")[1]}">${this.readMode(attrs.manager_status || "NO DATA")[0]}</strong></div>
@@ -1295,7 +1308,7 @@ export class DeyeEnergyCard extends HTMLElement {
       <div><span>Last save</span><strong>${this.formatAppliedAt(attrs.last_saved_at)}</strong></div>
       <div><span>Last applied</span><strong>${this.formatAppliedAt(attrs.last_applied_at)}</strong></div>
       <div><span>Last error</span><strong class="${attrs.last_error && attrs.last_error !== "none" ? "bad" : "good"}">${attrs.last_error && attrs.last_error !== "none" ? this.escapeHtml(attrs.last_error) : "None"}</strong></div>
-      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.22")} \u00b7 card 0.8.3.22 (resource revision v=0.8.3.22)</strong></div>
+      <div><span>Versions</span><strong>Integration ${this.escapeHtml(attrs.integration_version || "0.8.3.23")} \u00b7 card 0.8.3.23 (resource revision v=0.8.3.23)</strong></div>
     </div>
     ${attemptSection}
     ${capabilitySection}
@@ -1401,8 +1414,16 @@ export class DeyeEnergyCard extends HTMLElement {
     this.querySelectorAll("[data-polarity-field]").forEach((el) => { settings[el.dataset.polarityField] = el.checked; });
     try {
       await this.callService("deye_energy", "save_power_flow_signs", { data: JSON.stringify(settings) });
+      // Show the saved signs immediately: the dashboard_state attribute may
+      // lag behind the service call, and rendering stale checkboxes would
+      // contradict the success message. The overlay is dropped once the
+      // backend signature changes (see the hass setter).
+      this._powerFlowSignsPending = settings;
       this._powerFlowSignsStatus = "Saved. Power readings use the new sign conventions.";
     } catch (error) {
+      // A failed save changed nothing on the backend, so keep rendering the
+      // backend signs and only surface the error.
+      this._powerFlowSignsPending = null;
       this._powerFlowSignsStatus = `Save error: ${error?.message || error}`;
     }
     this.render();
@@ -2234,7 +2255,7 @@ export class DeyeEnergyCard extends HTMLElement {
 
   renderScheduleTabs(manualPanel, touPanel = "", systemPanel = "") {
     const tab = ["manual", "tou", "system"].includes(this._scheduleTab) ? this._scheduleTab : "manual";
-    const scheduleTabButton = (key, label) => `<button type="button" role="tab" id="schedule-tab-${key}" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}" aria-selected="${tab === key ? "true" : "false"}" aria-controls="schedule-panel-${key}">${label}</button>`;
+    const scheduleTabButton = (key, label) => `<button type="button" role="tab" id="schedule-tab-${key}" class="${tab === key ? "active" : ""}" data-schedule-tab="${key}" aria-selected="${tab === key ? "true" : "false"}" aria-controls="schedule-panel-${key}" tabindex="${tab === key ? "0" : "-1"}">${label}</button>`;
     const panel = (key, content) => `<div class="schedule-tab-panel" role="tabpanel" id="schedule-panel-${key}" aria-labelledby="schedule-tab-${key}" data-schedule-panel="${key}" ${tab === key ? "" : "hidden"}>${content}</div>`;
     return `<section class="schedule-shell">
       <div class="schedule-tabs" role="tablist" aria-label="Schedule">${scheduleTabButton("manual", "Manual schedule")}${touPanel ? scheduleTabButton("tou", "Deye Time Of Use") : ""}${scheduleTabButton("system", "System and diagnostics")}</div>
@@ -2664,7 +2685,9 @@ export class DeyeEnergyCard extends HTMLElement {
       dashStyle.push(`gap:${layout.grid_gap}px`);
     }
     const demStyle = dashStyle.join(";");
-    const scheduleSection = this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderDiagnostics());
+    const isSingle = layout.layout_mode === "single";
+    const showSchedule = isSingle ? layout.section === "schedule" : layout.sections.schedule;
+    const scheduleSection = showSchedule ? this.renderScheduleTabs(this.renderManualScheduleTab(), this.renderTouSettingsContent(), this.renderDiagnostics()) : "";
 
     this.innerHTML = `
       <ha-card class="theme-schedule-dark">
@@ -2779,6 +2802,24 @@ export class DeyeEnergyCard extends HTMLElement {
       if (this._scheduleTab === "tou") this.resetMappingEditor();
       this.render();
       if (this._scheduleTab === "tou") this.refreshMappingFromInverter();
+      // render() replaced the whole DOM, so move focus onto the newly
+      // rendered selected tab instead of dropping it on <body>.
+      const activeTab = this.querySelector(`[data-schedule-tab="${this._scheduleTab}"]`);
+      if (activeTab && typeof activeTab.focus === "function") activeTab.focus();
+    }));
+    root.querySelectorAll("[data-schedule-tab]").forEach((el) => el.addEventListener("keydown", (event) => {
+      const tabs = Array.from(root.querySelectorAll("[data-schedule-tab]"));
+      const keys = tabs.map((btn) => btn.dataset.scheduleTab);
+      const index = keys.indexOf(el.dataset.scheduleTab);
+      if (index < 0) return;
+      let next = null;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % keys.length;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + keys.length) % keys.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = keys.length - 1;
+      if (next === null) return;
+      event.preventDefault();
+      tabs[next].click();
     }));
     root.querySelectorAll("[data-save-power-flow-signs]").forEach((el) => el.addEventListener("click", () => this.savePowerFlowSigns()));
     root.querySelectorAll("[data-action='apply-defaults']").forEach((el) => el.addEventListener("click", () => this.restoreDefaults()));

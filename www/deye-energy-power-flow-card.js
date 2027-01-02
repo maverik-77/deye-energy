@@ -1,5 +1,5 @@
-// Resource revision: v=0.8.3.22
-const PF_RESOURCE_REVISION = "0.8.3.22";
+// Resource revision: v=0.8.3.23
+const PF_RESOURCE_REVISION = "0.8.3.23";
 export class DeyeEnergyPowerFlowCard extends HTMLElement {
   constructor() {
     super();
@@ -963,7 +963,7 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
       return `<button class="pf-period" data-period="${this._esc(p)}" style="cursor:pointer;padding:7px 12px;border-radius:999px;border:1px solid ${active?'rgba(126,226,45,.55)':'transparent'};background:${active?'rgba(126,226,45,.16)':'transparent'};color:${active?'#d9ffb0':'#9eb8c8'};font-size:12px;font-weight:700;">${this._esc(this._periodLabel(p))}</button>`;
     }).join('');
 
-    const summaryChips = [
+    const defaultSummaryChips = [
       ['Overall grid', [
         ['import', this._fmtW(this._num(e.overall_grid_import)), '#7ee22d', e.overall_grid_import],
         ['export', this._fmtW(this._num(e.overall_grid_export)), '#7ee22d', e.overall_grid_export],
@@ -980,16 +980,22 @@ export class DeyeEnergyPowerFlowCard extends HTMLElement {
         ['export', this._fmtKwh(this._num(e.electricity_export_today)), '#5bc0ff', e.electricity_export_today],
         ['pound', this._fmtGbp(this._num(e.electricity_income_today)), '#7ee22d', e.electricity_income_today],
       ]],
-      ...(Array.isArray(display.chip_rows?.summary) ? display.chip_rows.summary : []).map((chip) => [
+    ];
+    const configuredSummaryChips = (Array.isArray(display.chip_rows?.summary) ? display.chip_rows.summary : [])
+      .filter((chip) => chip && typeof chip === 'object')
+      .map((chip) => [
         chip.label,
         (Array.isArray(chip.items) ? chip.items : []).map((item) => [
-          item.kind,
-          this._configValue(item.entity, item.format),
-          item.color || '#bc63ff',
-          item.entity,
+          item?.kind,
+          this._configValue(item?.entity, item?.format),
+          item?.color || '#bc63ff',
+          item?.entity,
         ]),
-      ]),
-    ].map(([title, items]) => `<div style="display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:220px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(118,166,190,.18);">
+      ]);
+    // Configured summary chips replace the four default groups when present;
+    // an empty/missing list keeps the built-in defaults.
+    const summaryChips = (configuredSummaryChips.length ? configuredSummaryChips : defaultSummaryChips)
+      .map(([title, items]) => `<div style="display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:220px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(118,166,190,.18);">
         <div style="font-size:11px;color:#9eb8c8;letter-spacing:.4px;text-transform:uppercase;white-space:nowrap;flex:0 0 auto;">${this._esc(title)}</div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:nowrap;min-width:0;">
           ${items.map(([kind, value, color, entity]) => `<div style="display:flex;align-items:center;gap:7px;min-width:0;">${this._summaryIcon(kind, color)}${this._entityValue(value, entity, `font-size:18px;font-weight:800;color:${color};text-shadow:0 0 14px ${color}55;white-space:nowrap;`)}</div>`).join('')}

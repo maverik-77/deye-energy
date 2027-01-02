@@ -452,7 +452,8 @@ function testPowerFlowTabRendersGroupsAndControls() {
   assert.match(html, /data-pf-artwork="1"/);
   assert.match(html, /<option value="theme" selected>Follow theme<\/option>/);
   assert.match(html, /<option value="sun">Follow sunrise \/ sunset<\/option>/);
-  assert.match(html, /Top chips — summary row/);
+  assert.match(html, /Summary pills below the Power Flow diagram/);
+  assert.match(html, /data-pf-load-default-chips="1"/);
   assert.match(html, /data-pf-add-chip="summary"/);
   assert.match(html, /data-pf-save="1"/);
 
@@ -772,6 +773,45 @@ function testPowerFlowChipAndItemControlsRender() {
   assert.match(html, /data-pf-summary="0:0:entity"/);
 }
 
+async function testPowerFlowLoadDefaultChipsSeedsAndSaves() {
+  const card = makeCard();
+  const display = withPowerFlowState(card);
+  display.entities.overall_grid_import = "sensor.custom_grid_import";
+  card._topTab = "power_flow";
+  card._powerFlowSubTab = "general";
+  const before = renderHtml(card);
+  assert.match(before, /No summary chip groups yet — the card is showing the four default groups/, "empty chip list must explain the fallback");
+  assert.match(before, /Load default pills/);
+
+  // The "Load default pills" button runs exactly this seeding logic.
+  const draft = card.powerFlowDraft();
+  draft.chip_rows.summary = card._pfCopy(card.powerFlowDefaultSummaryChips());
+  card._powerFlowDraftDirty = true;
+  const seeded = draft.chip_rows.summary;
+  assert.deepEqual(seeded.map((group) => group.label), ["Overall grid", "Electricity", "Gas", "Export"]);
+  assert.equal(seeded[0].items[0].entity, "sensor.custom_grid_import", "seeding must resolve entities through the draft mapping");
+  assert.equal(seeded[0].items[1].entity, "sensor.givenergy_ed2253g336_export_power", "missing keys fall back to bundled defaults");
+  assert.equal(seeded[1].items[0].format, "kwh");
+  assert.equal(seeded[1].items[0].kind, "bolt");
+  assert.equal(seeded[1].items[1].kind, "pound");
+  assert.equal(seeded[2].items[0].kind, "flame");
+  assert.equal(seeded[3].items[1].color, "#7ee22d");
+
+  const html = renderHtml(card);
+  assert.match(html, /data-pf-remove-chip="summary:3"/);
+  assert.match(html, /sensor\.custom_grid_import/);
+
+  setServiceResponses(card, { save_power_flow_display: () => draft });
+  await card.savePowerFlowDisplay();
+  const calls = card._serviceCalls.filter(
+    (args) => args[0] === "deye_energy" && args[1] === "save_power_flow_display"
+  );
+  assert.equal(calls.length, 1);
+  const payload = JSON.parse(calls[0][2].data);
+  assert.deepEqual(payload.chip_rows.summary.map((group) => group.label), ["Overall grid", "Electricity", "Gas", "Export"]);
+  assert.equal(payload.chip_rows.summary[0].items[0].entity, "sensor.custom_grid_import");
+}
+
 async function testInverterConfigButtonsAndActionsAreWired() {
   const card = makeCard();
   withPowerFlowState(card);
@@ -820,6 +860,7 @@ async function testInverterConfigButtonsAndActionsAreWired() {
     "data-pf-add-detail", "data-pf-remove-detail", "data-pf-move-detail",
     "data-pf-add-chip", "data-pf-remove-chip", "data-pf-add-summary-item",
     "data-pf-remove-summary-item", "data-pf-provider", "data-pf-detail",
+    "data-pf-load-default-chips",
   ]) {
     assert.ok(CARD.includes(`[${attr}]`), `${attr} must have a live event handler`);
   }
@@ -1045,6 +1086,7 @@ module.exports = async function run() {
   testPowerFlowHomeForecastBarColours();
   await testPowerFlowSavePreservesBarColours();
   testPowerFlowChipAndItemControlsRender();
+  await testPowerFlowLoadDefaultChipsSeedsAndSaves();
   await testInverterConfigButtonsAndActionsAreWired();
   await testApplyCancelDiscardsPendingApply();
   await testRenderKeepsFocusedTextField();

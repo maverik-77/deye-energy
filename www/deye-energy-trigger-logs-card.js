@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.22
+// Resource revision: v=0.8.3.23
 export class DeyeEnergyTriggerLogsCard extends HTMLElement {
   constructor() {
     super();
@@ -17,7 +17,9 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
 
   setConfig(config) {
     this._config = config || {};
-    this._filter = this._config.default_filter || "24h";
+    const supportedFilters = ["1h", "2h", "today", "24h", "7d", "30d", "all"];
+    const requestedFilter = this._config.default_filter;
+    this._filter = supportedFilters.includes(requestedFilter) ? requestedFilter : "24h";
     this._page = 1;
     this._sortKey = "timestamp";
     this._sortDir = "desc";
@@ -108,6 +110,7 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
       ["24h", "Past 24 hours"],
       ["7d", "Past week"],
       ["30d", "Past 30 days"],
+      ["all", "All entries"],
     ];
     const select = options
       .map(
@@ -280,7 +283,8 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
     const active = this._sortKey === key;
     const arrow = !active ? "↕" : this._sortDir === "asc" ? "↑" : "↓";
     const color = active ? "var(--primary-text-color)" : "var(--secondary-text-color)";
-    return `<th style="position:sticky;top:0;z-index:2;text-align:left;padding:6px 8px;border-bottom:1px solid var(--divider-color);background:rgba(9,24,35,.96);white-space:nowrap;">
+    const ariaSort = active ? (this._sortDir === "asc" ? "ascending" : "descending") : "none";
+    return `<th aria-sort="${ariaSort}" style="position:sticky;top:0;z-index:2;text-align:left;padding:6px 8px;border-bottom:1px solid var(--divider-color);background:rgba(9,24,35,.96);white-space:nowrap;">
       <button type="button" data-log-sort="${this._escape(key)}" style="all:unset;cursor:pointer;color:${color};font-weight:600;display:inline-flex;align-items:center;gap:4px;">
         <span>${this._escape(label)}</span><span style="font-size:0.85em;opacity:${active ? "1" : "0.65"};">${arrow}</span>
       </button>
@@ -347,6 +351,7 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
   }
 
   _applyFilter(entries) {
+    if (this._filter === "all") return entries;
     const now = new Date();
     let cutoff = null;
     switch (this._filter) {
@@ -380,8 +385,9 @@ export class DeyeEnergyTriggerLogsCard extends HTMLElement {
 
   _findEntity() {
     if (!this._hass?.states) return "";
-    if (this._config?.entity && this._hass.states[this._config.entity]) {
-      return this._config.entity;
+    const configured = this._config?.entity;
+    if (configured) {
+      return this._hass.states[configured] ? configured : "";
     }
     const ids = Object.keys(this._hass.states).filter(
       (id) => id.startsWith("sensor.") && id.includes("trigger_log")

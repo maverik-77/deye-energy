@@ -185,6 +185,56 @@ setStampFormat("DD/MM");
 check(card._powerFlowStamp(new Date(2026, 0, 5, 9, 1)) === "05/01", "single-digit day/month must be zero-padded");
 card._hass = { states: {}, connected: true, callApi: async () => [] };
 
+// --- Series compaction: sentinel °C values filtered, emptied series compacted out ---
+{
+  const chart = {
+    key: "inverter_temperatures",
+    title: "Inverter temperatures",
+    unit: "°C",
+    series: [
+      { key: "radiator", label: "Radiator", entity: "sensor.temp_rad", color: "#ff7a45" },
+      { key: "dcx", label: "DC transformer", entity: "sensor.temp_dcx", color: "#f6a619" },
+      { key: "ac", label: "AC temperature", entity: "sensor.temp_ac", color: "#5bc0ff" },
+    ],
+  };
+
+  check(card._plausibleTemp(-40) === true, "-40 must be plausible");
+  check(card._plausibleTemp(-40.1) === false, "-40.1 must be excluded");
+  check(card._plausibleTemp(95) === true, "95 must be plausible");
+  check(card._plausibleTemp(95.1) === false, "95.1 must be excluded");
+  check(card._plausibleTemp(NaN) === false, "NaN must be excluded");
+
+  const t0 = Date.now() - 3600e3;
+  const t1 = Date.now();
+  card._history = {
+    "sensor.temp_rad": [[t0, 42.5], [t1, 43.1]],
+    "sensor.temp_dcx": [[t0, -50.025], [t1, -100]],
+    "sensor.temp_ac": [[t0, 38.2], [t1, 39.0]],
+  };
+  card._chartMeta = {};
+  const chartHtml = card._chartSvg(chart);
+  const meta = card._chartMeta["inverter_temperatures"];
+  check(meta, "chart meta must be recorded");
+  check(meta.series.length === 2, `sentinel-only series must be compacted out, got ${meta.series.length}`);
+  check(meta.series[0].label === "Radiator" && meta.series[1].label === "AC temperature", "retained series keep order");
+  check((chartHtml.match(/<path d="/g) || []).length === 2, "one path per retained series");
+  check(chartHtml.includes('data-series="0"') && chartHtml.includes('data-series="1"') && !chartHtml.includes('data-series="2"'), "hover dots use compacted indexes");
+
+  // All-empty chart falls back to the placeholder.
+  card._history = { "sensor.temp_rad": [[t0, -50.025], [t1, -100]] };
+  const emptyHtml = card._chartSvg(chart);
+  check(emptyHtml.includes("No history data for selected range"), "all-empty chart must show the no-data placeholder");
+  check(!emptyHtml.includes("data-chart-key"), "placeholder must not carry a chart-key wrap");
+
+  // Non-°C charts keep sentinel-looking values.
+  card._history = { "sensor.power_total": [[t0, -999], [t1, 1200]] };
+  const wattChart = { key: "power_total", title: "Power", unit: "W", series: [{ key: "p", label: "Total", entity: "sensor.power_total", color: "#4caf50" }] };
+  card._chartMeta = {};
+  const wattHtml = card._chartSvg(wattChart);
+  check(card._chartMeta["power_total"].series.length === 1, "non-°C series must not be filtered");
+  check(card._chartMeta["power_total"].series[0].points.length === 2 && card._chartMeta["power_total"].series[0].points[0][1] === -999, "non-°C sentinel values must be kept");
+}
+
 // History parsing: minimal_response entity_id only on first item
 card._hass = {
   states: { "sensor.deye_battery_soc": { last_updated: "2026-11-21T16:00:00Z" } },

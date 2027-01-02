@@ -722,6 +722,64 @@ for (const [label, entity] of [
   check(overrideHtml.includes(`class="pf-value-click" data-entity="${entity}"`), `extra node detail row ${label} should open its own entity`);
 }
 check(overrideHtml.includes("123 W") && overrideHtml.includes("50.5") && overrideHtml.includes("60 %"), "extra node detail values should be formatted");
+check(!overrideHtml.includes(">Overall grid</div>") && !overrideHtml.includes(">Electricity</div>") && !overrideHtml.includes(">Gas</div>") && !overrideHtml.includes(">Export</div>"), "a non-empty configured summary list should replace the four default groups");
+
+// Configured summary chips keep their order, format through _configValue, and
+// fall back to #bc63ff when no colour is given.
+const pillCard = new sandbox.PowerFlowCard();
+pillCard.setConfig({ entities: { pv: "sensor.pv3", grid: "sensor.grid3", battery: "sensor.batt3", battery_soc: "sensor.soc3", load: "sensor.load3", inverter: "sensor.inv3" } });
+pillCard.hass = { states: {
+  "sensor.pv3": { state: "1000" },
+  "sensor.grid3": { state: "200" },
+  "sensor.batt3": { state: "0" },
+  "sensor.soc3": { state: "50" },
+  "sensor.load3": { state: "1200" },
+  "sensor.inv3": { state: "1000" },
+  "sensor.pill_w": { state: "2500" },
+  "sensor.pill_kwh": { state: "12.5" },
+  "sensor.pill_gbp": { state: "1.234" },
+  "sensor.pill_plain": { state: "7" },
+  "sensor.deye_dashboard_state": {
+    state: "ready",
+    attributes: { power_flow_display: {
+      chip_rows: { summary: [
+        { label: "Custom group", items: [
+          { label: "Power", entity: "sensor.pill_w", format: "w", kind: "import", color: "#7ee22d" },
+          { label: "Energy", entity: "sensor.pill_kwh", format: "kwh", kind: "bolt", color: "#5bc0ff" },
+          { label: "Cost", entity: "sensor.pill_gbp", format: "gbp", kind: "pound", color: "#ff5d70" },
+        ]},
+        { label: "Fallback group", items: [
+          { label: "Plain", entity: "sensor.pill_plain", format: "num" },
+        ]},
+      ]},
+    } },
+  },
+} };
+const pillHtml = pillCard.innerHTML;
+check(pillHtml.indexOf(">Custom group</div>") >= 0 && pillHtml.indexOf(">Custom group</div>") < pillHtml.indexOf(">Fallback group</div>"), "configured summary groups should render in their configured order");
+check(pillHtml.includes(">2500 W</span>"), "configured w-format chip should use the watt format");
+check(pillHtml.includes(">12.50 kWh</span>"), "configured kwh-format chip should use the kWh format");
+check(pillHtml.includes(">£1.23</span>"), "configured gbp-format chip should use the currency format");
+check(pillHtml.includes(">7</span>"), "configured num-format chip should show the rounded value");
+check(pillHtml.includes('data-entity="sensor.pill_plain" style="font-size:18px;font-weight:800;color:#bc63ff;'), "configured chip without a colour should default to #bc63ff");
+check(!pillHtml.includes(">Overall grid</div>") && !pillHtml.includes(">Export</div>"), "configured summary chips should replace the default groups");
+
+// An explicitly empty summary list keeps the four built-in groups.
+const emptyPillCard = new sandbox.PowerFlowCard();
+emptyPillCard.setConfig({ entities: { pv: "sensor.pv4", grid: "sensor.grid4", battery: "sensor.batt4", battery_soc: "sensor.soc4", load: "sensor.load4", inverter: "sensor.inv4" } });
+emptyPillCard.hass = { states: {
+  "sensor.pv4": { state: "1000" },
+  "sensor.grid4": { state: "200" },
+  "sensor.batt4": { state: "0" },
+  "sensor.soc4": { state: "50" },
+  "sensor.load4": { state: "1200" },
+  "sensor.inv4": { state: "1000" },
+  "sensor.deye_dashboard_state": { state: "ready", attributes: { power_flow_display: { chip_rows: { summary: [] } } } },
+} };
+const emptyPillHtml = emptyPillCard.innerHTML;
+for (const title of ["Overall grid", "Electricity", "Gas", "Export"]) {
+  check(emptyPillHtml.includes(`>${title}</div>`), `empty summary list should keep the default ${title} group`);
+}
 
 // Ordered node detail layout: built-ins can be removed/reordered and custom rows stay inline.
 const layoutCard = new sandbox.PowerFlowCard();

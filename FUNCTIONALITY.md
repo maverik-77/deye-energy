@@ -1,7 +1,7 @@
 # Deye Energy functionality reference
 
 This document describes the functionality of the **Deye Energy** custom Home
-Assistant integration as of version **0.8.3.22**.
+Assistant integration as of version **0.8.3.23**.
 
 It is a functional reference, not an installation changelog. For upgrade
 history, see `CHANGELOG.md`; for installation steps, see `INSTALL.md`.
@@ -83,7 +83,7 @@ The integration registers the Lovelace module resource:
 ```yaml
 lovelace:
   resources:
-    - url: /deye_energy/deye-energy-card.js?v=0.8.3.22
+    - url: /deye_energy/deye-energy-card.js?v=0.8.3.23
       type: module
 ```
 
@@ -628,15 +628,19 @@ Retention:
 
 The Trigger Logs card provides:
 
-- filters: `1h`, `2h`, `today`, `24h`, `7d`, `30d`;
+- filters: `1h`, `2h`, `today`, `24h`, `7d`, `30d`, `all` (All entries bypasses
+  the time cutoff); an invalid `default_filter` falls back to `24h`;
 - 20 entries per page;
 - Previous/Next paging;
-- sortable columns: Time, Input / trigger, Status / source;
+- sortable columns: Time, Input / trigger, Status / source, with `aria-sort`
+  exposed on the active column header;
 - timestamps in the Time column follow the Power Flow `date_format` setting
   (`DD/MM/YYYY` default, or `DD/MM`), followed by `HH:MM:SS`;
 - default sort: newest time first;
 - compact rows;
-- inline success/failure and source details.
+- inline success/failure and source details;
+- entity handling: a configured `entity` that does not exist shows the card's
+  empty state instead of falling through to auto-detection.
 
 Inverter datetime sync and one-time startup capacity writes are not logged as
 physical control triggers.
@@ -716,7 +720,11 @@ Five custom cards are registered.
 Panels include:
 
 - Schedule page with **Manual schedule**, **Deye Time Of Use** and
-  **System and diagnostics** tabs.
+  **System and diagnostics** tabs. The tabs are keyboard-accessible: roving
+  tabindex with `role="tab"`, Arrow Left/Right/Up/Down, Home and End
+  navigation, and focus moves onto the selected tab after re-renders. The
+  schedule section honours the dashboard layout configuration (`section` in
+  single-section mode, `sections.schedule` in multi-section mode).
 
 **System and diagnostics** includes:
 
@@ -794,6 +802,10 @@ Features:
 - hover readout shows time and values; the timestamp follows the Power Flow
   `date_format` setting (`DD/MM/YYYY` default, or `DD/MM`), while x-axis tick
   labels stay time-only;
+- series emptied by the °C plausibility filter are compacted away before
+  rendering so paths, hover dots and chart metadata share the same indexes, and
+  a chart whose series are all empty shows the "No history data for selected
+  range" placeholder;
 - default series color `#5bc0ff`.
 
 Custom date inputs survive rerenders. The Clear button clears both custom
@@ -871,13 +883,21 @@ While connected the card listens to `matchMedia('(max-width: 640px)')`,
 re-renders when crossing the breakpoint, and removes the listener on
 disconnect.
 
-Summary chips include:
+Summary pills are configurable from Inverter configuration → Power flow →
+General ("Summary pills below the Power Flow diagram"). When one or more chip
+groups are configured in `chip_rows.summary` (up to 20 groups, 6 items each,
+`{label, entity, format, kind, color}`), they replace the four built-in groups
+in the configured order. An empty or missing list keeps the four default
+groups:
 
 - Overall grid
 - Electricity
 - Gas
 - Export
-- backend-configured extra chips
+
+The General tab's **Load default pills** button seeds the four default groups
+into the editor, resolving each entity through the draft's entity mapping with
+bundled-default fallbacks. Pills are deactivated by removing the group or item.
 
 Each summary widget is a compact single-row chip: the title stays on the same
 row as its values, with no stacked title row or vertical margin.

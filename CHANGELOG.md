@@ -4,6 +4,61 @@ All notable changes to Deye Energy. Versions before 0.8.0 are the history of the
 upstream Deye Energy Manager project and are not repeated here. Attribution is
 recorded at the bottom of README.md.
 
+## [0.8.3.23] - 2027-01-02
+
+### Added
+- **Editable Power Flow summary pills.** The summary pills below the Power Flow
+  diagram are now fully configurable in Inverter configuration → Power flow →
+  General ("Summary pills below the Power Flow diagram"). When one or more chip
+  groups are configured in `chip_rows.summary` (up to 20 groups, 6 items each,
+  `{label, entity, format, kind, color}`), they replace the four built-in groups
+  (Overall grid, Electricity, Gas, Export) in the configured order; an empty or
+  missing list keeps the four default groups, so existing setups are unchanged.
+  The General tab gains a **Load default pills** button that seeds the four
+  default groups into the editor, resolving each entity through the draft's
+  entity mapping with bundled-default fallbacks. Pills are deactivated by
+  removing the group or item. No backend change: `validate_power_flow_payload`
+  already accepted `chip_rows.summary`.
+
+### Fixed
+- **Main card schedule visibility.** The schedule section in `renderV073()` now
+  honours the dashboard layout configuration — shown when `layout.section` is
+  `schedule` in single-section mode and following `layout.sections.schedule` in
+  multi-section mode — instead of rendering unconditionally.
+- **Stale polarity-save rendering.** After a successful `save_power_flow_signs`,
+  the System and diagnostics checkboxes show the saved signs immediately through
+  a pending overlay rather than stale backend signs while the `dashboard_state`
+  attribute catches up. The overlay is dropped as soon as the backend
+  `power_flow_signs` signature changes (the backend is authoritative again), and
+  a failed save keeps rendering the backend signs with only the error surfaced.
+- **Schedule tab keyboard and focus.** Schedule tabs use a roving tabindex with
+  `role="tab"`/`aria-selected`, support Arrow Left/Right/Up/Down, Home and End,
+  and after a re-render focus moves onto the selected tab instead of dropping to
+  `<body>`; touch/click activation resets, refreshes and refocuses the tab.
+- **Graphs series compaction.** Series emptied by the °C plausibility filter are
+  compacted away before rendering so paths, hover dots and the chart metadata
+  share the same indexes — hover readouts no longer pair the wrong labels with
+  the wrong dots — and a chart whose series are all empty now shows the "No
+  history data for selected range" placeholder.
+- **Trigger Logs filters, sort headers and entity handling.** The filter
+  dropdown gains an "All entries" (`all`) option that bypasses the time cutoff;
+  `default_filter` is validated against the supported filters; sortable column
+  headers expose `aria-sort`; and a configured `entity` that does not exist no
+  longer falls through to auto-detection, so the card shows its empty state
+  instead of another entity's logs.
+
+### Changed
+- **Tests and docs:** added `tests/test_main_card_layout_polarity_tabs.js` and
+  extended the graphs, power-flow, inverter-config and trigger-logs suites for
+  the new behaviour; the Node suite is now 31 test files and the Python suite is
+  unchanged at 565 tests (33 subtests). Updated `README.md`, `INSTALL.md`,
+  `FUNCTIONALITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `RELEASE_NOTES.md`
+  and `CHANGELOG.md`.
+- Bumped the Deye Energy integration/card resource version to **0.8.3.23**.
+  Front-end behaviour change — restart Home Assistant after updating the
+  integration as required by your installation method, then hard-refresh the
+  browser so the new card resources load.
+
 ## [0.8.3.22] - 2026-12-30
 
 ### Removed

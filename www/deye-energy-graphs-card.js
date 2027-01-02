@@ -1,4 +1,4 @@
-// Resource revision: v=0.8.3.22
+// Resource revision: v=0.8.3.23
 export class DeyeEnergyGraphsCard extends HTMLElement {
   constructor() {
     super();
@@ -270,7 +270,11 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
   _chartSvg(chart) {
     const w = 640, h = 220, padL = 46, padR = 12, padT = 12, padB = 28;
     const seriesData = chart.series.map(s => ({ ...s, points: (this._history[s.entity] || []).filter(p => chart.unit !== '°C' || this._plausibleTemp(p[1])).slice().sort((a, b) => a[0] - b[0]) }));
-    const all = seriesData.flatMap(s => s.points);
+    // Compact away series left empty by the plausibility filter so paths,
+    // hover dots and _chartMeta all share the same indices; otherwise hover
+    // readouts pair the wrong labels with the wrong dots.
+    const series = seriesData.filter(s => s.points.length);
+    const all = series.flatMap(s => s.points);
     if (!all.length) {
       return `<div style="height:${h}px;display:flex;align-items:center;justify-content:center;color:var(--g-muted);font-size:0.95em;border:1px dashed rgba(118,166,190,.22);border-radius:10px;background:rgba(255,255,255,.02);">No history data for selected range</div>`;
     }
@@ -304,8 +308,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     let paths = '';
     let lastVals = [];
     let hoverDots = '';
-    seriesData.forEach((s, idx) => {
-      if (!s.points.length) return;
+    series.forEach((s, idx) => {
       const d = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p[0]).toFixed(2)} ${y(p[1]).toFixed(2)}`).join(' ');
       paths += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>`;
       const lv = s.points[s.points.length - 1][1];
@@ -315,7 +318,7 @@ export class DeyeEnergyGraphsCard extends HTMLElement {
     this._chartMeta = this._chartMeta || {};
     this._chartMeta[chart.key] = {
       w, h, padL, padR, padT, padB, minX, maxX, minY, maxY, unit: chart.unit || '',
-      series: seriesData.map(s => ({ label: s.label, color: s.color, points: s.points })),
+      series: series.map(s => ({ label: s.label, color: s.color, points: s.points })),
     };
     const hoverReadout = `<div class="g-hover-readout" style="margin-top:8px;min-height:22px;font-size:12px;color:#9eb8c8;">Hover graph to see time and values</div>`;
     return `

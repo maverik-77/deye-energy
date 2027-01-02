@@ -202,3 +202,63 @@ test('Trigger Logs stops adjusting after its measurement budget is spent', () =>
   assert.equal(card._pageSize, 20);
   assert.equal(card.renders(), 0);
 });
+
+test('Trigger Logs configured entity never falls back to another inverter', () => {
+  const Cls = loadClass();
+  const card = new Cls();
+  const first = 'sensor.deye_energy_trigger_log';
+  const second = 'sensor.deye_energy_trigger_log_2';
+  card._config = { entity: second };
+  card._hass = { states: { [first]: { attributes: { entries: [] } } } };
+  assert.equal(card._findEntity(), '');
+  card._hass.states[second] = { attributes: { entries: [] } };
+  assert.equal(card._findEntity(), second);
+});
+
+test('Trigger Logs normalizes filters and supports all retained entries', () => {
+  const Cls = loadClass();
+  for (const filter of ['1h', '2h', 'today', '24h', '7d', '30d', 'all']) {
+    const card = new Cls();
+    card.setConfig({ default_filter: filter });
+    assert.equal(card._filter, filter);
+  }
+  for (const config of [{ default_filter: 'bogus' }, { default_filter: '' }, {}]) {
+    const card = new Cls();
+    card.setConfig(config);
+    assert.equal(card._filter, '24h');
+  }
+
+  const card = new Cls();
+  card.setConfig({ default_filter: 'all' });
+  const old = { id: 'old', timestamp: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString() };
+  const current = { id: 'current', timestamp: recent(1) };
+  assert.deepEqual([...card._applyFilter([old, current])].map((entry) => entry.id), ['old', 'current']);
+  card._filter = '24h';
+  assert.deepEqual([...card._applyFilter([old, current])].map((entry) => entry.id), ['current']);
+
+  card.setConfig({ default_filter: 'all' });
+  card._hass = { states: { 'sensor.deye_energy_trigger_log': { attributes: { entries: [old, current] } } } };
+  card._render();
+  assert.match(card.innerHTML, /<option value="all" selected>All entries<\/option>/);
+  card.setConfig({ default_filter: 'bogus' });
+  card._render();
+  assert.match(card.innerHTML, /<option value="24h" selected>Past 24 hours<\/option>/);
+});
+
+test('Trigger Logs exposes the active sort direction with aria-sort', () => {
+  const Cls = loadClass();
+  const card = new Cls();
+  card._sortKey = 'timestamp';
+  card._sortDir = 'desc';
+  assert.match(card._sortHeader('Time', 'timestamp'), /<th[^>]*aria-sort="descending"/);
+  assert.match(card._sortHeader('Input', 'input'), /<th[^>]*aria-sort="none"/);
+  card._sortKey = 'input';
+  card._sortDir = 'asc';
+  assert.match(card._sortHeader('Input', 'input'), /<th[^>]*aria-sort="ascending"/);
+  assert.match(card._sortHeader('Time', 'timestamp'), /<th[^>]*aria-sort="none"/);
+  card._sortKey = 'timestamp';
+  card._sortDir = 'asc';
+  assert.match(card._sortHeader('Time', 'timestamp'), /<th[^>]*aria-sort="ascending"/);
+  card._sortDir = 'desc';
+  assert.match(card._sortHeader('Time', 'timestamp'), /<th[^>]*aria-sort="descending"/);
+});
